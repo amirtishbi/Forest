@@ -221,7 +221,14 @@ class Scene {
 
   /* painted hills + forest + meadow (transparent sky), laid over the drawn layers */
   drawLandscape(ctx, w) {
-    SPR.draw(ctx, w, 'landscape', 800, 470 + 380, 2000, 759);
+    if (!SPR.draw(ctx, w, 'landscape', 800, 470 + 380, 2000, 759)) return;
+    // mirrored copies on both sides, so very wide screens never see an edge
+    for (const cx of [-200, 1800]) {
+      ctx.save();
+      ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0);
+      SPR.draw(ctx, w, 'landscape', cx + (cx < 0 ? 1000 : -1000), 470 + 380, 2000, 759);
+      ctx.restore();
+    }
   }
 
   _streamPath(ctx) {
@@ -399,6 +406,7 @@ class Scene {
   }
 
   drawForeground(ctx, w) {
+    if (SPR.has('landscape')) return; // the painted meadow has its own soft edges
     if (SPR.draw(ctx, w, 'foreground', 800, 860, 1600, 120)) return;
     ctx.fillStyle = rgba(mixRgb(w.pal.groundDark, [0, 0, 0], 0.35));
     const fern = (bx, by, dir, n) => {
