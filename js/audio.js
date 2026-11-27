@@ -36,7 +36,10 @@ const SFX_FILES = ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'l
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
 const STEP_RATE = [1, 1.122, 1.26, 1.335, 1.498];
 // night ambience file level per phase (crickets belong to the night, not the sunset)
-const AMB_FILE_LEVEL = [0.25, 0.6, 1, 0.8];
+const AMB_FILE_LEVEL = [0.12, 0.3, 0.55, 0.45];
+/* Mix order (loudest → softest): narration › the child's action sounds › music › ambience.
+   Per-file gains bring every effect to the same perceived loudness (measured, peak-safe). */
+const SFX_GAIN = {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 2.37, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
 
 class AudioManager {
   constructor() {
@@ -218,8 +221,8 @@ class AudioManager {
         this._ramp(g.gain, gain, now, 4);
         return g;
       };
-      this.breezeFile = loop(this.sfxBuf.breeze, 0.4 + 0.9 * this.windV);
-      this.streamFile = loop(this.sfxBuf.stream, 0.55);
+      this.breezeFile = loop(this.sfxBuf.breeze, 0.1 + 0.35 * this.windV);
+      this.streamFile = loop(this.sfxBuf.stream, 0.16); // a quiet bed, never over the action sounds
       this._ramp(this.procAmb.gain, 0.0001, now, 4);
       setTimeout(() => { try { this.procAmb.disconnect(); } catch (e) {} }, 4500); // fully off, not just silent
       this.recordedBeds = true;
@@ -302,7 +305,7 @@ class AudioManager {
     this.windV = v;
     const now = this.ctx.currentTime;
     this.breeze.gain.setTargetAtTime(0.045 + 0.14 * v, now, 1.2);
-    if (this.breezeFile) this.breezeFile.gain.setTargetAtTime(0.25 + 0.9 * v, now, 1.2);
+    if (this.breezeFile) this.breezeFile.gain.setTargetAtTime(0.1 + 0.35 * v, now, 1.2);
     this.breezeLfo.gain.setTargetAtTime(0.02 + 0.06 * v, now, 1.2);
   }
 
@@ -558,9 +561,14 @@ class AudioManager {
       if (name === 'star' || name === 'lantern' || name === 'fold' || name === 'dream') s.playbackRate.value = STEP_RATE[i % 5];
       else if (name === 'berry' || name === 'hop') s.playbackRate.value = rand(0.94, 1.06);
       const g = this.ctx.createGain();
-      g.gain.value = 1.6 * gain; // files are mastered quiet; the sfx bus + phase filter soften them further
+      g.gain.value = (SFX_GAIN[name] || 1) * gain;
       s.connect(g); g.connect(this.sfx);
       s.start(t);
+      if (gain >= 0.5) { // the ambience steps back a little so the child's action is clearly heard
+        this.amb.gain.cancelScheduledValues(t);
+        this.amb.gain.setTargetAtTime(0.5, t, 0.08);
+        this.amb.gain.setTargetAtTime(0.9, t + Math.min(2, buf.duration), 0.6);
+      }
       return;
     }
     switch (name) {
