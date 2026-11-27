@@ -688,6 +688,7 @@ class StreamStone {
   constructor(x, y) { this.x = x; this.y = y; }
   hit(px, py) { return dist(px, py, this.x, this.y) < 44; }
   draw(ctx, w) {
+    if (SPR.draw(ctx, w, 'stone', this.x, this.y, 64, 28)) return;
     ctx.fillStyle = w.col([110, 112, 128]);
     ctx.beginPath(); ctx.ellipse(this.x, this.y, 26, 11, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = w.col([150, 152, 168]);

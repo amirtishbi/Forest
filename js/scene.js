@@ -224,7 +224,60 @@ class Scene {
     SPR.draw(ctx, w, 'landscape', 800, 470 + 380, 2000, 759);
   }
 
+  _streamPath(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(880, this.streamY(880));
+    for (let x = 905; x <= 2500; x += 25) ctx.lineTo(x, this.streamY(x));
+    for (let x = 2500; x >= 905; x -= 25) ctx.lineTo(x, this.streamY(x) + 85 + 10 * Math.sin(x / 140));
+    ctx.quadraticCurveTo(850, this.streamY(880) + 60, 880, this.streamY(880));
+    ctx.closePath();
+  }
+
+  /* painted water that slowly flows, soft banks and little pebbles */
+  _drawPaintedStream(ctx, w) {
+    const p = w.pal;
+    const tex = SPR.tinted('water', w.tint);
+    if (tex !== this._waterTex) { this._waterTex = tex; this._waterPat = ctx.createPattern(tex, 'repeat'); }
+    const pat = this._waterPat;
+    if (pat.setTransform) pat.setTransform(new DOMMatrix().translate((w.t * 9) % 512, (w.t * 2) % 512).scale(0.55));
+    // soft bank shadow under the water edge
+    ctx.save();
+    ctx.translate(0, -5);
+    this._streamPath(ctx);
+    ctx.fillStyle = rgba(mixRgb(p.groundDark, [0, 0, 0], 0.15), 0.55);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    this._streamPath(ctx);
+    ctx.clip();
+    ctx.fillStyle = pat;
+    ctx.fillRect(850, 760, 1700, 400);
+    const g = ctx.createLinearGradient(0, 790, 0, 960);
+    g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(0,10,40,0.25)');
+    ctx.fillStyle = g; ctx.fillRect(850, 760, 1700, 400);
+    // a few drifting light glints
+    ctx.strokeStyle = rgba(p.waterLight, 0.35); ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const x = 920 + ((i * 151 + w.t * 16) % 1500);
+      const y = this.streamY(x) + 18 + (i % 3) * 16;
+      ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 10, y - 2, x + 22, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // pebbles along the near bank, same painted stone as the stepping stones
+    if (!this._pebbles) {
+      const r = seeded(77); this._pebbles = [];
+      for (let x = 930; x < 2450; x += 60 + r() * 70) this._pebbles.push([x, r(), 14 + r() * 16]);
+    }
+    for (const [x, k, s] of this._pebbles) {
+      if (Math.abs(x - 1400) < 40) continue; // keep the tappable stream stone clear
+      SPR.draw(ctx, w, 'stone', x, this.streamY(x) - 1 + k * 3, s * 2, s);
+    }
+  }
+
   drawStream(ctx, w) {
+    if (SPR.has('water')) return this._drawPaintedStream(ctx, w);
     if (SPR.draw(ctx, w, 'stream', 1300, 880, 900, 200)) return;
     const p = w.pal;
     // a band of water with a far bank, so it also looks right on tall screens
