@@ -74,13 +74,16 @@ body.dream #devToggle { opacity: .04; }
 #devClock { padding: 0 6px; font-variant-numeric: tabular-nums; direction: ltr; }
 @media (prefers-reduced-motion: reduce) { .moon, #startBtn, .sky-dots { animation: none; } }
 
-/* ---------- portrait hint ---------- */
+/* ---------- portrait: landscape only ---------- */
 #rotate {
-  position: fixed; left: 0; right: 0; top: 12vh; z-index: 5; display: none;
-  justify-content: center; pointer-events: none; opacity: .75;
-  filter: drop-shadow(0 0 14px rgba(255,214,150,.45));
+  position: fixed; inset: 0; z-index: 30; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: linear-gradient(180deg, #1b1745 0%, #3d2a66 60%, #6a4a7a 100%);
+  color: #fff4e6; text-align: center; padding: 24px;
 }
-#rotate .ph { transform-origin: 60px 60px; animation: turn 4s ease-in-out infinite; }
-@keyframes turn { 0%, 30% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
-@media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
-body.dream #rotate { display: none; }
+#rotate svg { filter: drop-shadow(0 0 14px rgba(255,214,150,.45)); }
+#rotate p { margin: 8px 0 0; font-size: clamp(22px, 6vw, 30px); font-weight: 600; }
+#rotate small { font-size: 16px; opacity: .75; }
+#rotate .ph { transform-origin: 60px 60px; animation: turn 3s ease-in-out infinite; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (orientation: portrait) and (max-width: 1024px) { #rotate { display: flex; } }
