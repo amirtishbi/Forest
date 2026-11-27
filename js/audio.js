@@ -36,7 +36,7 @@ const SFX_FILES = ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'l
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
 const STEP_RATE = [1, 1.122, 1.26, 1.335, 1.498];
 // night ambience file level per phase (crickets belong to the night, not the sunset)
-const AMB_FILE_LEVEL = [0.12, 0.3, 0.55, 0.45];
+const AMB_FILE_LEVEL = [0.06, 0.15, 0.3, 0.25];
 /* Mix order (loudest → softest): narration › the child's action sounds › music › ambience.
    Per-file gains bring every effect to the same perceived loudness (measured, peak-safe). */
 const SFX_GAIN = {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 2.37, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
@@ -221,8 +221,8 @@ class AudioManager {
         this._ramp(g.gain, gain, now, 4);
         return g;
       };
-      this.breezeFile = loop(this.sfxBuf.breeze, 0.1 + 0.35 * this.windV);
-      this.streamFile = loop(this.sfxBuf.stream, 0.16); // a quiet bed, never over the action sounds
+      this.breezeFile = loop(this.sfxBuf.breeze, 0.05 + 0.2 * this.windV);
+      this.streamFile = loop(this.sfxBuf.stream, 0.045); // barely there: a hint of water, never over anything
       this._ramp(this.procAmb.gain, 0.0001, now, 4);
       setTimeout(() => { try { this.procAmb.disconnect(); } catch (e) {} }, 4500); // fully off, not just silent
       this.recordedBeds = true;
@@ -305,7 +305,7 @@ class AudioManager {
     this.windV = v;
     const now = this.ctx.currentTime;
     this.breeze.gain.setTargetAtTime(0.045 + 0.14 * v, now, 1.2);
-    if (this.breezeFile) this.breezeFile.gain.setTargetAtTime(0.1 + 0.35 * v, now, 1.2);
+    if (this.breezeFile) this.breezeFile.gain.setTargetAtTime(0.05 + 0.2 * v, now, 1.2);
     this.breezeLfo.gain.setTargetAtTime(0.02 + 0.06 * v, now, 1.2);
   }
 
@@ -324,7 +324,7 @@ class AudioManager {
       }
     }
     if (now > this.nextDrip) { // a soft drip from the stream now and then
-      if (this.sfxBuf.drop) this.play('drop', 0, 0.22); else this._drop(now + 0.05, 0.018);
+      if (this.sfxBuf.drop) this.play('drop', 0, 0.12); else this._drop(now + 0.05, 0.012);
       this.nextDrip = now + rand(5, 11);
     }
     const crick = clamp((this.phaseF - 1.6) / 0.8) * (1 - clamp((this.phaseF - 2.7) / 0.4));

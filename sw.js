@@ -1,5 +1,5 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-forest-v2';
+const CACHE = 'goodnight-forest-v3';
 const CORE = [
   './', './index.html', './style.css', './manifest.json',
   './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/main.js',
@@ -21,13 +21,13 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // network first: always the newest version when online; the cache is the offline fallback
   e.respondWith(
-    caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(req, { ignoreSearch: true });
-      const net = fetch(req)
-        .then(res => { if (res.ok) cache.put(req, res.clone()); return res; })
-        .catch(() => cached || new Response('', { status: 404 }));
-      return cached || net; // optional /assets files are cached once they exist
-    })
+    fetch(req)
+      .then(res => {
+        if (res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
+        return res;
+      })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || new Response('', { status: 404 })))
   );
 });
