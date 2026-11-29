@@ -58,7 +58,7 @@
 </head>
 <body>
   <h1>🌙 הקלטת קריינות — לילה טוב ליער</h1>
-  <p class="sub">משפטים 8 עד 17. לוחצים "הקלטה", מקריאים, לוחצים "עצור". כל הקלטה נשמרת בטלפון עם השם הנכון (<b>narration-8</b> וכן הלאה), גם אם סוגרים את הדף. בסוף — "שליחת הכול".</p>
+  <p class="sub"><span id="range">המשפטים שעוד חסרים במשחק.</span> לוחצים "הקלטה", מקריאים, לוחצים "עצור". כל הקלטה נשמרת בטלפון עם השם הנכון (<b>narration-</b> ומספר המשפט), גם אם סוגרים את הדף. בסוף — "שליחת הכול".</p>
 
   <details class="tips">
     <summary>טיפים קצרים להקלטה</summary>
@@ -71,7 +71,7 @@
     </ul>
   </details>
 
-  <div class="progress"><span id="count">0 מתוך 10</span><div class="bar"><i id="bar"></i></div></div>
+  <div class="progress"><span id="count"></span><div class="bar"><i id="bar"></i></div></div>
   <div id="list"></div>
 
   <div class="dock"><div class="in">
@@ -81,7 +81,9 @@
   <div class="toast" id="toast"></div>
 
 <script>
-const LINES = [
+// Lines whose file is already in assets/audio are hidden automatically,
+// so this page always shows only what is still missing.
+let LINES = [
   { n: 8,  when: 'לפני הארנב',   kind: 'הזמנה', text: 'הארנב רוצה הביתה, אל המחילה. נראה לו את הדרך, אבן אחרי אבן.' },
   { n: 9,  when: 'אחרי הארנב',   kind: 'מנוחה', text: 'הופ... הופ... הארנב נכנס למחילה מתחת לעץ הגדול. שם חמים ושקט.' },
   { n: 10, when: 'לפני הפנסים',  kind: 'הזמנה', text: 'מתחיל להיות חשוך. נדליק את הפנסים על העץ, אחד-אחד, באור רך וחם.' },
@@ -110,6 +112,17 @@ function db() {
   return dbP;
 }
 async function put(n, val) { try { const d = await db(); await new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(val, n); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn(e); } }
+async function del(n) { try { const d = await db(); await new Promise(res => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).delete(n); t.oncomplete = res; t.onerror = res; }); } catch (e) { console.warn(e); } }
+/** narration numbers that already have a file on the site */
+async function alreadyInGame() {
+  const have = new Set();
+  await Promise.all(LINES.map(async L => {
+    for (const ext of ['mp3', 'm4a']) {
+      try { const r = await fetch(`assets/audio/narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.n); return; } } catch (e) { /* offline → keep it */ }
+    }
+  }));
+  return have;
+}
 async function getAll() {
   try {
     const d = await db();
@@ -328,8 +341,20 @@ function download(fs) {
 
 /* ---------- boot ---------- */
 (async () => {
+  const have = await alreadyInGame();
+  LINES = LINES.filter(L => !have.has(L.n));
+  for (const n of have) { document.getElementById('it' + n)?.remove(); await del(n); }
+  const range = document.getElementById('range');
+  if (!LINES.length) {
+    range.textContent = 'כל המשפטים כבר במשחק — אין מה להקליט. תודה! 🌙';
+    document.querySelector('.dock').style.display = 'none';
+    document.querySelector('.progress').style.display = 'none';
+  } else {
+    const ns = LINES.map(L => L.n), a = ns[0], b = ns[ns.length - 1];
+    range.textContent = ns.length === 1 ? `נשאר משפט ${a}.` : (b - a + 1 === ns.length ? `נשארו משפטים ${a} עד ${b}.` : `נשארו משפטים ${ns.join(', ')}.`);
+  }
   const saved = await getAll();
-  Object.entries(saved).forEach(([k, v]) => { if (v && v.blob) takes[+k] = v; });
+  Object.entries(saved).forEach(([k, v]) => { if (v && v.blob && !have.has(+k)) takes[+k] = v; });
   renderAll();
   for (const L of LINES) await ensureWav(L.n);   // older takes → WAV in the background
 })();
