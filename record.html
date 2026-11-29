@@ -133,7 +133,54 @@ const pickType = () => {
   return opts.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 };
 const extFor = type => /mp4|aac|m4a/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /webm/.test(type) ? 'webm' : 'm4a';
-const fileName = n => `narration-${n}.${extFor(takes[n]?.type || '')}`;
+const fileName = n => takes[n]?.wav ? `narration-${n}.wav` : `narration-${n}.${extFor(takes[n]?.type || '')}`;
+
+/* convert any recording to a plain WAV (mono 16-bit) — every share menu accepts it */
+async function toWav(blob) {
+  const buf = await blob.arrayBuffer();
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ctx = new Ctx(1, 44100, 44100);
+  const audio = await new Promise((res, rej) => { const p = ctx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+  const rate = audio.sampleRate, len = audio.length, ch = audio.numberOfChannels;
+  const mono = new Float32Array(len);
+  for (let c = 0; c < ch; c++) { const d = audio.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / ch; }
+  const out = new DataView(new ArrayBuffer(44 + len * 2));
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  w(36, 'data'); out.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) { const v = Math.max(-1, Math.min(1, mono[i])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+  return new Blob([out], { type: 'audio/wav' });
+}
+async function ensureWav(n) {
+  const t = takes[n]; if (!t || t.wav) return;
+  try { t.wav = await toWav(t.blob); await put(n, t); } catch (e) { console.warn('wav', n, e); }
+}
+
+/* tiny ZIP (no compression) so "download" is one file instead of many */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+async function makeZip(fs) {
+  const parts = [], central = []; let off = 0;
+  for (const f of fs) {
+    const data = new Uint8Array(await f.arrayBuffer()), name = new TextEncoder().encode(f.name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(h, name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(c, name);
+    off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((s, x) => s + x.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, fs.length, true); e.setUint16(10, fs.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e], { type: 'application/zip' });
+}
 const fmt = s => s < 60 ? `${s.toFixed(1)} שנ'` : `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
 
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
@@ -149,11 +196,13 @@ LINES.forEach(L => {
     <div class="row">
       <button class="btn-rec">הקלטה</button>
       <button class="btn-play" disabled>▶ השמעה</button>
+      <button class="btn-dl" disabled title="הורדת הקטע הזה">⬇</button>
       <span class="meta"></span>
     </div>
     <div class="meter"><i></i></div>`;
   el.querySelector('.btn-rec').onclick = () => toggleRec(L.n);
   el.querySelector('.btn-play').onclick = () => play(L.n);
+  el.querySelector('.btn-dl').onclick = async () => { await ensureWav(L.n); download([fileOf(L.n)]); };
   list.appendChild(el);
 });
 
@@ -164,6 +213,7 @@ function render(n) {
   const b = el.querySelector('.btn-rec');
   b.textContent = rec?.n === n ? '■ עצור' : (t ? 'הקלטה מחדש' : '● הקלטה');
   el.querySelector('.btn-play').disabled = !t || rec?.n === n;
+  el.querySelector('.btn-dl').disabled = !t || rec?.n === n;
   const meta = el.querySelector('.meta');
   meta.classList.remove('warn');
   if (rec?.n === n) meta.textContent = 'מקליט...';
@@ -229,6 +279,7 @@ function stopRec() {
       if (dur < 0.8 || blob.size < 1000) { toast('ההקלטה קצרה מדי, נסה שוב'); render(r.n); return resolve(); }
       takes[r.n] = { blob, type, dur };
       await put(r.n, takes[r.n]);
+      await ensureWav(r.n);
       render(r.n);
       toast(`נשמר: narration-${r.n}`);
       resolve();
@@ -245,32 +296,34 @@ function play(n) {
 }
 
 /* ---------- save / send ---------- */
-const files = () => LINES.filter(L => takes[L.n]).map(L => new File([takes[L.n].blob], fileName(L.n), { type: takes[L.n].type.split(';')[0] }));
+const fileOf = n => { const t = takes[n], b = t.wav || t.blob; return new File([b], fileName(n), { type: (b.type || t.type).split(';')[0] }); };
+const files = () => LINES.filter(L => takes[L.n]).map(L => fileOf(L.n));
 
 document.getElementById('shareAll').onclick = async () => {
-  if (rec) await stopRec();
+  if (rec) { await stopRec(); return toast('ההקלטה נעצרה ונשמרה — לחץ שוב על "שליחת הכול"'); }
   const fs = files();
   if (!fs.length) return toast('עוד אין הקלטות');
-  const missing = LINES.filter(L => !takes[L.n]).map(L => L.n);
-  if (navigator.canShare && navigator.canShare({ files: fs })) {
-    try {
-      await navigator.share({ files: fs, title: 'קריינות לילה טוב ליער', text: `קריינות ${fs.map(f => f.name.match(/\d+/)[0]).join(', ')}` + (missing.length ? ` (חסרים: ${missing.join(', ')})` : '') });
-    } catch (e) { if (e.name !== 'AbortError') toast('השיתוף לא הצליח — נסה "הורדה לטלפון"'); }
-  } else {
-    toast('אין כאן שיתוף קבצים — מוריד לטלפון במקום');
-    download(fs);
+  if (!navigator.share) { toast('אין כאן שיתוף — מוריד קובץ ZIP במקום'); return downloadZip(fs); }
+  try {
+    await navigator.share({ files: fs });
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    toast('השיתוף לא הצליח (' + e.name + ') — מוריד קובץ ZIP במקום');
+    downloadZip(fs);
   }
 };
 document.getElementById('dlAll').onclick = async () => {
   if (rec) await stopRec();
   const fs = files(); if (!fs.length) return toast('עוד אין הקלטות');
-  download(fs);
+  if (fs.length === 1) return download(fs);
+  downloadZip(fs);
 };
+async function downloadZip(fs) { download([new File([await makeZip(fs)], 'narration-forest.zip', { type: 'application/zip' })]); }
 function download(fs) {
-  fs.forEach((f, i) => setTimeout(() => {
+  fs.forEach(f => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
     document.body.appendChild(a); a.click(); a.remove();
-  }, i * 400));
+  });
 }
 
 /* ---------- boot ---------- */
@@ -278,6 +331,7 @@ function download(fs) {
   const saved = await getAll();
   Object.entries(saved).forEach(([k, v]) => { if (v && v.blob) takes[+k] = v; });
   renderAll();
+  for (const L of LINES) await ensureWav(L.n);   // older takes → WAV in the background
 })();
 </script>
 </body>
