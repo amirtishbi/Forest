@@ -6,6 +6,7 @@
 const CONFIG = {
   W: 1600, H: 900,
   pauseAfterAction: 6,          // breathing pause after each completed action (4–6s)
+  handAgainAfter: 20,           // after the first success, the helper hand returns only if the child is idle this long
   stepGap: 4,                   // seconds before the NEXT item of a multi-item task starts to glow
   introDelay: 3,                // calm before the first focus of a phase
   transitionSec: [20, 20, 22],  // 1→2, 2→3, 3→dream (slow, meditative)
@@ -206,7 +207,7 @@ class Game {
     const ready = () => !g.bunny.hopping && !g.bunny.inBurrow && q.next() !== null;
     return {
       before: 8, after: 9,
-      focus: () => (ready() ? [{ x: next().x, y: next().y, r: 50, a: q.fade() }] : []),
+      focus: () => (ready() ? [{ x: next().x, y: next().y - 4, r: 56, a: q.fade(), strong: true }] : []),
       down(p) {
         if (!ready()) return false;
         const n = next();
@@ -252,6 +253,8 @@ class Game {
       focus: () => [], // no circles here: a "stroking finger" light shows the gesture instead
       hint(ctx, w, a) {
         if (swiping) return; // the child is already stroking
+        const t = g.curTask();
+        if (t && t._acted && g.t - (g.lastAct || 0) < CONFIG.handAgainAfter) return; // shown once is enough
         // a soft hand strokes slowly back and forth across the treetops, leaving a glowing trail
         const path = k => ({ x: lerp(500, 1100, k), y: 190 - Math.sin(k * Math.PI) * 60 });
         const cyc = (w.t % 7) / 7;
@@ -518,11 +521,11 @@ class Game {
     }
     if (this.dreamTarget > 0) { this.starRipple(p); return; }
     const task = this.state === 'active' ? this.curTask() : null;
-    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; return; }
+    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.tryEaster(p)) return;
     this.particles.sparkles(p.x, p.y, 4, [255, 240, 210], 25); // a tiny "hello" sparkle, silent
   }
-  onMove(p) { if (this.activeTask && this.activeTask.move) this.activeTask.move(p); }
+  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
 
   tryEaster(p) {
@@ -726,10 +729,12 @@ class Game {
       const b = 0.5 + 0.5 * Math.sin(w.t * TAU / 4);
       const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a);
       if (k <= 0.01) continue;
-      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k);
+      const st = pt.strong ? 1 : 0; // small targets on a light ground (the bunny's stones) get a clearer mark
+      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
+      if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
       const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
-      ctx.strokeStyle = rgba([255, 244, 215], a * 0.35 * (1 - rp) * k);
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba([255, 244, 215], a * (0.35 + st * 0.4) * (1 - rp) * k);
+      ctx.lineWidth = 2 + st * 1.5;
       ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.75 + rp * 0.7), 0, TAU); ctx.stroke();
     }
     if (task.hint) task.hint(ctx, w, a);
@@ -743,7 +748,8 @@ class Game {
     const pt = pts.find(q => !q.weak && (q.a === undefined || q.a > 0.6));
     if (!pt) return;
     const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
-    const wait = pt.hand ? 1.5 : 6;
+    // the hand shows the gesture once; after the child's first success it stays away (unless stuck a long time)
+    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 6;
     const vis = a * clamp((idle - wait) / 1.2);
     if (vis <= 0.01 || this.activeTask) return;
     const tgt = pts.find(q => q.weak);
