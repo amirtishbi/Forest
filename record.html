@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1a33">
+<title>הקלטת קריינות · לילה טוב ליער</title>
+<style>
+  :root {
+    --bg: #1b1a33; --card: #262449; --card2: #2f2c58; --ink: #f3eedf; --muted: #b9b3d6;
+    --gold: #f2c46d; --rec: #e86a6a; --ok: #7fcf9a; --line: #3b3870;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { padding: 18px 14px calc(110px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 4px 0 4px; color: var(--gold); }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: .95rem; line-height: 1.5; }
+  details.tips { background: var(--card); border-radius: 14px; padding: 10px 14px; margin-bottom: 16px; }
+  details.tips summary { cursor: pointer; font-weight: 600; color: var(--gold); }
+  details.tips ul { margin: 8px 0 2px; padding-inline-start: 20px; line-height: 1.6; color: var(--muted); }
+  .progress { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+  .bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+
+  .item { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px;
+    border: 2px solid transparent; transition: border-color .2s; }
+  .item.done { border-color: #3f6b52; }
+  .item.recording { border-color: var(--rec); background: var(--card2); }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .num { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--line);
+    display: grid; place-items: center; font-weight: 700; }
+  .done .num { background: var(--ok); color: #13241a; }
+  .when { font-weight: 600; }
+  .kind { font-size: .78rem; color: var(--muted); background: #1f1d3d; border-radius: 99px; padding: 2px 9px; margin-inline-start: auto; }
+  .text { font-size: 1.28rem; line-height: 1.75; margin: 4px 0 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 11px 16px; cursor: pointer;
+    background: var(--line); color: var(--ink); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  .btn-rec { background: var(--rec); color: #fff; min-width: 120px; }
+  .recording .btn-rec { background: #fff; color: var(--rec); }
+  .meta { color: var(--muted); font-size: .85rem; margin-inline-start: auto; }
+  .meta.warn { color: var(--gold); }
+  .meter { height: 6px; background: #1f1d3d; border-radius: 99px; overflow: hidden; margin-top: 10px; display: none; }
+  .recording .meter { display: block; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--rec); transition: width .06s; }
+
+  .dock { position: fixed; inset-inline: 0; bottom: 0; background: rgba(20,19,40,.96);
+    border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .dock .in { max-width: 720px; margin: 0 auto; display: flex; gap: 8px; }
+  .dock button { flex: 1; padding: 14px 10px; }
+  .btn-main { background: var(--gold); color: #2a2208; }
+  .toast { position: fixed; top: 14px; inset-inline: 14px; max-width: 520px; margin: 0 auto; background: #000c;
+    color: #fff; padding: 12px 16px; border-radius: 12px; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <h1>🌙 הקלטת קריינות — לילה טוב ליער</h1>
+  <p class="sub">משפטים 8 עד 17. לוחצים "הקלטה", מקריאים, לוחצים "עצור". כל הקלטה נשמרת בטלפון עם השם הנכון (<b>narration-8</b> וכן הלאה), גם אם סוגרים את הדף. בסוף — "שליחת הכול".</p>
+
+  <details class="tips">
+    <summary>טיפים קצרים להקלטה</summary>
+    <ul>
+      <li>חדר שקט, בלי מזגן או טלוויזיה ברקע. הטלפון במרחק כף יד מהפה.</li>
+      <li>לנשום, לחכות שנייה אחרי הלחיצה, ורק אז להתחיל. שנייה של שקט גם בסוף. (את השקט בקצוות אני חותך.)</li>
+      <li>קול רך ואיטי, כמו לפני שינה. איפה שיש "..." — לעצור רגע.</li>
+      <li>משפטי הזמנה ("לפני...") קצרים, 5–8 שניות. משפטי מנוחה יכולים להיות ארוכים יותר.</li>
+      <li>לא יצא טוב? פשוט "הקלטה מחדש" — ההקלטה הקודמת נמחקת.</li>
+    </ul>
+  </details>
+
+  <div class="progress"><span id="count">0 מתוך 10</span><div class="bar"><i id="bar"></i></div></div>
+  <div id="list"></div>
+
+  <div class="dock"><div class="in">
+    <button class="btn-main" id="shareAll">שליחת הכול</button>
+    <button id="dlAll">הורדה לטלפון</button>
+  </div></div>
+  <div class="toast" id="toast"></div>
+
+<script>
+const LINES = [
+  { n: 8,  when: 'לפני הארנב',   kind: 'הזמנה', text: 'הארנב רוצה הביתה, אל המחילה. נראה לו את הדרך, אבן אחרי אבן.' },
+  { n: 9,  when: 'אחרי הארנב',   kind: 'מנוחה', text: 'הופ... הופ... הארנב נכנס למחילה מתחת לעץ הגדול. שם חמים ושקט.' },
+  { n: 10, when: 'לפני הפנסים',  kind: 'הזמנה', text: 'מתחיל להיות חשוך. נדליק את הפנסים על העץ, אחד-אחד, באור רך וחם.' },
+  { n: 11, when: 'מעבר ללילה',   kind: 'מעבר',  text: 'הפנסים זוהרים, והירח עולה לאט מעל היער. הלילה מכסה הכול, כמו שמיכה רכה.' },
+  { n: 12, when: 'לפני הרוח',    kind: 'הזמנה', text: 'הרוח עוד מנדנדת את צמרות העצים. בואו נלטף אותן לאט... כמו ליטוף לפני השינה.' },
+  { n: 13, when: 'אחרי הרוח',    kind: 'מנוחה', text: 'ששש... הרוח נרגעה, והעלים כמעט לא זזים. גם הינשוף מקשיב. בואו נקשיב רגע ליער השקט.' },
+  { n: 14, when: 'לפני השיח',    kind: 'הזמנה', text: 'בתוך השיח מסתתרים אורות קטנים. נגיעה אחת... והגחליליות יוצאות לרקוד.' },
+  { n: 15, when: 'לפני הכוכבים', kind: 'הזמנה', text: 'בשמיים מחכים חמישה כוכבים קטנים. נדליק אותם, אחד אחרי השני, שישמרו עלינו בלילה.' },
+  { n: 16, when: 'כניסה לחלום',  kind: 'מעבר',  text: 'כל החיות עצמו עיניים: הציפור בקן, הקיפוד מתחת לעלה, הארנב במחילה. כל אחת חולמת חלום קטן.' },
+  { n: 17, when: 'סיום',         kind: 'סיום',  text: 'הכוכבים והגחליליות שומרים על היער. לילה טוב, יער... לילה טוב לך. חלומות מתוקים.' },
+];
+
+/* ---------- storage (IndexedDB, best effort) ---------- */
+const DB_NAME = 'forest-narration', STORE = 'takes';
+let dbP = null;
+function db() {
+  if (dbP) return dbP;
+  dbP = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbP;
+}
+async function put(n, val) { try { const d = await db(); await new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(val, n); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn(e); } }
+async function getAll() {
+  try {
+    const d = await db();
+    return await new Promise((res, rej) => {
+      const out = {}; const t = d.transaction(STORE, 'readonly'); const s = t.objectStore(STORE);
+      const c = s.openCursor();
+      c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); };
+      c.onerror = () => rej(c.error);
+    });
+  } catch (e) { console.warn(e); return {}; }
+}
+
+/* ---------- state ---------- */
+const takes = {};          // n -> { blob, type, dur }
+let rec = null;            // { n, mr, chunks, stream, start, raf, ctx }
+let player = null;
+
+const pickType = () => {
+  const opts = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+  if (!window.MediaRecorder) return '';
+  return opts.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+};
+const extFor = type => /mp4|aac|m4a/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /webm/.test(type) ? 'webm' : 'm4a';
+const fileName = n => `narration-${n}.${extFor(takes[n]?.type || '')}`;
+const fmt = s => s < 60 ? `${s.toFixed(1)} שנ'` : `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* ---------- UI ---------- */
+const list = document.getElementById('list');
+LINES.forEach(L => {
+  const el = document.createElement('div');
+  el.className = 'item'; el.id = 'it' + L.n;
+  el.innerHTML = `
+    <div class="head"><div class="num">${L.n}</div><div class="when">${L.when}</div><div class="kind">${L.kind}</div></div>
+    <div class="text">${L.text}</div>
+    <div class="row">
+      <button class="btn-rec">הקלטה</button>
+      <button class="btn-play" disabled>▶ השמעה</button>
+      <span class="meta"></span>
+    </div>
+    <div class="meter"><i></i></div>`;
+  el.querySelector('.btn-rec').onclick = () => toggleRec(L.n);
+  el.querySelector('.btn-play').onclick = () => play(L.n);
+  list.appendChild(el);
+});
+
+function render(n) {
+  const el = document.getElementById('it' + n), t = takes[n], L = LINES.find(x => x.n === n);
+  el.classList.toggle('done', !!t);
+  el.classList.toggle('recording', rec?.n === n);
+  const b = el.querySelector('.btn-rec');
+  b.textContent = rec?.n === n ? '■ עצור' : (t ? 'הקלטה מחדש' : '● הקלטה');
+  el.querySelector('.btn-play').disabled = !t || rec?.n === n;
+  const meta = el.querySelector('.meta');
+  meta.classList.remove('warn');
+  if (rec?.n === n) meta.textContent = 'מקליט...';
+  else if (t) {
+    meta.textContent = `✓ נשמר · ${fmt(t.dur)}`;
+    if (L.kind === 'הזמנה' && t.dur > 11) { meta.textContent += ' · קצת ארוך להזמנה'; meta.classList.add('warn'); }
+  } else meta.textContent = '';
+  const done = LINES.filter(x => takes[x.n]).length;
+  document.getElementById('count').textContent = `${done} מתוך ${LINES.length}`;
+  document.getElementById('bar').style.width = (done / LINES.length * 100) + '%';
+}
+const renderAll = () => LINES.forEach(L => render(L.n));
+
+/* ---------- recording ---------- */
+async function toggleRec(n) {
+  if (rec && rec.n === n) return stopRec();
+  if (rec) await stopRec();
+  if (player) { player.pause(); player = null; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast('הדפדפן הזה לא תומך בהקלטה. כדאי לפתוח בכרום או בספארי.'); return; }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch (e) { toast('צריך לאשר גישה למיקרופון'); return; }
+  const type = pickType();
+  const mr = type ? new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 128000 }) : new MediaRecorder(stream);
+  const chunks = [];
+  mr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+  rec = { n, mr, chunks, stream, start: performance.now() };
+
+  // live level meter
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser(); an.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize), bar = document.querySelector(`#it${n} .meter i`);
+    const tick = () => {
+      if (!rec || rec.n !== n) return;
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      bar.style.width = Math.min(100, peak / 128 * 160) + '%';
+      const sec = (performance.now() - rec.start) / 1000;
+      document.querySelector(`#it${n} .meta`).textContent = `מקליט... ${fmt(sec)}`;
+      rec.raf = requestAnimationFrame(tick);
+    };
+    rec.ctx = ctx; tick();
+  } catch (e) {}
+
+  mr.start();
+  render(n);
+}
+
+function stopRec() {
+  return new Promise(resolve => {
+    const r = rec; if (!r) return resolve();
+    r.mr.onstop = async () => {
+      const dur = (performance.now() - r.start) / 1000;
+      r.stream.getTracks().forEach(t => t.stop());
+      try { r.ctx && r.ctx.close(); } catch (e) {}
+      cancelAnimationFrame(r.raf);
+      const type = r.mr.mimeType || r.chunks[0]?.type || 'audio/mp4';
+      const blob = new Blob(r.chunks, { type });
+      rec = null;
+      if (dur < 0.8 || blob.size < 1000) { toast('ההקלטה קצרה מדי, נסה שוב'); render(r.n); return resolve(); }
+      takes[r.n] = { blob, type, dur };
+      await put(r.n, takes[r.n]);
+      render(r.n);
+      toast(`נשמר: narration-${r.n}`);
+      resolve();
+    };
+    r.mr.stop();
+  });
+}
+
+function play(n) {
+  const t = takes[n]; if (!t) return;
+  if (player) { player.pause(); }
+  player = new Audio(URL.createObjectURL(t.blob));
+  player.play().catch(() => toast('לא הצלחתי להשמיע'));
+}
+
+/* ---------- save / send ---------- */
+const files = () => LINES.filter(L => takes[L.n]).map(L => new File([takes[L.n].blob], fileName(L.n), { type: takes[L.n].type.split(';')[0] }));
+
+document.getElementById('shareAll').onclick = async () => {
+  if (rec) await stopRec();
+  const fs = files();
+  if (!fs.length) return toast('עוד אין הקלטות');
+  const missing = LINES.filter(L => !takes[L.n]).map(L => L.n);
+  if (navigator.canShare && navigator.canShare({ files: fs })) {
+    try {
+      await navigator.share({ files: fs, title: 'קריינות לילה טוב ליער', text: `קריינות ${fs.map(f => f.name.match(/\d+/)[0]).join(', ')}` + (missing.length ? ` (חסרים: ${missing.join(', ')})` : '') });
+    } catch (e) { if (e.name !== 'AbortError') toast('השיתוף לא הצליח — נסה "הורדה לטלפון"'); }
+  } else {
+    toast('אין כאן שיתוף קבצים — מוריד לטלפון במקום');
+    download(fs);
+  }
+};
+document.getElementById('dlAll').onclick = async () => {
+  if (rec) await stopRec();
+  const fs = files(); if (!fs.length) return toast('עוד אין הקלטות');
+  download(fs);
+};
+function download(fs) {
+  fs.forEach((f, i) => setTimeout(() => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }, i * 400));
+}
+
+/* ---------- boot ---------- */
+(async () => {
+  const saved = await getAll();
+  Object.entries(saved).forEach(([k, v]) => { if (v && v.blob) takes[+k] = v; });
+  renderAll();
+})();
+</script>
+</body>
+</html>
