@@ -1,5 +1,5 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-forest-v4';
+const CACHE = 'goodnight-forest-v5';
 const CORE = [
   './', './index.html', './style.css', './manifest.json',
   './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/main.js',
