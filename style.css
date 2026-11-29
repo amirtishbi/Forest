@@ -122,6 +122,12 @@ body.dream #devToggle { opacity: .04; }
 }
 .back:active { transform: scale(.97); }
 
+/* ---------- snow start screen ---------- */
+#start.snow {
+  background: radial-gradient(ellipse at 50% 112%, rgba(255,200,210,.45), transparent 55%),
+              linear-gradient(180deg, #1a1d4f 0%, #3a3f80 55%, #8a86b8 100%);
+}
+
 /* ---------- sea start screen ---------- */
 #start.sea {
   background: radial-gradient(ellipse at 50% 112%, rgba(255,190,140,.5), transparent 55%),

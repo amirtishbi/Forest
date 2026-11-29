@@ -47,9 +47,9 @@
 
 ## מבנה העולמות (מאז "לילה טוב לים", 29.11.2026)
 - `index.html` — מסך "איפה נרדמים הערב?" עם כרטיס לכל עולם (תמונה ב-`icons/worlds/<עולם>.webp`).
-- כל עולם = דף משלו: `forest.html` (היער, הקוד ב-`js/scene.js` + `js/main.js`, נכסים ב-`assets/`), `sea.html` (הים, כל הקוד ב-`js/sea.js`, נכסים ב-`sea/img` ו-`sea/audio`).
+- כל עולם = דף משלו (גם `snow.html` — השלג, הקוד ב-`js/snow.js`, נכסים ב-`snow/img` ו-`snow/audio`): `forest.html` (היער, הקוד ב-`js/scene.js` + `js/main.js`, נכסים ב-`assets/`), `sea.html` (הים, כל הקוד ב-`js/sea.js`, נכסים ב-`sea/img` ו-`sea/audio`).
 - המשותף: `js/particles.js`, `js/audio.js`, `js/entities.js` (SPR, SkyStar, DreamBubble).
 - עולם חדש מגדיר לפני `audio.js` את `window.WORLD` — תיקיית צלילים, רשימת אפקטים, עוצמות, `streamGain` (הלופ שברקע נקרא `stream`), `noDrip`/`noCrickets`.
 - לכל דף עולם כפתור "› עולמות" בחזרה לבחירה.
-- דף ההקלטה: `record.html` = הים (ברירת מחדל), `record.html?world=forest` = היער. עולם חדש = להוסיף אותו ל-`WORLDS` בדף.
+- דף ההקלטה: `record.html` = השלג (ברירת מחדל), `record.html?world=sea` = הים, `record.html?world=forest` = היער. עולם חדש = להוסיף אותו ל-`WORLDS` בדף.
 - להוסיף כל קובץ חדש ל-`CORE` ב-`sw.js` ולהעלות את הגרסה.
