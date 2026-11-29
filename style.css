@@ -23,8 +23,28 @@ html, body {
   animation: float 6s ease-in-out infinite;
 }
 h1 {
-  margin: 0 0 34px; font-weight: 600; font-size: clamp(34px, 7vmin, 64px); letter-spacing: .02em;
+  margin: 0 0 16px; font-weight: 600; font-size: clamp(34px, 7vmin, 64px); letter-spacing: .02em;
   text-shadow: 0 0 24px rgba(255,210,170,.45);
+}
+/* gentle note for parents on the start screen */
+.parents {
+  max-width: min(520px, 78vw); margin: 0 auto 24px; padding: 12px 20px 13px;
+  font-size: clamp(14px, 2.6vmin, 18px); line-height: 1.6; color: #fff4e6;
+  background: rgba(255,244,230,.07); border: 1px solid rgba(255,226,180,.16); border-radius: 22px;
+  box-shadow: 0 0 30px rgba(255,200,150,.08) inset;
+  opacity: 0; animation: softIn 2.4s ease .6s forwards;
+}
+.parents-tag {
+  display: inline-block; margin-inline-end: .5em; padding: 0 .65em; border-radius: 99px;
+  font-size: .82em; color: #3b2a52; background: rgba(255,213,154,.85); vertical-align: 1px;
+}
+.parents-tip { display: inline-block; margin-top: 2px; font-size: .9em; opacity: .7; }
+@keyframes softIn { from { opacity: 0; transform: translateY(6px); } to { opacity: .92; transform: none; } }
+@media (max-height: 430px) {
+  .moon { width: 56px; height: 56px; margin-bottom: 8px; box-shadow: -12px 7px 0 0 #ffe8b8; }
+  h1 { margin-bottom: 10px; }
+  .parents { margin-bottom: 14px; padding: 8px 16px 9px; line-height: 1.5; }
+  .load { margin-top: 12px; }
 }
 #startBtn {
   font: inherit; font-size: clamp(22px, 4.2vmin, 34px); color: #3b2a52; cursor: pointer;
@@ -78,7 +98,7 @@ body.dream #devToggle { opacity: .04; }
   padding: 4px 8px; cursor: pointer;
 }
 #devClock { padding: 0 6px; font-variant-numeric: tabular-nums; direction: ltr; }
-@media (prefers-reduced-motion: reduce) { .moon, #startBtn, .sky-dots { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .moon, #startBtn, .sky-dots { animation: none; } .parents { animation: none; opacity: .92; } }
 
 /* ---------- portrait: landscape only ---------- */
 #rotate {
