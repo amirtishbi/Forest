@@ -113,3 +113,17 @@ body.dream #devToggle { opacity: .04; }
 #rotate .ph { transform-origin: 60px 60px; animation: turn 3s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 @media (orientation: portrait) and (max-width: 1024px) { #rotate { display: flex; } }
+
+/* ---------- back to the world picker ---------- */
+.back {
+  position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2;
+  padding: 6px 14px; border-radius: 99px; text-decoration: none; font-size: clamp(14px, 2.6vmin, 18px);
+  color: #fff4e6; background: rgba(255,244,230,.1); border: 1px solid rgba(255,226,180,.18);
+}
+.back:active { transform: scale(.97); }
+
+/* ---------- sea start screen ---------- */
+#start.sea {
+  background: radial-gradient(ellipse at 50% 112%, rgba(255,190,140,.5), transparent 55%),
+              linear-gradient(180deg, #14234d 0%, #2d3f78 55%, #5d6aa0 100%);
+}

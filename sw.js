@@ -1,8 +1,9 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-forest-v9';
+const CACHE = 'goodnight-v10';
 const CORE = [
-  './', './index.html', './style.css', './manifest.json',
-  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/main.js',
+  './', './index.html', './forest.html', './sea.html', './style.css', './manifest.json',
+  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/main.js', './js/sea.js',
+  './icons/worlds/forest.webp', './icons/worlds/sea.webp',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 

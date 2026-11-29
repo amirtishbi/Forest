@@ -1,0 +1,1063 @@
+'use strict';
+/* ============================================================
+   לילה טוב לים — Goodnight Sea · world 2 on the same engine
+   (uses particles.js, audio.js, entities.js helpers: SPR,
+   SkyStar, DreamBubble, drawGlow …)
+   Virtual world 1600 × 900.
+   ============================================================ */
+
+const CONFIG = {
+  W: 1600, H: 900,
+  pauseAfterAction: 6,
+  handAgainAfter: 20,
+  stepGap: 4,
+  introDelay: 3,
+  transitionSec: [20, 20, 22],
+  dreamFadeSec: 80,
+  dreamMidLineAfter: 16,        // narration 16 (inside the dream)
+  dreamLastLineAfter: 42,       // narration 17
+  nightlightMinutes: 20,
+  breathIn: 4, breathOut: 6,    // the waves: in 4s (up the sand), out 6s (back to sea)
+  restCycles: 2,                // "breathe with the sea" rest: two full waves
+  holdSec: 3,                   // press-and-hold to light the lighthouse
+};
+
+/* 17 narration points (sea/audio/narration-N.mp3)
+    1 פתיחה             2 לפני הגלים       3 אחרי הגלים     4 נשימה עם הים
+    5 לפני הסירות       6 עוד סירה אחת     7 אחרי הסירות
+    8 מעבר לדמדומים     9 לפני הצדפים     10 אחרי הצדפים (הסרטן)
+   11 מעבר ללילה       12 לפני המגדלור    13 אחרי המגדלור  14 לפני הכוכבים
+   15 כניסה לחלום (צב הים)   16 באמצע החלום   17 סיום */
+const NARRATION = { open: 1, transition: [8, 11, 15], mid: 16, last: 17 };
+
+const HORIZON = 460, SHORE = 738;
+
+const SEA_PAL = [
+  { skyTop: '#ee8577', skyMid: '#f8b27c', skyBot: '#ffe0a2', tint: [255, 240, 224] },
+  { skyTop: '#2a2356', skyMid: '#6a4a8f', skyBot: '#d88aa6', tint: [176, 156, 214] },
+  { skyTop: '#060b26', skyMid: '#0f1d4a', skyBot: '#26417a', tint: [108, 128, 188] },
+  { skyTop: '#03061a', skyMid: '#08123a', skyBot: '#172650', tint: [84, 98, 152] },
+].map(p => { const o = {}; for (const k in p) o[k] = Array.isArray(p[k]) ? p[k] : hexRgb(p[k]); return o; });
+function getPalette(f) {
+  f = clamp(f, 0, 3);
+  const i = Math.min(2, Math.floor(f)), t = f - i, A = SEA_PAL[i], B = SEA_PAL[i + 1], o = {};
+  for (const k in A) o[k] = mixRgb(A[k], B[k], t);
+  return o;
+}
+SPR.depth.beach = 1.5; SPR.depth.water = 1.5; SPR.depth.pier = 1.4; SPR.depth.lighthouse = 1.4;
+
+/** the breathing sea: 0 (out) … 1 (in, highest up the sand) */
+function waveAt(t) {
+  const L = CONFIG.breathIn + CONFIG.breathOut, c = ((t % L) + L) % L;
+  return c < CONFIG.breathIn ? ease(c / CONFIG.breathIn) : 1 - ease((c - CONFIG.breathIn) / CONFIG.breathOut);
+}
+
+function drawHand(ctx, x, y, s = 1, a = 1, press = 0) {
+  if (a <= 0.01) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s * (press ? 0.92 : 1), s * (press ? 0.92 : 1));
+  ctx.rotate(-0.25);
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(255,250,240,0.95)';
+  ctx.strokeStyle = 'rgba(120,90,80,0.55)';
+  ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
+  const rr = (x0, y0, w0, h0, r) => { ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + w0, y0, x0 + w0, y0 + h0, r); ctx.arcTo(x0 + w0, y0 + h0, x0, y0 + h0, r); ctx.arcTo(x0, y0 + h0, x0, y0, r); ctx.arcTo(x0, y0, x0 + w0, y0, r); ctx.closePath(); };
+  ctx.beginPath(); rr(-7, 0, 14, 36, 7); rr(-8, 24, 40, 34, 12); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-10, 40, 7, 12, -0.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, 30); ctx.lineTo(6, 38); ctx.moveTo(16, 30); ctx.lineTo(16, 38); ctx.moveTo(25, 31); ctx.lineTo(25, 38);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+   Scene — sky, sun/moon, painted beach, living water
+   ============================================================ */
+class SeaScene {
+  constructor() {
+    const r = seeded(20261129);
+    this.bgStars = Array.from({ length: 160 }, () => ({ x: -500 + r() * 2600, y: -300 + r() * 720, s: 0.6 + r() * 1.6, ph: r() * TAU }));
+    this.clouds = [
+      { x: 150, y: 170, s: 1.1, v: 9, k: 0 }, { x: 700, y: 80, s: 0.8, v: 6, k: 1 },
+      { x: 1250, y: 230, s: 0.9, v: 11, k: 0 }, { x: 1750, y: 120, s: 0.7, v: 7, k: 1 },
+    ];
+    // little foam crests on a restless sea (they melt away as the child strokes the waves)
+    this.crests = Array.from({ length: 16 }, (_, i) => {
+      const y = lerp(HORIZON + 30, SHORE - 40, r());
+      return { x: -100 + r() * 1800, y, s: 0.35 + 0.65 * (y - HORIZON) / (SHORE - HORIZON), ph: r() * TAU, gone: 0 };
+    });
+    this.sun = { x: 820, y: 360 };
+  }
+
+  drawSky(ctx, w) {
+    const p = w.pal;
+    const g = ctx.createLinearGradient(0, -250, 0, HORIZON + 20);
+    g.addColorStop(0, rgba(p.skyTop)); g.addColorStop(0.55, rgba(p.skyMid)); g.addColorStop(1, rgba(p.skyBot));
+    ctx.fillStyle = g;
+    ctx.fillRect(-1500, -3000, 4600, 3000 + HORIZON + 200);
+  }
+
+  drawBgStars(ctx, w) {
+    const vis = clamp((w.phaseF - 1.1) / 1.3);
+    if (vis <= 0) return;
+    for (const s of this.bgStars) {
+      const tw = 0.6 + 0.4 * Math.sin(w.t * (0.6 + s.s * 0.4) + s.ph);
+      drawGlow(ctx, s.x, s.y, 3 + s.s * 2.5, [220, 228, 255], vis * tw * 0.8);
+    }
+  }
+
+  drawClouds(ctx, w) {
+    const a = 0.8 * (1 - clamp((w.phaseF - 0.8) / 1.8)) + 0.12;
+    ctx.save(); ctx.globalAlpha = a;
+    for (const c of this.clouds) {
+      const x = ((c.x + w.t * c.v + 700) % 2900) - 700;
+      const y = c.y + Math.sin(w.t * 0.15 + c.x) * 4;
+      const wd = (c.k ? 340 : 300) * c.s;
+      SPR.draw(ctx, w, c.k ? 'cloud-2' : 'cloud-1', x, y, wd, wd * 0.6);
+    }
+    ctx.restore();
+  }
+
+  drawSunMoon(ctx, w) {
+    if (w.phaseF < 1.2) { // the sun sinks into the sea
+      const a = 1 - clamp(w.phaseF / 1.15);
+      const sx = this.sun.x, sy = 360 + 60 * w.sunSink + 190 * clamp(w.phaseF);
+      this.sun.y = sy; this.sun.a = a;
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, sx, sy, 460, [255, 196, 130], 0.5 * a);
+      drawGlow(ctx, sx, sy, 170, [255, 232, 172], 0.75 * a);
+      ctx.globalCompositeOperation = 'source-over';
+      const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 60);
+      g.addColorStop(0, `rgba(255,250,222,${a})`); g.addColorStop(1, `rgba(255,198,120,${a})`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, 58, 0, TAU); ctx.fill();
+    } else this.sun.a = 0;
+    const mk = clamp((w.phaseF - 1.25) / 1.55);
+    this.moon = null;
+    if (mk > 0) {
+      const mx = 1150, my = lerp(HORIZON + 60, 140, ease(mk));
+      this.moon = { x: mx, y: my, a: mk };
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, mx, my, 320, [170, 190, 255], 0.3 * mk);
+      drawGlow(ctx, mx, my, 110, [210, 220, 255], 0.38 * mk);
+      ctx.globalCompositeOperation = 'source-over';
+      SPR.draw(ctx, null, 'moon', mx, my, 110, 110);
+    }
+  }
+
+  /** the painted beach, mirrored to the sides for wide screens and downward for tall ones */
+  drawBeach(ctx, w) {
+    const im = SPR.has('beach') ? (w.tint ? SPR.tinted('beach', w.tint) : SPR.img.beach) : null;
+    if (!im) return;
+    const k = 1700 / im.width, x0 = -50, y0 = 358, dw = 1700, dh = im.height * k;
+    ctx.drawImage(im, x0, y0, dw, dh);
+    for (const side of [-1, 1]) { // mirrored copies left and right
+      ctx.save();
+      ctx.translate(side < 0 ? x0 : x0 + dw * 2, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(im, 0, y0, dw, dh);
+      ctx.restore();
+    }
+    // below the picture (tall screens): the sand, mirrored downward
+    const sy = Math.round(im.height * 0.8), sh = im.height - sy, bottom = y0 + dh;
+    ctx.save();
+    ctx.translate(0, bottom * 2);
+    ctx.scale(1, -1);
+    for (const xx of [x0 - dw, x0, x0 + dw]) ctx.drawImage(im, 0, sy, im.width, sh, xx, bottom - sh * k, dw, sh * k);
+    ctx.restore();
+  }
+
+  _waterPattern(ctx, w) {
+    if (!SPR.has('water')) return null;
+    const src = SPR.tinted('water', w.tint);
+    if (this._patSrc !== src) { this._patSrc = src; this._pat = ctx.createPattern(src, 'repeat'); }
+    return this._pat;
+  }
+
+  /** slow moving painted ripples over the whole sea + sun / moon light on the water */
+  drawWater(ctx, w, choppy) {
+    const pat = this._waterPattern(ctx, w);
+    if (pat) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-1500, HORIZON + 4, 4600, SHORE - HORIZON - 10); ctx.clip();
+      for (const [sp, a, sc] of [[9, 0.16, 0.55], [-6, 0.12, 0.8]]) {
+        ctx.save();
+        ctx.globalAlpha = a * (0.7 + 0.5 * choppy);
+        ctx.translate((w.t * sp) % (1024 * sc), HORIZON + Math.sin(w.t * 0.3) * 3);
+        ctx.scale(sc, sc * 0.45);
+        ctx.fillStyle = pat;
+        ctx.fillRect(-1500 / sc - 1024, -40, 4600 / sc + 2048, (SHORE - HORIZON) / (sc * 0.45) + 80);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // a column of light on the water under the sun / the moon
+    ctx.globalCompositeOperation = 'lighter';
+    const col = (x, rgb, a) => {
+      for (let i = 0; i < 14; i++) { // soft flat streaks that shimmer sideways
+        const y = HORIZON + 8 + i * 19;
+        const dx = Math.sin(w.t * 0.9 + i * 1.7) * (6 + i * 2);
+        ctx.save(); ctx.translate(x + dx, y); ctx.scale(2.4 + i * 0.12, 0.32);
+        drawGlow(ctx, 0, 0, 30 + i * 3, rgb, a * (1 - i / 16) * (0.75 + 0.25 * Math.sin(w.t * 1.7 + i)));
+        ctx.restore();
+      }
+    };
+    if (this.sun.a > 0.02) col(this.sun.x, [255, 214, 150], 0.32 * this.sun.a);
+    if (this.moon) col(this.moon.x, [200, 214, 255], 0.22 * this.moon.a);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** little foam crests — many while the sea is restless, fading as it calms */
+  drawCrests(ctx, w, choppy, glow) {
+    if (choppy < 0.02) return;
+    ctx.lineCap = 'round';
+    for (const c of this.crests) {
+      const x = ((c.x + w.t * 8 * c.s + 400) % 2400) - 400;
+      const life = 0.5 + 0.5 * Math.sin(w.t * 0.9 + c.ph);
+      const a = choppy * life * (1 - c.gone) * 0.55;
+      if (a < 0.02) continue;
+      const L = 26 * c.s + 10, y = c.y + Math.sin(w.t * 1.3 + c.ph) * 3;
+      ctx.strokeStyle = w.col([255, 252, 244], a);
+      ctx.lineWidth = 3.2 * c.s + 1;
+      ctx.beginPath(); ctx.moveTo(x - L, y + 3); ctx.quadraticCurveTo(x, y - 6 * c.s - 2, x + L, y + 3); ctx.stroke();
+      if (glow) glow.push([x, y]);
+    }
+  }
+
+  /** the breathing wave that comes up the sand (in) and slides back (out) */
+  drawShoreWave(ctx, w, wave, choppy) {
+    const edge = x => SHORE - 18 + 46 * wave + Math.sin(x / 90 + w.t * 0.6) * 5 + Math.sin(x / 37 - w.t * 0.9) * 2 * (1 + choppy);
+    const pat = this._waterPattern(ctx, w);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-1500, SHORE - 70);
+    for (let x = -1500; x <= 3100; x += 20) ctx.lineTo(x, edge(x));
+    ctx.lineTo(3100, SHORE - 70); ctx.closePath();
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, SHORE - 70, 0, SHORE + 40);
+    const sea = w.tc([150, 205, 215]);
+    g.addColorStop(0, rgba(sea, 0)); g.addColorStop(0.45, rgba(sea, 0.55)); g.addColorStop(1, rgba(w.tc([190, 228, 226]), 0.7));
+    ctx.fillStyle = g; ctx.fillRect(-1500, SHORE - 70, 4600, 140);
+    if (pat) {
+      ctx.globalAlpha = 0.35;
+      ctx.translate((w.t * 5) % 512, SHORE - 70);
+      ctx.scale(0.5, 0.3);
+      ctx.fillStyle = pat; ctx.fillRect(-4000, 0, 10000, 600);
+    }
+    ctx.restore();
+    // the soft foam lip
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const [lw, a] of [[12, 0.12], [6, 0.28], [2.5, 0.5]]) {
+      ctx.strokeStyle = w.col([255, 253, 246], a * (0.75 + 0.25 * wave));
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let x = -1500; x <= 3100; x += 20) { const y = edge(x) - 2; if (x === -1500) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    this.edgeY = edge;
+  }
+}
+
+/* ============================================================
+   Entities
+   ============================================================ */
+class Boat {
+  constructor(name, x, y, h, tx, ty, th, i) {
+    Object.assign(this, { name, x, y, h, hx: x, hy: y, h0: h, tx, ty, th, i });
+    this.state = 'sea'; this.k = 0; this.ph = i * 2.1; this.glow = 0;
+  }
+  hit(px, py) { return this.state === 'sea' && dist(px, py, this.x, this.y - this.h * 0.45) < Math.max(70, this.h); }
+  sail() { this.state = 'sail'; this.k = 0; }
+  get docked() { return this.state === 'docked'; }
+  force() { this.state = 'docked'; this.k = 1; this.x = this.tx; this.y = this.ty; this.h = this.th; }
+  update(dt, w, rock) {
+    if (this.state === 'sail') {
+      this.k = Math.min(1, this.k + dt / 6.5);
+      const e = ease(this.k);
+      this.x = lerp(this.hx, this.tx, e); this.y = lerp(this.hy, this.ty, e) - Math.sin(Math.PI * e) * 10; this.h = lerp(this.h0, this.th, e);
+      if (this.k >= 1) { this.state = 'docked'; if (this.onDock) this.onDock(); }
+    }
+    const amp = this.state === 'docked' ? 0.35 : 1;
+    this.bob = Math.sin(w.t * 1.2 + this.ph) * 3 * rock * amp;
+    this.tilt = Math.sin(w.t * 0.9 + this.ph) * 0.05 * rock * amp;
+  }
+  draw(ctx, w) {
+    ctx.save();
+    ctx.translate(this.x, this.y + this.bob);
+    ctx.rotate(this.tilt);
+    SPR.draw(ctx, w, this.name, 0, -this.h / 2, this.h * 1.2, this.h);
+    ctx.restore();
+    // a soft reflection under the boat
+    ctx.fillStyle = w.col([255, 255, 255], 0.08);
+    ctx.beginPath(); ctx.ellipse(this.x, this.y + this.bob + 4, this.h * 0.45, 5, 0, 0, TAU); ctx.fill();
+  }
+}
+
+class Shell {
+  constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.closed = false; this.k = 0; this.sq = 0; }
+  hit(px, py) { return !this.closed && dist(px, py, this.x, this.y - 22) < 62; }
+  close() { this.closed = true; this.sq = 1; }
+  force() { this.closed = true; this.k = 1; }
+  update(dt) {
+    this.k += ((this.closed ? 1 : 0) - this.k) * (1 - Math.exp(-dt * 2.2));
+    this.sq *= Math.exp(-dt * 3);
+  }
+  draw(ctx, w) {
+    const s = 1 - 0.08 * this.sq * Math.sin(this.sq * 9);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(1 / s, s);
+    ctx.fillStyle = w.col([120, 90, 60], 0.14);
+    ctx.beginPath(); ctx.ellipse(0, 2, 34, 7, 0, 0, TAU); ctx.fill();
+    if (this.k < 0.99) { ctx.globalAlpha = 1 - this.k; SPR.draw(ctx, w, 'shell', 0, -24, 62, 50); }
+    if (this.k > 0.01) { ctx.globalAlpha = this.k; SPR.draw(ctx, w, 'shell-closed', 0, -20, 58, 40); }
+    ctx.restore();
+  }
+}
+
+class Crab {
+  constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.sleepTarget = 0; this.walk = null; this.ph = 0; }
+  get pos() { return { x: this.x, y: this.y - 40 }; }
+  walkTo(x, y, done) { this.walk = { x0: this.x, y0: this.y, x, y, k: 0, done }; }
+  force(x, y) { this.walk = null; this.x = x; this.y = y; this.sleepTarget = 1; this.sleep = 1; }
+  update(dt, w) {
+    if (this.walk) {
+      const m = this.walk;
+      m.k = Math.min(1, m.k + dt / 4);
+      this.x = lerp(m.x0, m.x, ease(m.k)); this.y = lerp(m.y0, m.y, ease(m.k));
+      this.ph += dt * 9;
+      if (m.k >= 1) { this.walk = null; if (m.done) m.done(); }
+    }
+    this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.8));
+  }
+  draw(ctx, w) {
+    const b = this.walk ? Math.abs(Math.sin(this.ph)) * 3 : Math.sin(w.t * TAU / 8) * 1.5 * (1 - this.sleep);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = w.col([120, 90, 60], 0.14);
+    ctx.beginPath(); ctx.ellipse(0, 0, 40, 8, 0, 0, TAU); ctx.fill();
+    const breath = 1 + 0.02 * Math.sin(w.t * TAU / 8);
+    ctx.scale(breath, 1 / breath);
+    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'crab', 0, -30 - b, 96, 60); }
+    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'crab-sleep', 0, -30, 96, 60); }
+    ctx.restore();
+  }
+}
+
+class Turtle {
+  constructor() {
+    this.x = 980; this.y = 640; this.dir = -1; this.sleep = 0; this.sleepTarget = 0; this.home = null; this.wig = 0;
+  }
+  get pos() { return { x: this.x, y: this.y - 30 }; }
+  hit(px, py) { return dist(px, py, this.x, this.y - 20) < 70; }
+  goHome(x, y) { this.home = { x, y }; }
+  update(dt, w, rock) {
+    if (this.home) {
+      const k = 1 - Math.exp(-dt * 0.18);
+      const dx = this.home.x - this.x;
+      if (Math.abs(dx) > 4) this.dir = Math.sign(dx);
+      this.x += dx * k; this.y += (this.home.y - this.y) * k;
+    } else {
+      this.x += this.dir * 11 * dt;
+      if (this.x < 560) this.dir = 1;
+      if (this.x > 1180) this.dir = -1;
+      this.y = 640 + Math.sin(w.t * 0.12) * 18;
+    }
+    this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.5));
+    this.bob = Math.sin(w.t * 1.1) * 3 * (0.4 + rock);
+    this.wig *= Math.exp(-dt * 2);
+  }
+  draw(ctx, w) {
+    const y = this.y + this.bob;
+    // soft rings in the water around the turtle
+    ctx.strokeStyle = w.col([255, 255, 255], 0.12);
+    ctx.lineWidth = 2;
+    const r = (w.t * 10) % 30;
+    ctx.beginPath(); ctx.ellipse(this.x, y + 2, 60 + r, 9 + r * 0.2, 0, 0, TAU); ctx.stroke();
+    ctx.save();
+    ctx.translate(this.x, y);
+    ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig);
+    ctx.scale(-this.dir, 1); // the painting looks left
+    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'turtle', 0, -28, 150, 72); }
+    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'turtle-sleep', 0, -28, 150, 72); }
+    ctx.restore();
+  }
+}
+
+class Lighthouse {
+  constructor() {
+    this.x = 1475; this.base = 772; this.h = 330;
+    this.lamp = { x: 1475, y: 772 - 330 * 0.84 };
+    this.light = 0; this.on = false; this.beamA = 0; this.held = false;
+  }
+  hit(px, py) { return px > this.x - 110 && px < this.x + 110 && py > this.base - this.h - 30 && py < this.base + 10; }
+  force() { this.light = 1; this.on = true; }
+  update(dt, w) {
+    if (this.held && !this.on) this.light = Math.min(1, this.light + dt / CONFIG.holdSec);
+    this.beamA += ((this.on ? 1 : 0) - this.beamA) * (1 - Math.exp(-dt * 0.5));
+  }
+  draw(ctx, w) {
+    SPR.draw(ctx, w, 'lighthouse', this.x, this.base - this.h / 2, this.h * 0.68, this.h);
+  }
+  drawGlow(ctx, w) {
+    const L = this.light, d = w.dreamAmt;
+    if (L < 0.01) return;
+    const p = this.lamp, fl = 0.92 + 0.08 * Math.sin(w.t * 1.3);
+    drawGlow(ctx, p.x, p.y, 40 + 110 * L, [255, 214, 140], (0.35 + 0.45 * L) * fl);
+    drawGlow(ctx, p.x, p.y, 18 + 16 * L, [255, 246, 210], 0.9 * L);
+    // a slow beam sweeping over the sea (stops and becomes a night light in the dream)
+    const a = this.beamA * (1 - d);
+    if (a > 0.01) {
+      const ang = Math.PI + Math.sin(w.t * 0.18) * 0.55;
+      const len = 1400;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, `rgba(255,232,170,${0.28 * a})`); g.addColorStop(1, 'rgba(255,232,170,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(len, -120); ctx.lineTo(len, 120); ctx.lineTo(0, 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    if (d > 0.01) drawGlow(ctx, p.x, p.y, 220, [255, 200, 130], 0.35 * d * fl);
+  }
+}
+
+/* ============================================================
+   Game
+   ============================================================ */
+class SeaGame {
+  constructor(canvas, audio) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d'); this.audio = audio;
+    this.scene = new SeaScene();
+    this.t = 0; this.running = false; this.pid = null; this.activeTask = null;
+    this.resize();
+    addEventListener('resize', () => this.resize());
+    addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
+    this.build();
+    this.bindInput();
+    this.last = performance.now();
+    requestAnimationFrame(ts => this.frame(ts));
+  }
+
+  build() {
+    this.phase = 0; this.phaseF = 0; this.phaseT = 0;
+    this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
+    this.haloA = 0; this.calm = 0; this.windAmp = 1;
+    this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
+    this.cueT = -1; this.cueLen = 16; this.totalT = 0;
+    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null;
+    const A = this.audio, g = this;
+    this.boats = [
+      new Boat('boat-1', 720, 600, 58, 118, 676, 80, 0),
+      new Boat('boat-3', 980, 572, 52, 250, 690, 76, 1),
+      new Boat('boat-2', 1200, 612, 50, 385, 680, 68, 2),
+    ];
+    this.boats.forEach(b => { b.onDock = () => { A.play('boat'); this.particles.ring(b.x, b.y, [230, 245, 255], 10, 50, 2, 1.6); }; });
+    this.shells = [[520, 822], [680, 860], [840, 828], [995, 864], [1135, 830]].map(([x, y], i) => new Shell(x, y, i));
+    this.crab = new Crab(1290, 862);
+    this.turtle = new Turtle();
+    this.lighthouse = new Lighthouse();
+    this.stars = [[150, 150], [380, 70], [610, 200], [880, 95], [1340, 215]].map(([x, y], i) => new SkyStar(x, y, i));
+    this.bubbles = [new DreamBubble(this.turtle, 'moon', 0, 10, -60), new DreamBubble({ get sleep() { return g.dreamAmt > 0.4 ? g.crab.sleep : 0; }, get pos() { return g.crab.pos; } }, 'cloud', 1, 0, -70)];
+    this.particles = new Particles();
+    this.tasks = [
+      [this.taskWaves(), this.taskRest(), this.taskBoats()],
+      [this.taskShells()],
+      [this.taskLighthouse(), this.taskStars()],
+    ];
+    document.body.classList.remove('dream');
+  }
+
+  seq(list, isDone) {
+    const g = this;
+    const s = {
+      readyAt: 0, last: 0,
+      sync() { const n = list().filter(isDone).length; if (n !== s.last) { s.last = n; s.readyAt = g.t + CONFIG.stepGap; } },
+      next() { s.sync(); if (g.t < s.readyAt) return null; const n = list().find(x => !isDone(x)); return n === undefined ? null : n; },
+      fade() { return clamp((g.t - s.readyAt) / 1.5); },
+    };
+    return s;
+  }
+
+  /* --- 1: stroke the waves calm --- */
+  taskWaves() {
+    const g = this;
+    let swiping = false, last = null, acc = 0, sinceFx = 0;
+    const NEED = 1900;
+    return {
+      before: 2, after: 3,
+      focus: () => [],
+      hint(ctx, w, a) {
+        if (swiping) return;
+        const t = g.curTask();
+        if (t && t._acted && g.t - (g.lastAct || 0) < CONFIG.handAgainAfter) return;
+        const path = k => ({ x: lerp(480, 1120, k), y: 610 + Math.sin(k * Math.PI * 2) * 14 });
+        const cyc = (w.t % 7) / 7, fwd = cyc < 0.5;
+        const k0 = ease(clamp((fwd ? cyc : cyc - 0.5) / 0.42));
+        const head = fwd ? k0 : 1 - k0;
+        const vis = a * Math.min(1, Math.sin(Math.PI * clamp((fwd ? cyc : cyc - 0.5) / 0.48)) * 1.6);
+        for (let i = 1; i < 16; i++) {
+          const k = head + (fwd ? -1 : 1) * i * 0.02;
+          if (k < 0 || k > 1) break;
+          const q = path(k);
+          drawGlow(ctx, q.x, q.y + 26, 22 - i, [235, 248, 255], vis * 0.45 * (1 - i / 16));
+        }
+        const q = path(head);
+        drawGlow(ctx, q.x, q.y + 26, 40, [240, 250, 255], vis * 0.5);
+        drawHand(ctx, q.x, q.y, 1.15, vis, 0);
+      },
+      down(p) { if (p.y < HORIZON - 10 || p.y > SHORE + 40) return false; swiping = true; last = p; return true; },
+      move(p) {
+        if (!swiping) return;
+        const d = dist(p.x, p.y, last.x, last.y);
+        const speed = d / (Math.max(1, p.time - last.time) / 1000);
+        const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
+        acc += d * slow; sinceFx += d;
+        g.calm = clamp(acc / NEED);
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        // the crests near the finger melt into smooth water
+        for (const c of g.scene.crests) {
+          const x = ((c.x + g.t * 8 * c.s + 400) % 2400) - 400;
+          if (dist(x, c.y, p.x, p.y) < 120) c.gone = Math.min(1, c.gone + 0.08);
+        }
+        if (sinceFx > 120) {
+          sinceFx = 0;
+          g.particles.ring(p.x, p.y + 6, [225, 245, 255], 8, 55, 1.8, 1.8, 0.8);
+          g.particles.sparkles(p.x, p.y, 3, [225, 240, 255], 30);
+          if (g.t - (this._strokeAt || 0) > 1.6) {
+            this._strokeAt = g.t; g.audio.play('stroke');
+            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
+          }
+        }
+        last = p;
+        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
+      },
+      up() { swiping = false; },
+      get done() { return g.calm >= 1; },
+      force() { g.calm = 1; acc = NEED; g.scene.crests.forEach(c => { c.gone = 1; }); },
+    };
+  }
+
+  /* --- 2: rest — breathe with the sea for two waves --- */
+  taskRest() {
+    const g = this;
+    const L = (CONFIG.breathIn + CONFIG.breathOut) * CONFIG.restCycles;
+    return {
+      before: 4,
+      focus: () => [],
+      hint() {},
+      down() { return false; },
+      get done() { return g.state === 'active' && g.t - g.activeAt > L; },
+      force() { g.activeAt = -1e9; },
+      breathe: true,
+    };
+  }
+
+  /* --- 3: bring the boats home --- */
+  taskBoats() {
+    const g = this;
+    const q = this.seq(() => g.boats, b => b.state !== 'sea');
+    let saidMid = false;
+    return {
+      before: 5, after: 7,
+      focus: () => { const b = q.next(); return b ? [{ x: b.x, y: b.y - b.h * 0.45, r: 62, a: q.fade() }] : []; },
+      down(p) {
+        const b = q.next();
+        if (!b || !b.hit(p.x, p.y)) return false;
+        b.sail();
+        const n = g.boats.filter(x => x.state !== 'sea').length;
+        g.audio.play('hop', n - 1);
+        g.particles.sparkles(b.x, b.y - b.h * 0.4, 8, [255, 236, 190]);
+        if (n === 2 && !saidMid) { saidMid = true; setTimeout(() => g.narrate(6, 'prompt'), 2500); }
+        return true;
+      },
+      get done() { return g.boats.every(b => b.docked); },
+      force() { g.boats.forEach(b => b.force()); },
+    };
+  }
+
+  /* --- 4: close the shells, then the crab settles beside the last one --- */
+  taskShells() {
+    const g = this;
+    const q = this.seq(() => g.shells, s => s.closed);
+    let crabGo = false, crabHome = false;
+    const home = { x: 1215, y: 852 };
+    return {
+      before: 9, after: 10,
+      focus: () => { const s = q.next(); return s ? [{ x: s.x, y: s.y - 22, r: 50, a: q.fade(), strong: true }] : []; },
+      down(p) {
+        const s = q.next();
+        if (!s || !s.hit(p.x, p.y)) return false;
+        s.close();
+        const n = g.shells.filter(x => x.closed).length;
+        g.audio.play('shell'); g.audio.play('hop', n - 1);
+        g.particles.sparkles(s.x, s.y - 20, 8, [255, 220, 230]);
+        if (n === g.shells.length && !crabGo) {
+          crabGo = true;
+          setTimeout(() => g.crab.walkTo(home.x, home.y, () => { crabHome = true; g.crab.sleepTarget = 1; g.audio.play('burrow'); }), 1800);
+        }
+        return true;
+      },
+      get done() { return crabHome; },
+      force() { g.shells.forEach(s => s.force()); crabGo = crabHome = true; g.crab.force(home.x, home.y); },
+    };
+  }
+
+  /* --- 5: press and hold to light the lighthouse --- */
+  taskLighthouse() {
+    const g = this, L = () => g.lighthouse;
+    return {
+      before: 12, after: 13,
+      focus: () => (L().on ? [] : [{ x: L().x, y: L().base - L().h * 0.45, r: 80, strong: true }]),
+      hint(ctx, w, a) {
+        const t = g.curTask();
+        if (L().held) return;
+        if (t && t._acted && g.t - (g.lastAct || 0) < CONFIG.handAgainAfter) return;
+        const idle = g.t - Math.max(g.lastAct || 0, g.activeAt || 0);
+        const vis = a * clamp((idle - 1.2) / 1.2);
+        if (vis < 0.01) return;
+        // the hand presses and STAYS, while a ring of light fills around the lamp
+        const cyc = (w.t % 5) / 5;
+        const press = cyc > 0.15 && cyc < 0.85;
+        const fill = clamp((cyc - 0.15) / 0.65);
+        const px = L().x, py = L().base - L().h * 0.45;
+        if (press) {
+          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(L().lamp.x, L().lamp.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
+          drawGlow(ctx, L().lamp.x, L().lamp.y, 30 + 50 * fill, [255, 220, 150], 0.5 * fill * vis);
+        }
+        drawGlow(ctx, px, py, 34, [255, 246, 225], vis * 0.45);
+        drawHand(ctx, px + 6, py + 10 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
+      },
+      down(p) {
+        if (L().on || !L().hit(p.x, p.y)) return false;
+        L().held = true;
+        if (g.t - (this._fillAt || -9) > 3.5) { this._fillAt = g.t; g.audio.play('beacon-fill'); }
+        return true;
+      },
+      up() { L().held = false; },
+      get done() { return L().on; },
+      force() { L().force(); },
+      onUpdate() {
+        if (!L().on && L().light >= 1) {
+          L().on = true; L().held = false;
+          g.audio.play('beacon-on');
+          g.particles.sparkles(L().lamp.x, L().lamp.y, 16, [255, 220, 150], 70);
+        }
+      },
+    };
+  }
+
+  /* --- 6: stars, one at a time, each mirrored in the sea --- */
+  taskStars() {
+    const g = this;
+    let held = false;
+    const q = this.seq(() => g.stars, s => s.on);
+    const light = p => {
+      const s = q.next();
+      if (s && s.hit(p.x, p.y)) {
+        s.on = true;
+        g.audio.play('star', g.stars.filter(x => x.on).length - 1);
+        g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
+      }
+    };
+    return {
+      before: 14,
+      focus: () => { const s = q.next(); g.stars.forEach(x => { x.isNext = x === s; }); return s ? [{ x: s.x, y: s.y, r: 70, a: q.fade(), hand: true }] : []; },
+      down(p) { if (p.y > HORIZON) return false; held = true; light(p); return true; },
+      move(p) { if (held) light(p); },
+      up() { held = false; },
+      get done() { return g.stars.every(s => s.on); },
+      force() { g.stars.forEach(s => s.force()); },
+    };
+  }
+
+  curTask() { return this.phase < 3 ? this.tasks[this.phase][this.taskIdx] : null; }
+
+  /* ---------------- flow ---------------- */
+  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; }
+  narrate(n, mode = 'soft') {
+    const v = this.audio.narrate(n, mode);
+    if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
+    this.narrUntil = Math.max(this.narrUntil, this.t + (v ? v + 1.2 : 0));
+  }
+  activateTask() {
+    const t = this.curTask();
+    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); return; }
+    if (this.t >= this.narrUntil) this.setState('active');
+  }
+  start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
+
+  updateFlow(dt) {
+    switch (this.state) {
+      case 'intro': if (this.stateT >= CONFIG.introDelay && this.t >= this.narrUntil) this.setState('prompt'); break;
+      case 'prompt': this.activateTask(); break;
+      case 'active': {
+        const task = this.curTask();
+        if (task && task.onUpdate) task.onUpdate();
+        if (task && task.done) { this.setState('pause'); if (task.after) this.narrate(task.after); }
+        break;
+      }
+      case 'pause':
+        if (this.stateT >= (this.curTask().breathe ? 1 : CONFIG.pauseAfterAction) && this.t >= this.narrUntil) {
+          this.taskIdx++;
+          this.setState(this.taskIdx < this.tasks[this.phase].length ? 'prompt' : 'waitPhase');
+        }
+        break;
+      case 'waitPhase': this.beginTransition(); break;
+      case 'transition': {
+        const k = clamp(this.stateT / CONFIG.transitionSec[this.phase]);
+        this.phaseF = this.phase + ease(k);
+        if (k >= 1) {
+          this.phase++; this.phaseF = this.phase; this.phaseT = 0; this.taskIdx = 0;
+          this.setState(this.phase >= 3 ? 'dream' : 'intro');
+        }
+        break;
+      }
+      case 'dream':
+        this.dreamT += dt;
+        if (this.dreamT > CONFIG.nightlightMinutes * 60) this.releaseWakeLock();
+        break;
+    }
+  }
+
+  beginTransition() {
+    const next = this.phase + 1;
+    this.setState('transition');
+    this.narrate(NARRATION.transition[next - 1], 'big');
+    if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
+    else this.enterDream(CONFIG.transitionSec[2]);
+  }
+  enterDream(dur) {
+    this.dreamTarget = 1;
+    document.body.classList.add('dream');
+    this.turtle.goHome(800, 668); this.turtle.sleepTarget = 1;
+    this.crab.sleepTarget = 1;
+    this.audio.setPhase(3, dur);
+    this.audio.fadeToSilence(CONFIG.dreamFadeSec);
+    this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
+  }
+
+  jumpTo(k) {
+    this.build();
+    for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
+    this.particles.list.length = 0;
+    this.quietUntil = this.t + 4;
+    this.phase = k; this.phaseF = k; this.phaseT = 0; this.taskIdx = 0;
+    this.running = true;
+    this.audio.restore();
+    if (k >= 3) {
+      this.dreamAmt = 1; this.setState('dream'); this.enterDream(2);
+      this.turtle.x = 800; this.turtle.y = 668; this.turtle.sleep = 1;
+      this.dreamLines = [[this.t + 6, NARRATION.mid, 'prompt'], [this.t + 20, NARRATION.last, 'soft']];
+    } else { this.audio.setPhase(k, 2); this.setState('intro'); }
+    this.openSaid = k > 0;
+  }
+
+  skip() {
+    const t = this.curTask();
+    if (this.state === 'active' || this.state === 'intro' || this.state === 'prompt') {
+      if (this.state !== 'active') { t._said = true; this.narrUntil = 0; this.setState('active'); }
+      t.force();
+    } else if (this.state === 'pause') this.stateT = CONFIG.pauseAfterAction;
+    else if (this.state === 'transition') this.stateT = CONFIG.transitionSec[this.phase];
+  }
+
+  async requestWakeLock() {
+    try { if ('wakeLock' in navigator) this.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ }
+    if (!this._wakeBound) {
+      this._wakeBound = true;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.running && this.dreamT < CONFIG.nightlightMinutes * 60) this.requestWakeLock(); });
+    }
+  }
+  releaseWakeLock() { if (this.wake) { this.wake.release().catch(() => {}); this.wake = null; } }
+
+  /* ---------------- input ---------------- */
+  bindInput() {
+    const cv = this.cv;
+    cv.addEventListener('pointerdown', e => {
+      if (this.pid !== null) return;
+      this.pid = e.pointerId;
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      this.onDown(this.toWorld(e));
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', e => { if (e.pointerId === this.pid) this.onMove(this.toWorld(e)); });
+    const up = e => { if (e.pointerId !== this.pid) return; this.pid = null; this.onUp(this.toWorld(e)); };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  toWorld(e) {
+    const r = this.cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left - this.ox) / this.s, y: (e.clientY - r.top - this.oy) / this.s, time: performance.now() };
+  }
+  onDown(p) {
+    if (!this.running) return;
+    this.audio.resume();
+    for (const b of this.bubbles) {
+      if (b.hit(p.x, p.y)) { b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
+    }
+    if (this.dreamTarget > 0) { this.ripple(p, true); return; }
+    const task = this.state === 'active' ? this.curTask() : null;
+    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (this.turtle.hit(p.x, p.y) && this.t - (this._turtleAt || -9) > 2.5) { // a little hello from the turtle
+      this._turtleAt = this.t; this.turtle.wig = 1; this.audio.play('turtle', 0, 0.8);
+      this.particles.ring(this.turtle.x, this.turtle.y, [225, 245, 255], 10, 45, 2, 1.6); return;
+    }
+    this.ripple(p, false);
+  }
+  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
+  onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
+  ripple(p, sound) {
+    const water = p.y > HORIZON && p.y < SHORE + 20;
+    if (water) { this.particles.ring(p.x, p.y, [215, 235, 255], 6, 40, 2.2, 1.4, 0.7); this.particles.ring(p.x, p.y, [215, 235, 255], 2, 26, 2.6, 1, 0.5); }
+    this.particles.sparkles(p.x, p.y, 4, water ? [215, 235, 255] : [255, 240, 210], 25);
+    if (sound) this.audio.play('whisper');
+  }
+
+  /* ---------------- loop ---------------- */
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = window.innerWidth, ch = window.innerHeight;
+    this.dpr = dpr; this.cw = cw; this.ch = ch;
+    this.cv.width = Math.round(cw * dpr); this.cv.height = Math.round(ch * dpr);
+    this.cv.style.width = cw + 'px'; this.cv.style.height = ch + 'px';
+    this.s = Math.min(cw / CONFIG.W, ch / CONFIG.H);
+    this.ox = (cw - CONFIG.W * this.s) / 2;
+    this.oy = (ch - CONFIG.H * this.s) * (ch > cw ? 0.45 : 0.75);
+  }
+  frame(ts) {
+    const dt = Math.min(0.05, (ts - this.last) / 1000);
+    this.last = ts;
+    this.update(dt); this.render();
+    requestAnimationFrame(t => this.frame(t));
+  }
+  view() {
+    const pal = getPalette(this.phaseF), tint = pal.tint;
+    const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
+    return {
+      t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp,
+      dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
+      sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
+      tint, tc, col: (c, a = 1) => rgba(tc(c), a),
+    };
+  }
+  get choppy() { return (1 - this.calm) * (this.dreamAmt > 0.5 ? 0 : 1); }
+
+  update(dt) {
+    this.t += dt;
+    if (this.running) { this.totalT += dt; this.phaseT += dt; this.stateT += dt; this.updateFlow(dt); }
+    this.audio.setPhaseF(this.phaseF);
+    const wt = this.dreamTarget > 0 ? 0.15 : lerp(1.4, 0.45, this.calm) * (1 - 0.15 * this.phaseF);
+    this.windAmp += (wt - this.windAmp) * (1 - Math.exp(-dt * 0.6));
+    this.audio.setWind(clamp(this.windAmp / 1.8));
+    this.dreamAmt += (this.dreamTarget - this.dreamAmt) * (1 - Math.exp(-dt * 0.25));
+    if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
+    this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
+    if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
+    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
+    if (this.dreamLines && this.dreamLines.length && this.t >= this.dreamLines[0][0]) { const [, n, m] = this.dreamLines.shift(); this.narrate(n, m); }
+
+    this.wave = waveAt(this.t);
+    // the sound of the sea breathes with the waves
+    const sf = this.audio.streamFile;
+    if (sf && this.t - (this._bedAt || 0) > 0.2) {
+      this._bedAt = this.t;
+      const base = (window.WORLD && WORLD.streamGain) || 0.05;
+      sf.gain.setTargetAtTime(base * (0.45 + 0.75 * this.wave) * (0.8 + 0.4 * this.choppy), this.audio.ctx.currentTime, 0.4);
+    }
+    const w = (this._w = this.view());
+    const rock = 0.35 + 0.65 * this.choppy;
+    this.boats.forEach(b => b.update(dt, w, rock));
+    this.shells.forEach(s => s.update(dt));
+    this.crab.update(dt, w);
+    this.turtle.update(dt, w, rock);
+    this.lighthouse.update(dt, w);
+    this.stars.forEach(s => s.update(dt));
+    this.bubbles.forEach(b => {
+      b.update(dt, w);
+      if (!b._chimed && b.show > 0.25) { b._chimed = true; if (this.running && this.t > this.quietUntil && this.dreamAmt < 0.5) this.audio.play('bubble'); }
+    });
+    this.particles.update(dt, w);
+    if (this.phaseF < 0.9 && Math.random() < dt * 1.5) this.particles.mote(rand(200, 1400), rand(300, 700), [255, 228, 170]);
+    if (this.dreamAmt < 0.5 && Math.random() < dt * 0.25 * (0.4 + this.choppy)) { // a sparkle on the water now and then
+      this.particles.sparkles(rand(450, 1300), rand(HORIZON + 30, SHORE - 60), 1, [255, 246, 220], 10);
+    }
+  }
+
+  /* ---------------- render ---------------- */
+  render() {
+    const ctx = this.ctx, w = this._w || this.view(), S = this.scene, d = this.dpr;
+    ctx.setTransform(d * this.s, 0, 0, d * this.s, d * this.ox, d * this.oy);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+
+    S.drawSky(ctx, w);
+    ctx.globalCompositeOperation = 'lighter';
+    S.drawBgStars(ctx, w);
+    this.stars.forEach(s => s.draw(ctx, w));
+    ctx.globalCompositeOperation = 'source-over';
+    S.drawSunMoon(ctx, w);
+    S.drawClouds(ctx, w);
+
+    S.drawBeach(ctx, w);
+    S.drawWater(ctx, w, this.choppy);
+    // stars mirrored in the sea
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of this.stars) {
+      if (s.lit < 0.02) continue;
+      const ry = HORIZON + (HORIZON - s.y) * 0.42 + 8, wob = Math.sin(this.t * 1.4 + s.i) * 5;
+      drawGlow(ctx, s.x + wob, ry, 26 * s.lit, [200, 214, 255], 0.35 * s.lit);
+      drawGlow(ctx, s.x - wob * 0.6, ry + 8, 14 * s.lit, [235, 240, 255], 0.3 * s.lit);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    S.drawCrests(ctx, w, this.choppy * (1 - clamp(this.phaseF - 0.5)) + 0.0);
+
+    SPR.draw(ctx, w, 'pier', 245, 640 - 102, 440, 205);
+    this.turtle.draw(ctx, w);
+    S.drawShoreWave(ctx, w, this.wave, this.choppy);
+    this.boats.forEach(b => b.draw(ctx, w)); // in front of the shore wave so they never look sunk
+    this.lighthouse.draw(ctx, w);
+    this.shells.forEach(s => s.draw(ctx, w));
+    this.crab.draw(ctx, w);
+    this.particles.drawSolid(ctx);
+
+    // light pass
+    ctx.globalCompositeOperation = 'lighter';
+    this.lighthouse.drawGlow(ctx, w);
+    this.particles.drawGlow(ctx);
+    if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [230, 245, 255], this.touchGlow.a * 0.8);
+    this.drawLighthouseProgress(ctx, w);
+    this.drawHalos(ctx, w);
+    this.drawBreathCue(ctx, w);
+    ctx.globalCompositeOperation = 'source-over';
+    this.bubbles.forEach(b => b.draw(ctx, w));
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const W = this.cv.width, H = this.cv.height;
+    const va = 0.12 + 0.25 * clamp(this.phaseF / 3) + 0.25 * this.dreamAmt;
+    const g = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+    g.addColorStop(0, 'rgba(2,3,14,0)'); g.addColorStop(1, `rgba(2,3,14,${va})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  /** while the child holds the lighthouse: a ring of light fills around the lamp */
+  drawLighthouseProgress(ctx, w) {
+    const L = this.lighthouse;
+    if (L.on || L.light < 0.01) return;
+    ctx.strokeStyle = `rgba(255,236,190,${0.8})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(L.lamp.x, L.lamp.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * L.light); ctx.stroke();
+  }
+
+  drawHalos(ctx, w) {
+    if (this.haloA < 0.01 || this.dreamTarget > 0) return;
+    const task = this.curTask();
+    if (!task) return;
+    const a = this.haloA;
+    for (const pt of task.focus()) {
+      const b = 0.5 + 0.5 * Math.sin(w.t * TAU / 4);
+      const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a);
+      if (k <= 0.01) continue;
+      const st = pt.strong ? 1 : 0;
+      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
+      if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
+      const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
+      ctx.strokeStyle = rgba([255, 244, 215], a * (0.35 + st * 0.4) * (1 - rp) * k);
+      ctx.lineWidth = 2 + st * 1.5;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.75 + rp * 0.7), 0, TAU); ctx.stroke();
+    }
+    if (task.hint) task.hint(ctx, w, a);
+    else this.drawHelperHand(ctx, w, task, a);
+  }
+
+  drawHelperHand(ctx, w, task, a) {
+    if (this.state !== 'active') return;
+    const pts = task.focus();
+    const pt = pts.find(q => q.a === undefined || q.a > 0.6);
+    if (!pt) return;
+    const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
+    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 4;
+    const vis = a * clamp((idle - wait) / 1.2);
+    if (vis <= 0.01 || this.activeTask) return;
+    const cyc = (w.t % 2.4) / 2.4;
+    const press = cyc > 0.35 && cyc < 0.6 ? 1 : 0;
+    const lift = press ? 0 : 14 * Math.sin(Math.PI * clamp(cyc / 0.35));
+    if (cyc > 0.4) {
+      const r = (cyc - 0.4) / 0.6;
+      ctx.strokeStyle = rgba([255, 246, 225], vis * 0.6 * (1 - r)); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 12 + r * 44, 0, TAU); ctx.stroke();
+    }
+    drawHand(ctx, pt.x + 6, pt.y + 10 + lift, 1, vis, press);
+  }
+
+  /** narration moments + the rest task: a soft light rides the wave in and out */
+  drawBreathCue(ctx, w) {
+    const task = this.curTask();
+    const rest = task && task.breathe && this.state === 'active' ? clamp((this.t - this.activeAt) / 2) : 0;
+    const cue = this.cueT >= 0 ? clamp(this.cueT / 1.5) * clamp((this.cueLen - this.cueT) / 2) : 0;
+    const env = Math.max(rest, cue * 0.7);
+    if (env < 0.01 || !this.scene.edgeY) return;
+    for (let x = 300; x <= 1300; x += 50) {
+      const y = this.scene.edgeY(x) - 6;
+      drawGlow(ctx, x, y, 46 + 30 * this.wave, [230, 240, 255], 0.16 * env * (0.6 + 0.4 * this.wave));
+    }
+  }
+}
+
+/* ---------------- boot ---------------- */
+(function boot() {
+  const canvas = document.getElementById('game');
+  const audio = new AudioManager();
+  const game = new SeaGame(canvas, audio);
+  window.__game = game;
+
+  const startScreen = document.getElementById('start');
+  const startBtn = document.getElementById('startBtn');
+  const bar = document.getElementById('loadFill');
+  let total = audio.fileCount + 18, done = 0;
+  const tick = () => { done++; bar.style.width = `${Math.min(100, (done / total) * 100)}%`; };
+  Promise.all([SPR.load('sea/img/', n => { total += n - 18; }, tick), audio.prefetch(tick)]).then(() => {
+    bar.style.width = '100%';
+    startScreen.classList.add('ready');
+    startBtn.disabled = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    const ready = audio.init();
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => (screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null))
+        .catch(() => {});
+    }
+    startBtn.disabled = true;
+    startScreen.classList.add('starting');
+    Promise.resolve(ready).then(() => {
+      startScreen.classList.add('hide');
+      setTimeout(() => startScreen.remove(), 1800);
+      game.start();
+    });
+  }, { once: true });
+
+  const toggle = document.getElementById('devToggle');
+  const panel = document.getElementById('devPanel');
+  const clock = document.getElementById('devClock');
+  if (new URLSearchParams(location.search).get('dev') === '0') toggle.remove();
+  toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; });
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (!game.running) { if (!startBtn.disabled) startBtn.click(); return; }
+    if (b.dataset.phase) game.jumpTo(+b.dataset.phase);
+    if (b.dataset.act === 'skip') game.skip();
+  });
+  setInterval(() => {
+    if (panel.hidden) return;
+    const s = Math.floor(game.totalT);
+    clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${game.state}`;
+  }, 500);
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

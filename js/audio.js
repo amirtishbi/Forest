@@ -30,7 +30,11 @@ const PENTA_HI = [NOTE.G5, NOTE.A5, NOTE.B5, NOTE.D6, NOTE.E6];
 
 /* Optional recorded effects: assets/audio/sfx/<name>.mp3 replace the synthesis.
    Only names listed here are requested. */
-const SFX_FILES = ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'lantern',
+/* a world (forest, sea …) can set window.WORLD before this file loads:
+   { audio: 'sea/audio/', sfx: [...], sfxGain: {...}, streamGain, noDrip, noCrickets } */
+const WORLD = window.WORLD || {};
+const AUDIO_BASE = WORLD.audio || 'assets/audio/';
+const SFX_FILES = WORLD.sfx || ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'lantern',
   'calm', 'sparkle', 'star', 'glow', 'drop', 'hoot', 'stroke', 'sigh', 'bubble',
   'pick', 'dream', 'whisper', 'chime-soft', 'chime-transition', 'breeze', 'stream'];
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
@@ -48,7 +52,7 @@ const SFX_SWAP = {
 const AMB_FILE_LEVEL = [0.06, 0.15, 0.3, 0.25];
 /* Mix order (loudest → softest): narration › the child's action sounds › music › ambience.
    Per-file gains bring every effect to the same perceived loudness (measured, peak-safe). */
-const SFX_GAIN = {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 0.8, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
+const SFX_GAIN = WORLD.sfxGain || {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 0.8, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
 
 class AudioManager {
   constructor() {
@@ -57,7 +61,7 @@ class AudioManager {
     this.phase = 0;
     this.phaseF = 0;
     this.files = {
-      music: 'assets/audio/music-loop.mp3',
+      music: AUDIO_BASE + 'music-loop.mp3',
       // night-ambience.mp3 (crickets) removed: animal calls broke the calm flow — only breeze + stream remain
     };
     this.buffers = {};
@@ -177,8 +181,8 @@ class AudioManager {
   /** download every audio file up front (no AudioContext needed yet) — drives the start-screen progress bar */
   prefetch(onFile) {
     const urls = [...Object.values(this.files),
-      ...Array.from({ length: this.NARR_COUNT }, (_, i) => `assets/audio/narration-${i + 1}.mp3`),
-      ...SFX_FILES.map(n => `assets/audio/sfx/${n}.mp3`)];
+      ...Array.from({ length: this.NARR_COUNT }, (_, i) => `${AUDIO_BASE}narration-${i + 1}.mp3`),
+      ...SFX_FILES.map(n => `${AUDIO_BASE}sfx/${n}.mp3`)];
     this.pre = {};
     return Promise.all(urls.map(u => (this.pre[u] = fetch(u)
       .then(r => (r.ok ? r.arrayBuffer() : null))
@@ -207,7 +211,7 @@ class AudioManager {
     const loadNarr = async n => {
       for (const ext of ['mp3', 'm4a']) {
         try {
-          const ab = await this._ab(`assets/audio/narration-${n}.${ext}`);
+          const ab = await this._ab(`${AUDIO_BASE}narration-${n}.${ext}`);
           if (!ab) continue;
           this.narr[n] = await this._decode(ab);
           return;
@@ -216,7 +220,7 @@ class AudioManager {
     };
     const loadSfx = async name => {
       try {
-        const ab = await this._ab(`assets/audio/sfx/${name}.mp3`);
+        const ab = await this._ab(`${AUDIO_BASE}sfx/${name}.mp3`);
         if (ab) this.sfxBuf[name] = await this._decode(ab);
       } catch (e) { /* keep the synthesized version */ }
     };
@@ -253,7 +257,7 @@ class AudioManager {
         return g;
       };
       this.breezeFile = loop(this.sfxBuf.breeze, 0.05 + 0.2 * this.windV);
-      this.streamFile = loop(this.sfxBuf.stream, 0.045); // barely there: a hint of water, never over anything
+      this.streamFile = loop(this.sfxBuf.stream, WORLD.streamGain || 0.045); // barely there: a hint of water, never over anything
       this._ramp(this.procAmb.gain, 0.0001, now, 4);
       setTimeout(() => { try { this.procAmb.disconnect(); } catch (e) {} }, 4500); // fully off, not just silent
       this.recordedBeds = true;
@@ -354,12 +358,12 @@ class AudioManager {
         this.nextBar += len;
       }
     }
-    if (now > this.nextDrip) { // a soft drip from the stream now and then
+    if (!WORLD.noDrip && now > this.nextDrip) { // a soft drip from the stream now and then
       if (this.sfxBuf.drop) this.play('drop', 0, 0.12); else this._drop(now + 0.05, 0.012);
       this.nextDrip = now + rand(5, 11);
     }
     const crick = clamp((this.phaseF - 1.6) / 0.8) * (1 - clamp((this.phaseF - 2.7) / 0.4));
-    if (crick > 0 && !this.hasAmbFile && now > this.nextCricket) { // the night recording has real crickets
+    if (crick > 0 && !WORLD.noCrickets && !this.hasAmbFile && now > this.nextCricket) { // the night recording has real crickets
       this._cricket(now + 0.05, 0.006 * crick);
       this.nextCricket = now + rand(1.5, 4.5);
     }

@@ -83,7 +83,7 @@
 <script>
 // Lines whose file is already in assets/audio are hidden automatically,
 // so this page always shows only what is still missing.
-let LINES = [
+const FOREST_LINES = [
   { n: 8,  when: 'לפני הארנב',   kind: 'הזמנה', text: 'הארנב רוצה הביתה, אל המחילה. נראה לו את הדרך, אבן אחרי אבן.' },
   { n: 9,  when: 'אחרי הארנב',   kind: 'מנוחה', text: 'הופ... הופ... הארנב נכנס למחילה מתחת לעץ הגדול. שם חמים ושקט.' },
   { n: 10, when: 'לפני הפנסים',  kind: 'הזמנה', text: 'מתחיל להיות חשוך. נדליק את הפנסים על העץ, אחד-אחד, באור רך וחם.' },
@@ -95,9 +95,36 @@ let LINES = [
   { n: 16, when: 'כניסה לחלום',  kind: 'מעבר',  text: 'כל החיות עצמו עיניים: הציפור בקן, הקיפוד מתחת לעלה, הארנב במחילה. כל אחת חולמת חלום קטן.' },
   { n: 17, when: 'סיום',         kind: 'סיום',  text: 'הכוכבים והגחליליות שומרים על היער. לילה טוב, יער... לילה טוב לך. חלומות מתוקים.' },
 ];
+const WORLD_ID = new URLSearchParams(location.search).get('world') === 'forest' ? 'forest' : 'sea';
+const WORLDS = {
+  forest: { title: 'לילה טוב ליער', audio: 'assets/audio/', db: 'forest-narration', lines: FOREST_LINES },
+  sea: { title: 'לילה טוב לים', audio: 'sea/audio/', db: 'sea-narration', lines: [
+  { n: 1,  when: 'פתיחה',          kind: 'פתיחה', text: 'שלום. השמש יורדת לאט אל הים. בואו נעזור לחוף להתכונן ללילה.' },
+  { n: 2,  when: 'לפני הגלים',     kind: 'הזמנה', text: 'הגלים עוד קצת שובבים. לטפו אותם לאט, מצד לצד.' },
+  { n: 3,  when: 'אחרי הגלים',     kind: 'מנוחה', text: 'יפה. הגל נכנס... והגל יוצא. ככה, לאט.' },
+  { n: 4,  when: 'נשימה עם הים',   kind: 'מנוחה', text: 'אפשר לנשום יחד עם הים. שואפים... ונושפים.' },
+  { n: 5,  when: 'לפני הסירות',    kind: 'הזמנה', text: 'הסירות הקטנות רוצות לחזור הביתה. געו בסירה שזוהרת.' },
+  { n: 6,  when: 'באמצע הסירות',   kind: 'הזמנה', text: 'עוד סירה אחת מחכה לכם.' },
+  { n: 7,  when: 'אחרי הסירות',    kind: 'מנוחה', text: 'כל הסירות בנמל. הן מתנדנדות בשקט.' },
+  { n: 8,  when: 'מעבר לדמדומים',  kind: 'מעבר',  text: 'השמיים נהיים סגולים, והחול מתקרר.' },
+  { n: 9,  when: 'לפני הצדפים',    kind: 'הזמנה', text: 'הצדפים עוד פתוחים. געו בצדף שזוהר, והוא ייסגר לישון.' },
+  { n: 10, when: 'אחרי הצדפים',    kind: 'מנוחה', text: 'הסרטן הקטן מצא לו מקום ליד הצדף. לילה טוב, סרטן.' },
+  { n: 11, when: 'מעבר ללילה',     kind: 'מעבר',  text: 'עכשיו לילה. רק המגדלור עוד ער.' },
+  { n: 12, when: 'לפני המגדלור',   kind: 'הזמנה', text: 'שימו את האצבע על המגדלור והשאירו אותה שם... לאט לאט הוא נדלק.' },
+  { n: 13, when: 'אחרי המגדלור',   kind: 'מנוחה', text: 'האור של המגדלור עובר על הים. הוא שומר על כולם.' },
+  { n: 14, when: 'לפני הכוכבים',   kind: 'הזמנה', text: 'כוכבים נדלקים בשמיים, וגם במים. געו בכוכב שזוהר.' },
+  { n: 15, when: 'כניסה לחלום',    kind: 'מעבר',  text: 'צב הים הקטן צף לאט על הגלים. העיניים שלו נעצמות.' },
+  { n: 16, when: 'בתוך החלום',     kind: 'מנוחה', text: 'הגל נכנס... והגל יוצא. גם אתם יכולים לעצום עיניים.' },
+  { n: 17, when: 'סיום',           kind: 'סיום',  text: 'לילה טוב, ים. לילה טוב לכם.' },
+  ] },
+};
+const W_ = WORLDS[WORLD_ID];
+let LINES = W_.lines;
+document.title = 'הקלטת קריינות · ' + W_.title;
+document.querySelector('h1').textContent = '🌙 הקלטת קריינות — ' + W_.title;
 
 /* ---------- storage (IndexedDB, best effort) ---------- */
-const DB_NAME = 'forest-narration', STORE = 'takes';
+const DB_NAME = W_.db, STORE = 'takes';
 let dbP = null;
 function db() {
   if (dbP) return dbP;
@@ -118,7 +145,7 @@ async function alreadyInGame() {
   const have = new Set();
   await Promise.all(LINES.map(async L => {
     for (const ext of ['mp3', 'm4a']) {
-      try { const r = await fetch(`assets/audio/narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.n); return; } } catch (e) { /* offline → keep it */ }
+      try { const r = await fetch(`${W_.audio}narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.n); return; } } catch (e) { /* offline → keep it */ }
     }
   }));
   return have;
@@ -331,7 +358,7 @@ document.getElementById('dlAll').onclick = async () => {
   if (fs.length === 1) return download(fs);
   downloadZip(fs);
 };
-async function downloadZip(fs) { download([new File([await makeZip(fs)], 'narration-forest.zip', { type: 'application/zip' })]); }
+async function downloadZip(fs) { download([new File([await makeZip(fs)], `narration-${WORLD_ID}.zip`, { type: 'application/zip' })]); }
 function download(fs) {
   fs.forEach(f => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
