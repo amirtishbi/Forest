@@ -35,11 +35,20 @@ const SFX_FILES = ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'l
   'pick', 'dream', 'whisper', 'chime-soft', 'chime-transition', 'breeze', 'stream'];
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
 const STEP_RATE = [1, 1.122, 1.26, 1.335, 1.498];
+// sounds replaced by a soft chime (pitch steps along the pentatonic scale)
+const SFX_SWAP = {
+  chirp: { to: 'chime-soft', gain: 0.55, rate: () => 1.26 },
+  hoot: { to: 'chime-soft', gain: 0.6, rate: () => 0.84 },
+  hop: { to: 'chime-soft', gain: 0.45, rate: i => STEP_RATE[i % 5] },
+  burrow: { to: 'chime-soft', gain: 0.6, rate: () => 0.75 },
+  sigh: null,
+  leafchime: { to: 'chime-soft', gain: 0.3, rate: i => STEP_RATE[i % 5] },
+};
 // night ambience file level per phase (crickets belong to the night, not the sunset)
 const AMB_FILE_LEVEL = [0.06, 0.15, 0.3, 0.25];
 /* Mix order (loudest → softest): narration › the child's action sounds › music › ambience.
    Per-file gains bring every effect to the same perceived loudness (measured, peak-safe). */
-const SFX_GAIN = {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 2.37, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
+const SFX_GAIN = {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 0.8, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
 
 class AudioManager {
   constructor() {
@@ -49,7 +58,7 @@ class AudioManager {
     this.phaseF = 0;
     this.files = {
       music: 'assets/audio/music-loop.mp3',
-      ambience: 'assets/audio/night-ambience.mp3',
+      // night-ambience.mp3 (crickets) removed: animal calls broke the calm flow — only breeze + stream remain
     };
     this.buffers = {};
     this.sfxBuf = {};
@@ -553,6 +562,13 @@ class AudioManager {
 
   play(name, i = 0, gain = 1) {
     if (!this.ready || this.silent) return;
+    // animal calls (chirp, hoot, hop, sigh…) broke the calm flow → soft chimes instead
+    let rate = 0;
+    if (name in SFX_SWAP) {
+      const sw = SFX_SWAP[name];
+      if (!sw) return;
+      rate = sw.rate(i); gain *= sw.gain; name = sw.to;
+    }
     const t = this.ctx.currentTime + 0.01;
     const buf = this.sfxBuf[name];
     if (buf) {
@@ -560,6 +576,7 @@ class AudioManager {
       s.buffer = buf;
       if (name === 'star' || name === 'lantern' || name === 'fold' || name === 'dream') s.playbackRate.value = STEP_RATE[i % 5];
       else if (name === 'berry' || name === 'hop') s.playbackRate.value = rand(0.94, 1.06);
+      if (rate) s.playbackRate.value = rate;
       const g = this.ctx.createGain();
       g.gain.value = (SFX_GAIN[name] || 1) * gain;
       s.connect(g); g.connect(this.sfx);

@@ -98,11 +98,10 @@ class Game {
       new Berry(428, 714, 717, 790, berryDone(2)),
     ];
     this.hedgehog = new Hedgehog(560, 842);
-    this.leaf = new LeafBlanket(300, 858, 552, 806, f => {
+    this.leaf = new LeafBlanket(300, 858, 520, 808, f => {
       this.hedgehog.cozy = true;
       if (!f) {
-        A.play('leaf'); this.particles.sparkles(552, 800, 10, [255, 200, 140]);
-        setTimeout(() => A.play('sigh'), 2600); // a small sleepy sigh once tucked in
+        A.play('leaf'); this.particles.sparkles(520, 800, 10, [200, 235, 170]);
       }
     });
     this.stones = [new StepStone(1185, 826), new StepStone(1082, 836), new StepStone(985, 826)];
@@ -198,7 +197,7 @@ class Game {
   }
   taskBird() { return Object.assign(this.dragTask(() => [this.bird.drag], () => [{ x: 985, y: 258, r: 60 }]), { before: 4 }); }
   taskBerries() { return Object.assign(this.dragTask(() => this.berries.map(b => b.drag), () => [{ x: 700, y: 795, r: 60 }]), { before: 5 }); }
-  taskLeaf() { return Object.assign(this.dragTask(() => [this.leaf.drag], () => [{ x: 560, y: 815, r: 70 }]), { before: 7 }); }
+  taskLeaf() { return Object.assign(this.dragTask(() => [this.leaf.drag], () => [{ x: 528, y: 812, r: 70 }]), { before: 7 }); }
 
   taskBunny() {
     const g = this;
@@ -216,7 +215,7 @@ class Game {
           g.bunny.hopTo(n.x, n.y + (last ? 6 : -4), last, l => {
             if (l) { g.audio.play('burrow'); g.particles.sparkles(n.x, n.y - 10, 10, [230, 220, 255]); }
           });
-          g.audio.play('hop');
+          g.audio.play('hop', g.bunny.step);
           return true;
         }
         return false;
@@ -282,10 +281,17 @@ class Game {
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed); // slow swipes count most (fast still counts, no fail)
         acc += d * slow; sinceFx += d;
         g.calm = clamp(acc / 1700);
+        // visible answer: the treetop leans with the hand, a warm glow follows the finger, a few leaves drift down
+        g.treeV = clamp((g.treeV || 0) + (p.x - last.x) * 0.00022 * slow, -0.06, 0.06);
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (sinceFx > 110) {
           sinceFx = 0;
           g.particles.sparkles(p.x, p.y, 3, [220, 230, 255], 30);
-          if (g.t - (this._strokeAt || 0) > 1.1) { this._strokeAt = g.t; g.audio.play('stroke'); } // leaves rustle under the hand
+          if (Math.random() < 0.7) g.particles.leaf(p.x + rand(-30, 30), p.y + rand(0, 25), g._w.tc(mixRgb([110, 150, 70], [200, 150, 70], Math.random() * 0.4)));
+          if (g.t - (this._strokeAt || 0) > 1.6) { // a soft breath of wind + one quiet note
+            this._strokeAt = g.t; g.audio.play('stroke');
+            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
+          }
         }
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
@@ -572,7 +578,7 @@ class Game {
     const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
     const b = 0.45 + 0.55 * (tint[0] + tint[1] + tint[2]) / 765;
     return {
-      t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp,
+      t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp, treePush: this.treeX || 0,
       breathe: Math.sin(this.t * TAU / 8), // 4s inhale / 4s exhale
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
@@ -592,6 +598,11 @@ class Game {
     this.windAmp += (wt - this.windAmp) * (1 - Math.exp(-dt * 0.6));
     this.audio.setWind(clamp(this.windAmp / 1.8));
     this.dreamAmt += (this.dreamTarget - this.dreamAmt) * (1 - Math.exp(-dt * 0.25));
+    // the tree answers the child's stroke: a soft spring that leans with the hand and settles back
+    this.treeX = this.treeX || 0; this.treeV = this.treeV || 0;
+    this.treeV += (-this.treeX * 6 - this.treeV * 2.2) * dt;
+    this.treeX = clamp(this.treeX + this.treeV * dt, -0.028, 0.028);
+    if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
     if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
@@ -650,6 +661,7 @@ class Game {
     S.drawBackTrees(ctx, w);
     S.drawGround(ctx, w);
     S.drawLandscape(ctx, w);
+    S.drawMist(ctx, w);
     S.drawStream(ctx, w);
     this.streamStone.draw(ctx, w);
     S.drawOak(ctx, w);
@@ -688,6 +700,7 @@ class Game {
     this.fireBush.drawGlow(ctx, w);
     this.fireflies.draw(ctx, w);
     this.particles.drawGlow(ctx);
+    if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [255, 240, 205], this.touchGlow.a * 0.85);
     this.drawHalos(ctx, w);
     this.drawBreathCue(ctx, w);
     ctx.globalCompositeOperation = 'source-over';

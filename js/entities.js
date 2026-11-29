@@ -400,11 +400,11 @@ class LeafBlanket {
   draw(ctx, w) {
     const { x, y } = this.drag;
     const d = this.drag;
-    const rot = d.done ? -0.12 + Math.sin(w.t * TAU / 8) * 0.01 : d.moving ? Math.sin(w.t * 3) * 0.08 : 0.22;
-    const sc = d.done ? 1.12 : 1;
+    // tucked in: a green leaf drapes over the hedgehog's back only — the sleeping face stays visible
+    const rot = d.done ? -0.3 + Math.sin(w.t * TAU / 8) * 0.01 : d.moving ? Math.sin(w.t * 3) * 0.08 : 0.22;
     ctx.save();
-    ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
-    if (SPR.draw(ctx, w, 'leaf', 0, 0, 150, 90)) { ctx.restore(); return; }
+    ctx.translate(x, y); ctx.rotate(rot);
+    if (SPR.draw(ctx, w, 'leaf', 0, 0, 136, 43)) { ctx.restore(); return; }
     const g = ctx.createLinearGradient(-60, 0, 60, 0);
     g.addColorStop(0, w.col([214, 96, 46])); g.addColorStop(1, w.col([242, 176, 70]));
     ctx.fillStyle = g;

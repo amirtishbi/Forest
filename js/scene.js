@@ -72,6 +72,13 @@ class Scene {
       return { x, y: this.groundY(x) + 8 + r() * 190, h: 8 + r() * 14, ph: r() * TAU };
     }).filter(g => !(g.x > 880 && g.y > this.streamY(g.x) - 6 && g.y < this.streamY(g.x) + 70));
     // v = drift speed in world px / second (slow, but you can see it move)
+    // soft mist ribbons drifting slowly through the valley (a calm, ever-moving background layer)
+    this.mist = [
+      { x: 100, y: 668, w: 520, h: 46, v: 5.5, ph: 0 },
+      { x: 900, y: 690, w: 640, h: 52, v: 4.2, ph: 2 },
+      { x: 1500, y: 650, w: 460, h: 40, v: 6.5, ph: 4 },
+      { x: 2100, y: 702, w: 560, h: 44, v: 3.6, ph: 1 },
+    ];
     this.clouds = [
       { x: 200, y: 150, s: 1.2, v: 10, k: 0 }, { x: 760, y: 70, s: 0.9, v: 7, k: 1 },
       { x: 1250, y: 210, s: 1.0, v: 12, k: 0 }, { x: 1600, y: 110, s: 0.8, v: 8, k: 1 },
@@ -283,6 +290,21 @@ class Scene {
     }
   }
 
+  drawMist(ctx, w) {
+    const a = 0.38 + 0.2 * clamp(w.phaseF / 2) - 0.3 * (w.dreamAmt || 0);
+    if (a <= 0.01) return;
+    const rgb = w.tc([248, 242, 236]);
+    for (const m of this.mist) {
+      const x = ((m.x + w.t * m.v + 600) % 2800) - 600;
+      const y = m.y + Math.sin(w.t * 0.12 + m.ph) * 5;
+      const breathe = 0.8 + 0.2 * Math.sin(w.t * 0.09 + m.ph * 1.7);
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(m.w / m.h, 1);
+      drawGlow(ctx, 0, 0, m.h, rgb, a * breathe);
+      ctx.restore();
+    }
+  }
+
   drawStream(ctx, w) {
     if (SPR.has('water')) return this._drawPaintedStream(ctx, w);
     if (SPR.draw(ctx, w, 'stream', 1300, 880, 900, 200)) return;
@@ -336,7 +358,7 @@ class Scene {
     // a painted tree (trunk + canopy + burrow) placed so its hole meets the bunny's burrow
     if (SPR.has('oak-full')) {
       // the painted tree leans gently with the wind (calming the wind visibly stills it)
-      const sk = Math.sin(w.t * 0.7) * 0.009 * w.wind + Math.sin(w.t * 1.9) * 0.003 * w.wind;
+      const sk = Math.sin(w.t * 0.7) * 0.009 * w.wind + Math.sin(w.t * 1.9) * 0.003 * w.wind + (w.treePush || 0);
       ctx.save();
       ctx.translate(776, 900); ctx.transform(1, 0, sk, 1, 0, 0); ctx.translate(-776, -900);
       SPR.draw(ctx, w, 'oak-full', 776, 500, 800, 800);
