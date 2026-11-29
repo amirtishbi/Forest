@@ -784,22 +784,39 @@ class Game {
 (function boot() {
   const canvas = document.getElementById('game');
   const audio = new AudioManager();
-  SPR.load();
   const game = new Game(canvas, audio);
   window.__game = game; // handy for testing in the console
 
+  // everything (pictures + sounds) loads BEFORE the game can start, so nothing changes mid-game
   const startScreen = document.getElementById('start');
-  document.getElementById('startBtn').addEventListener('click', () => {
-    audio.init(); // must run inside the tap
+  const startBtn = document.getElementById('startBtn');
+  const bar = document.getElementById('loadFill');
+  let total = audio.fileCount + 25, done = 0; // 25 ≈ sprites until sprites.json says how many
+  const tick = () => { done++; bar.style.width = `${Math.min(100, (done / total) * 100)}%`; };
+  Promise.all([
+    SPR.load('assets/img/', n => { total += n - 25; }, tick),
+    audio.prefetch(tick),
+  ]).then(() => {
+    bar.style.width = '100%';
+    startScreen.classList.add('ready');
+    startBtn.disabled = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    const ready = audio.init(); // must run inside the tap (decodes the already-downloaded sounds)
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) {
       el.requestFullscreen({ navigationUI: 'hide' })
         .then(() => (screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null))
         .catch(() => {});
     }
-    startScreen.classList.add('hide');
-    setTimeout(() => startScreen.remove(), 1800);
-    game.start();
+    startBtn.disabled = true;
+    startScreen.classList.add('starting');
+    Promise.resolve(ready).then(() => {
+      startScreen.classList.add('hide');
+      setTimeout(() => startScreen.remove(), 1800);
+      game.start();
+    });
   }, { once: true });
 
   // tiny dev panel (corner dot)
@@ -811,7 +828,7 @@ class Game {
   panel.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (!game.running) document.getElementById('startBtn').click();
+    if (!game.running) { if (!startBtn.disabled) startBtn.click(); return; } // starts once the sounds are decoded
     if (b.dataset.phase) game.jumpTo(+b.dataset.phase);
     if (b.dataset.act === 'skip') game.skip();
   });

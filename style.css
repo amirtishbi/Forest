@@ -34,6 +34,12 @@ h1 {
   animation: breathe 4s ease-in-out infinite;
 }
 #startBtn:active { transform: scale(.97); }
+#startBtn:disabled { opacity: .45; animation: none; cursor: default; }
+.load { width: min(260px, 50vw); height: 6px; margin: 22px auto 0; border-radius: 99px; background: rgba(255,244,230,.18); overflow: hidden; transition: opacity .8s; }
+#loadFill { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffd59a, #fff3d8); transition: width .3s ease-out; }
+.load-txt { margin: 10px 0 0; font-size: clamp(14px, 2.6vmin, 18px); opacity: .7; transition: opacity .8s; }
+#start.ready .load, #start.ready .load-txt { opacity: 0; }
+#start.starting #startBtn { opacity: .6; }
 .sky-dots {
   position: absolute; inset: 0; pointer-events: none; opacity: .8;
   background-image:

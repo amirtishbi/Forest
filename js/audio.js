@@ -153,23 +153,46 @@ class AudioManager {
     const o = c.createOscillator(), g = c.createGain();
     g.gain.value = 0.0001; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.05);
 
-    const now = c.currentTime;
-    this.master.gain.setValueAtTime(0.0001, now);
-    this.master.gain.exponentialRampToValueAtTime(0.85, now + 4);
-    this._startAmbience();
-    this.nextBar = now + 0.3;
-    this.nextDrip = now + 5;
-    this.nextCricket = now + 2;
-    this.ready = true;
-    this.timer = setInterval(() => this._tick(), 250);
-    this._loadFiles();
-
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend().catch(() => {});
       else if (!this.silent) this.ctx.resume().catch(() => {});
     });
+
+    // every sound is decoded BEFORE anything plays, so nothing switches or pops in mid-game
+    return (this._initDone = this._loadFiles().then(() => {
+      const now = c.currentTime;
+      this.master.gain.setValueAtTime(0.0001, now);
+      this.master.gain.exponentialRampToValueAtTime(0.85, now + 4);
+      this._startAmbience();
+      this.nextBar = now + 0.3;
+      this.nextDrip = now + 5;
+      this.nextCricket = now + 2;
+      this.ready = true;
+      this._startFiles();
+      this.timer = setInterval(() => this._tick(), 250);
+    }));
   }
+
+  /** download every audio file up front (no AudioContext needed yet) — drives the start-screen progress bar */
+  prefetch(onFile) {
+    const urls = [...Object.values(this.files),
+      ...Array.from({ length: this.NARR_COUNT }, (_, i) => `assets/audio/narration-${i + 1}.mp3`),
+      ...SFX_FILES.map(n => `assets/audio/sfx/${n}.mp3`)];
+    this.pre = {};
+    return Promise.all(urls.map(u => (this.pre[u] = fetch(u)
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null)
+      .finally(() => onFile && onFile()))));
+  }
+  get fileCount() { return Object.keys(this.files).length + this.NARR_COUNT + SFX_FILES.length; }
+
+  async _ab(url) {
+    if (this.pre && url in this.pre) { const p = this.pre[url]; delete this.pre[url]; return p; }
+    const r = await fetch(url);
+    return r.ok ? r.arrayBuffer() : null;
+  }
+  _decode(ab) { return new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); }
 
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
 
@@ -177,33 +200,32 @@ class AudioManager {
   async _loadFiles() {
     const load = async key => {
       try {
-        const r = await fetch(this.files[key]);
-        if (!r.ok) return;
-        const ab = await r.arrayBuffer();
-        this.buffers[key] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+        const ab = await this._ab(this.files[key]);
+        if (ab) this.buffers[key] = await this._decode(ab);
       } catch (e) { /* not present → keep procedural */ }
     };
     const loadNarr = async n => {
       for (const ext of ['mp3', 'm4a']) {
         try {
-          const r = await fetch(`assets/audio/narration-${n}.${ext}`);
-          if (!r.ok) continue;
-          const ab = await r.arrayBuffer();
-          this.narr[n] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+          const ab = await this._ab(`assets/audio/narration-${n}.${ext}`);
+          if (!ab) continue;
+          this.narr[n] = await this._decode(ab);
           return;
         } catch (e) { /* try next format */ }
       }
     };
     const loadSfx = async name => {
       try {
-        const r = await fetch(`assets/audio/sfx/${name}.mp3`);
-        if (!r.ok) return;
-        const ab = await r.arrayBuffer();
-        this.sfxBuf[name] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+        const ab = await this._ab(`assets/audio/sfx/${name}.mp3`);
+        if (ab) this.sfxBuf[name] = await this._decode(ab);
       } catch (e) { /* keep the synthesized version */ }
     };
     const nums = Array.from({ length: this.NARR_COUNT }, (_, i) => i + 1);
     await Promise.all([...Object.keys(this.files).map(load), ...nums.map(loadNarr), ...SFX_FILES.map(loadSfx)]);
+  }
+
+  /** hook the decoded music / beds into the graph (called once, right as the game starts) */
+  _startFiles() {
     const now = this.ctx.currentTime;
     if (this.buffers.music) {
       const s = this.ctx.createBufferSource();

@@ -11,16 +11,24 @@
    Nothing is requested unless that file exists.            */
 const SPR = {
   img: {},
-  load(base = 'assets/img/') {
-    fetch(base + 'sprites.json')
+  /** loads every sprite and resolves once ALL are decoded; onStart(total) / onFile() drive the progress bar */
+  load(base = 'assets/img/', onStart, onFile) {
+    return fetch(base + 'sprites.json')
       .then(r => (r.ok ? r.json() : []))
-      .then(names => (names || []).forEach(n => {
-        // entries may be "bird" (→ bird.png) or carry their own extension ("oak-full.webp")
-        const key = n.replace(/\.(png|webp|jpe?g)$/i, '');
-        const im = new Image();
-        im.onload = () => { this.img[key] = im; };
-        im.src = base + (key === n ? n + '.png' : n);
-      }))
+      .then(names => {
+        names = names || [];
+        if (onStart) onStart(names.length);
+        return Promise.all(names.map(n => {
+          // entries may be "bird" (→ bird.png) or carry their own extension ("oak-full.webp")
+          const key = n.replace(/\.(png|webp|jpe?g)$/i, '');
+          const im = new Image();
+          im.src = base + (key === n ? n + '.png' : n);
+          return (im.decode ? im.decode() : new Promise((res, rej) => { im.onload = res; im.onerror = rej; }))
+            .then(() => { this.img[key] = im; })
+            .catch(() => {})
+            .finally(() => onFile && onFile());
+        }));
+      })
       .catch(() => {});
   },
   has(name) { return !!this.img[name]; },
