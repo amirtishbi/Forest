@@ -22,13 +22,15 @@ const CONFIG = {
   holdSec: 3,                   // press-and-hold to light the lighthouse
 };
 
-/* 17 narration points (sea/audio/narration-N.mp3)
-    1 פתיחה             2 לפני הגלים       3 אחרי הגלים     4 נשימה עם הים
-    5 לפני הסירות       6 עוד סירה אחת     7 אחרי הסירות
-    8 מעבר לדמדומים     9 לפני הצדפים     10 אחרי הצדפים (הסרטן)
-   11 מעבר ללילה       12 לפני המגדלור    13 אחרי המגדלור  14 לפני הכוכבים
-   15 כניסה לחלום (צב הים)   16 באמצע החלום   17 סיום */
-const NARRATION = { open: 1, transition: [8, 11, 15], mid: 16, last: 17 };
+/* 24 narration points (sea/audio/narration-N.mp3)
+    1 פתיחה          2 לפני הגלים      3 אחרי הגלים       4 נשימה עם הים
+    5 לפני כוכב הים   6 אחרי כוכב הים   7 לפני הסירות      8 עוד סירה אחת   9 אחרי הסירות
+   10 מעבר לדמדומים  11 לפני הצדפים    12 אחרי הצדפים     13 לפני הפנסים
+   14 לפני שמיכת האצות                 15 אחרי שמיכת האצות
+   16 מעבר ללילה     17 לפני המגדלור   18 אחרי המגדלור    19 לפני הים הזוהר  20 אחרי הים הזוהר
+   21 לפני הכוכבים   22 כניסה לחלום    23 באמצע החלום     24 סיום */
+const NARRATION = { open: 1, transition: [10, 16, 22], mid: 23, last: 24 };
+const POOL = { x: 420, y: 858 };
 
 const HORIZON = 460, SHORE = 738;
 
@@ -424,6 +426,108 @@ class Lighthouse {
   }
 }
 
+class SeaStar {
+  constructor() {
+    this.sleep = 0; this.sleepTarget = 0; this.wig = 0;
+    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, onArrive: f => this.onArrive && this.onArrive(f) });
+  }
+  get x() { return this.drag.x; } get y() { return this.drag.y; }
+  get pos() { return { x: this.x, y: this.y - 50 }; }
+  hit(px, py) { return dist(px, py, this.x, this.y - 30) < 60; }
+  update(dt) { this.drag.update(dt); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
+  draw(ctx, w) {
+    const lift = this.drag.moving ? 10 : 0, inPool = this.drag.done;
+    ctx.save();
+    ctx.translate(this.x, this.y - lift);
+    if (!inPool) { ctx.fillStyle = w.col([120, 90, 60], 0.14); ctx.beginPath(); ctx.ellipse(0, lift + 2, 38, 8, 0, 0, TAU); ctx.fill(); }
+    ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig);
+    const b = 1 + 0.025 * Math.sin(w.t * TAU / 8);
+    ctx.scale(b, b);
+    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'seastar', 0, -32, 84, 76); }
+    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'seastar-sleep', 0, -32, 84, 76); }
+    ctx.restore();
+  }
+}
+
+class Blanket {
+  constructor() { this.drag = new Draggable(548, 872, POOL.x, POOL.y + 8, { hitR: 70, snap: 150, onArrive: f => this.onArrive && this.onArrive(f) }); }
+  update(dt) { this.drag.update(dt); }
+  draw(ctx, w) {
+    const d = this.drag, on = d.done;
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    if (!on) { ctx.fillStyle = w.col([120, 90, 60], 0.12); ctx.beginPath(); ctx.ellipse(0, 6, 44, 8, 0, 0, TAU); ctx.fill(); }
+    ctx.rotate(on ? 0 : Math.sin(w.t * 0.8) * 0.03);
+    SPR.draw(ctx, w, 'seaweed', 0, on ? -6 : -14, on ? 92 : 100, on ? 40 : 48); // only over the lower arms: the face stays free
+    ctx.restore();
+  }
+}
+
+class PierLamp {
+  constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.on = false; this.lit = 0; this.h = 92; this.px = x; this.py = y - this.h * 0.86; }
+  hit(px, py) { return !this.on && dist(px, py, this.px, this.py + 18) < 62; }
+  force() { this.on = true; this.lit = 1; }
+  update(dt) { this.lit += ((this.on ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 1.2)); }
+  draw(ctx, w) { SPR.draw(ctx, w, 'pier-lamp', this.x, this.y - this.h / 2, this.h * 0.32, this.h); }
+  drawGlow(ctx, w) {
+    if (this.lit < 0.01) return;
+    const f = 0.9 + 0.1 * Math.sin(w.t * 1.7 + this.i * 2);
+    drawGlow(ctx, this.px, this.py, 70 * this.lit, [255, 206, 130], 0.55 * this.lit * f);
+    drawGlow(ctx, this.px, this.py, 14 * this.lit, [255, 246, 210], 0.95 * this.lit);
+    ctx.save(); ctx.translate(this.px, 668 + (668 - this.py) * 0.08); ctx.scale(0.5, 1.6); // a warm streak on the water
+    drawGlow(ctx, 0, 0, 30, [255, 200, 130], 0.22 * this.lit * f);
+    ctx.restore();
+  }
+}
+
+class Jelly {
+  constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.k = 0; this.up = false; this.ph = i * 2.3; }
+  update(dt) { this.k += ((this.up ? 1 : 0) - this.k) * (1 - Math.exp(-dt * 0.35)); }
+  draw(ctx, w) {
+    if (this.k < 0.01) return;
+    const pulse = Math.sin(w.t * 1.3 + this.ph);
+    const x = this.x + Math.sin(w.t * 0.3 + this.ph) * 14, y = this.y + (1 - this.k) * 90 + pulse * 4;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * this.k;
+    ctx.translate(x, y);
+    ctx.scale(1 - pulse * 0.04, 1 + pulse * 0.05);
+    SPR.draw(ctx, null, 'jelly', 0, -36, 52, 78); // self-lit: it glows in the dark
+    ctx.restore();
+    this.gx = x; this.gy = y - 50;
+  }
+  drawGlow(ctx, w) {
+    if (this.k < 0.01) return;
+    drawGlow(ctx, this.gx, this.gy, 70, [150, 200, 255], 0.35 * this.k * (0.8 + 0.2 * Math.sin(w.t * 1.3 + this.ph)));
+  }
+}
+
+class Seagull {
+  constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.sleepTarget = 0; this.blinkT = 0; }
+  get pos() { return { x: this.x, y: this.y - 40 }; }
+  hit(px, py) { return dist(px, py, this.x, this.y - 25) < 45; }
+  blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
+  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); }
+  draw(ctx, w) {
+    const s = this.blinkT > 0 ? 1 : this.sleep;
+    ctx.save(); ctx.translate(this.x, this.y);
+    if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, 'seagull', 0, -24, 56, 50); }
+    if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, 'seagull-sleep', 0, -24, 56, 50); }
+    ctx.restore();
+  }
+}
+
+class Bottle {
+  constructor() { this.x = 1110; this.y = 702; this.glow = 0; }
+  hit(px, py) { return dist(px, py, this.cx || this.x, (this.cy || this.y) - 22) < 50; }
+  update(dt, w) { this.glow *= Math.exp(-dt * 0.5); this.cx = this.x + Math.sin(w.t * 0.08) * 60; this.cy = this.y + Math.sin(w.t * 1.1 + 1) * 3; }
+  draw(ctx, w) {
+    ctx.save(); ctx.translate(this.cx, this.cy); ctx.rotate(0.5 + Math.sin(w.t * 0.9) * 0.12);
+    SPR.draw(ctx, w, 'bottle', 0, -24, 40, 58);
+    ctx.restore();
+  }
+  drawGlow(ctx) { if (this.glow > 0.01) { drawGlow(ctx, this.cx, this.cy - 18, 70, [255, 226, 160], 0.6 * this.glow); drawGlow(ctx, this.cx, this.cy - 18, 20, [255, 250, 220], 0.8 * this.glow); } }
+}
+
 /* ============================================================
    Game
    ============================================================ */
@@ -455,17 +559,32 @@ class SeaGame {
       new Boat('boat-2', 1200, 612, 50, 385, 680, 68, 2),
     ];
     this.boats.forEach(b => { b.onDock = () => { A.play('boat'); this.particles.ring(b.x, b.y, [230, 245, 255], 10, 50, 2, 1.6); }; });
-    this.shells = [[520, 822], [680, 860], [840, 828], [995, 864], [1135, 830]].map(([x, y], i) => new Shell(x, y, i));
+    this.shells = [[665, 826], [795, 862], [925, 830], [1050, 866], [1165, 832]].map(([x, y], i) => new Shell(x, y, i));
+    this.seastar = new SeaStar();
+    this.seastar.onArrive = f => { if (!f) { A.play('pool'); this.particles.ring(POOL.x, POOL.y - 10, [220, 245, 255], 10, 50, 2, 1.6); this.particles.sparkles(POOL.x, POOL.y - 20, 10); } };
+    this.blanket = new Blanket();
+    this.blanket.onArrive = f => { this.seastar.sleepTarget = 0.6; if (!f) { A.play('calm'); this.particles.sparkles(POOL.x, POOL.y - 10, 10, [200, 240, 170]); } };
+    this.lamps = [[78, 566, 0], [182, 560, 1], [402, 566, 2]].map(([x, y, i]) => new PierLamp(x, y, i));
+    this.gull = new Seagull(452, 548);
+    this.jellies = [[520, 664, 0], [985, 616, 1], [1235, 680, 2]].map(([x, y, i]) => new Jelly(x, y, i));
+    this.bottle = new Bottle();
+    this.plank = 0; this.fishes = []; this.nextFish = 12; this.flyer = { x: -300, on: true };
     this.crab = new Crab(1290, 862);
     this.turtle = new Turtle();
     this.lighthouse = new Lighthouse();
     this.stars = [[150, 150], [380, 70], [610, 200], [880, 95], [1340, 215]].map(([x, y], i) => new SkyStar(x, y, i));
-    this.bubbles = [new DreamBubble(this.turtle, 'moon', 0, 10, -60), new DreamBubble({ get sleep() { return g.dreamAmt > 0.4 ? g.crab.sleep : 0; }, get pos() { return g.crab.pos; } }, 'cloud', 1, 0, -70)];
+    const inDream = o => ({ get sleep() { return g.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
+    this.bubbles = [
+      new DreamBubble(this.turtle, 'moon', 0, 10, -60),
+      new DreamBubble(inDream(this.crab), 'cloud', 1, 0, -70),
+      new DreamBubble(inDream(this.seastar), 'hill', 2, 0, -60),
+      new DreamBubble(inDream(this.gull), 'feather', 3, 10, -55),
+    ];
     this.particles = new Particles();
     this.tasks = [
-      [this.taskWaves(), this.taskRest(), this.taskBoats()],
-      [this.taskShells()],
-      [this.taskLighthouse(), this.taskStars()],
+      [this.taskWaves(), this.taskRest(), this.taskSeastar(), this.taskBoats()],
+      [this.taskShells(), this.taskLamps(), this.taskBlanket()],
+      [this.taskLighthouse(), this.taskGlowSea(), this.taskStars()],
     ];
     document.body.classList.remove('dream');
   }
@@ -561,7 +680,7 @@ class SeaGame {
     const q = this.seq(() => g.boats, b => b.state !== 'sea');
     let saidMid = false;
     return {
-      before: 5, after: 7,
+      before: 7, after: 9,
       focus: () => { const b = q.next(); return b ? [{ x: b.x, y: b.y - b.h * 0.45, r: 62, a: q.fade() }] : []; },
       down(p) {
         const b = q.next();
@@ -570,7 +689,7 @@ class SeaGame {
         const n = g.boats.filter(x => x.state !== 'sea').length;
         g.audio.play('hop', n - 1);
         g.particles.sparkles(b.x, b.y - b.h * 0.4, 8, [255, 236, 190]);
-        if (n === 2 && !saidMid) { saidMid = true; setTimeout(() => g.narrate(6, 'prompt'), 2500); }
+        if (n === 2 && !saidMid) { saidMid = true; setTimeout(() => g.narrate(8, 'prompt'), 2500); }
         return true;
       },
       get done() { return g.boats.every(b => b.docked); },
@@ -583,9 +702,9 @@ class SeaGame {
     const g = this;
     const q = this.seq(() => g.shells, s => s.closed);
     let crabGo = false, crabHome = false;
-    const home = { x: 1215, y: 852 };
+    const home = { x: 1245, y: 852 };
     return {
-      before: 9, after: 10,
+      before: 11, after: 12,
       focus: () => { const s = q.next(); return s ? [{ x: s.x, y: s.y - 22, r: 50, a: q.fade(), strong: true }] : []; },
       down(p) {
         const s = q.next();
@@ -609,7 +728,7 @@ class SeaGame {
   taskLighthouse() {
     const g = this, L = () => g.lighthouse;
     return {
-      before: 12, after: 13,
+      before: 17, after: 18,
       focus: () => (L().on ? [] : [{ x: L().x, y: L().base - L().h * 0.45, r: 80, strong: true }]),
       hint(ctx, w, a) {
         const t = g.curTask();
@@ -664,13 +783,101 @@ class SeaGame {
       }
     };
     return {
-      before: 14,
+      before: 21,
       focus: () => { const s = q.next(); g.stars.forEach(x => { x.isNext = x === s; }); return s ? [{ x: s.x, y: s.y, r: 70, a: q.fade(), hand: true }] : []; },
       down(p) { if (p.y > HORIZON) return false; held = true; light(p); return true; },
       move(p) { if (held) light(p); },
       up() { held = false; },
       get done() { return g.stars.every(s => s.on); },
       force() { g.stars.forEach(s => s.force()); },
+    };
+  }
+
+  /** drag helper shared by the sea star and the seaweed blanket */
+  dragTask(item, target, before, after, sound) {
+    const g = this;
+    let cur = null;
+    return {
+      before, after,
+      focus: () => {
+        const d = item();
+        if (d.done) return [];
+        const pts = [];
+        if (d !== cur) pts.push({ x: d.x, y: d.y - 30, r: 56 });
+        const t = target();
+        pts.push({ x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
+        return pts;
+      },
+      down(p) {
+        const d = item();
+        if (d.done || !d.hit(p.x, p.y + 30)) return false;
+        cur = d; d.down(p.x, p.y); g.audio.play(sound);
+        return true;
+      },
+      move(p) { if (cur) cur.move(p.x, p.y); },
+      up() { if (cur) cur.up(); cur = null; },
+      get done() { return item().done; },
+      force() { item().force(); },
+    };
+  }
+  taskSeastar() { return this.dragTask(() => this.seastar.drag, () => ({ x: POOL.x, y: POOL.y - 14, r: 62 }), 5, 6, 'drag'); }
+  taskBlanket() { return this.dragTask(() => this.blanket.drag, () => ({ x: POOL.x, y: POOL.y - 20, r: 58 }), 14, 15, 'drag'); }
+
+  /* --- pier lamps, one at a time --- */
+  taskLamps() {
+    const g = this;
+    const q = this.seq(() => g.lamps, l => l.on);
+    return {
+      before: 13,
+      focus: () => { const l = q.next(); return l ? [{ x: l.px, y: l.py + 10, r: 48, a: q.fade(), strong: true }] : []; },
+      down(p) {
+        const l = q.next();
+        if (!l || !l.hit(p.x, p.y)) return false;
+        l.on = true;
+        g.audio.play('lantern', g.lamps.filter(x => x.on).length - 1);
+        g.particles.sparkles(l.px, l.py, 10, [255, 200, 120]);
+        return true;
+      },
+      get done() { return g.lamps.every(l => l.on); },
+      force() { g.lamps.forEach(l => l.force()); },
+    };
+  }
+
+  /* --- the glowing sea (the sea's fireflies): touch the dark water and it lights up --- */
+  taskGlowSea() {
+    const g = this;
+    let held = false, last = null, fx = 0;
+    const inSea = p => p.y > HORIZON + 10 && p.y < SHORE + 30;
+    const glowAt = (p, n) => {
+      for (let i = 0; i < n; i++) {
+        g.particles.add({ x: p.x + rand(-25, 25), y: p.y + rand(-10, 10), vx: rand(-14, 14), vy: rand(-8, 4), max: rand(2.5, 4.5), size: rand(5, 10), rgb: [110, 255, 215], type: 'spark', drag: 0.985 });
+      }
+      g.particles.ring(p.x, p.y, [120, 255, 220], 6, 45, 2.4, 1.6, 0.8);
+    };
+    const bump = v => {
+      g.plank = Math.min(1, g.plank + v);
+      if (g.plank > 0.55) g.jellies.forEach((j, i) => { if (!j.up) setTimeout(() => { j.up = true; }, i * 1600); });
+    };
+    return {
+      before: 19, after: 20,
+      focus: () => (g.plank < 0.05 ? [{ x: 820, y: 640, r: 80 }] : []),
+      down(p) {
+        if (!inSea(p)) return false;
+        held = true; last = p; glowAt(p, 12); bump(0.1);
+        if (g.t - (this._snd || -9) > 2.5) { this._snd = g.t; g.audio.play('plankton'); }
+        return true;
+      },
+      move(p) {
+        if (!held || !inSea(p)) return;
+        const d = dist(p.x, p.y, last.x, last.y);
+        fx += d; bump(d / 7000);
+        if (fx > 45) { fx = 0; glowAt(p, 3); }
+        if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
+        last = p;
+      },
+      up() { held = false; },
+      get done() { return g.plank >= 1 && g.jellies.every(j => j.k > 0.5); },
+      force() { g.plank = 1; g.jellies.forEach(j => { j.up = true; j.k = 1; }); },
     };
   }
 
@@ -733,8 +940,8 @@ class SeaGame {
   enterDream(dur) {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
-    this.turtle.goHome(800, 668); this.turtle.sleepTarget = 1;
-    this.crab.sleepTarget = 1;
+    this.turtle.goHome(770, 672); this.turtle.sleepTarget = 1;
+    this.crab.sleepTarget = 1; this.seastar.sleepTarget = 1; this.gull.sleepTarget = 1;
     this.audio.setPhase(3, dur);
     this.audio.fadeToSilence(CONFIG.dreamFadeSec);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
@@ -750,7 +957,7 @@ class SeaGame {
     this.audio.restore();
     if (k >= 3) {
       this.dreamAmt = 1; this.setState('dream'); this.enterDream(2);
-      this.turtle.x = 800; this.turtle.y = 668; this.turtle.sleep = 1;
+      this.turtle.x = 770; this.turtle.y = 672; this.turtle.sleep = 1;
       this.dreamLines = [[this.t + 6, NARRATION.mid, 'prompt'], [this.t + 20, NARRATION.last, 'soft']];
     } else { this.audio.setPhase(k, 2); this.setState('intro'); }
     this.openSaid = k > 0;
@@ -803,6 +1010,13 @@ class SeaGame {
     if (this.dreamTarget > 0) { this.ripple(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
     if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (this.bottle.hit(p.x, p.y) && this.bottle.glow < 0.3) {
+      this.bottle.glow = 1; this.audio.play('sparkle', 0, 0.7);
+      this.particles.sparkles(this.bottle.cx, this.bottle.cy - 20, 10, [255, 230, 170]); return;
+    }
+    if (this.gull.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.gull.blink()) this.particles.sparkles(this.gull.x, this.gull.y - 30, 4, [255, 245, 225], 20); return; }
+    if (this.seastar.hit(p.x, p.y) && this.seastar.drag.done) { this.seastar.wig = 1; this.particles.sparkles(this.seastar.x, this.seastar.y - 30, 5, [255, 210, 200], 25); return; }
+    if (p.y > HORIZON + 30 && p.y < SHORE - 30 && this.t - (this._fishAt || -9) > 6 && Math.random() < 0.5) { this._fishAt = this.t; this.jumpFish(p.x, p.y); }
     if (this.turtle.hit(p.x, p.y) && this.t - (this._turtleAt || -9) > 2.5) { // a little hello from the turtle
       this._turtleAt = this.t; this.turtle.wig = 1; this.audio.play('turtle', 0, 0.8);
       this.particles.ring(this.turtle.x, this.turtle.y, [225, 245, 255], 10, 45, 2, 1.6); return;
@@ -845,6 +1059,11 @@ class SeaGame {
       tint, tc, col: (c, a = 1) => rgba(tc(c), a),
     };
   }
+  jumpFish(x, y, quiet) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.fishes.push({ x: x - dir * 65, y, dir, k: 0, quiet: !!quiet && Math.random() < 0.5 });
+    this.particles.ring(x - dir * 65, y, [230, 245, 255], 6, 40, 1.8, 1.4);
+  }
   get choppy() { return (1 - this.calm) * (this.dreamAmt > 0.5 ? 0 : 1); }
 
   update(dt) {
@@ -881,6 +1100,15 @@ class SeaGame {
       b.update(dt, w);
       if (!b._chimed && b.show > 0.25) { b._chimed = true; if (this.running && this.t > this.quietUntil && this.dreamAmt < 0.5) this.audio.play('bubble'); }
     });
+    this.seastar.update(dt); this.blanket.update(dt);
+    this.lamps.forEach(l => l.update(dt));
+    this.gull.update(dt); this.jellies.forEach(j => j.update(dt)); this.bottle.update(dt, w);
+    if (this.dreamAmt > 0.5) this.plank += (0.55 - this.plank) * (1 - Math.exp(-dt * 0.2));
+    // a fish jumps now and then; a seagull glides past at sunset
+    if (this.running && this.dreamAmt < 0.3 && this.t > this.nextFish) { this.nextFish = this.t + rand(16, 30); this.jumpFish(rand(560, 1250), rand(HORIZON + 60, SHORE - 60), true); }
+    this.fishes = this.fishes.filter(f => { f.k += dt / 1.5; if (f.k >= 1 && !f.landed) { f.landed = true; this.particles.ring(f.x + f.dir * 130, f.y, [230, 245, 255], 6, 40, 1.8, 1.4); if (!f.quiet) this.audio.play('splash', 0, 0.45); } return f.k < 1.2; });
+    const fl = this.flyer;
+    if (this.phaseF < 1.3) { fl.x += dt * 34; if (fl.x > 2000) fl.x = -900; } else if (fl.x > -300 && fl.x < 1900) fl.x += dt * 34;
     this.particles.update(dt, w);
     if (this.phaseF < 0.9 && Math.random() < dt * 1.5) this.particles.mote(rand(200, 1400), rand(300, 700), [255, 228, 170]);
     if (this.dreamAmt < 0.5 && Math.random() < dt * 0.25 * (0.4 + this.choppy)) { // a sparkle on the water now and then
@@ -901,6 +1129,11 @@ class SeaGame {
     ctx.globalCompositeOperation = 'source-over';
     S.drawSunMoon(ctx, w);
     S.drawClouds(ctx, w);
+    if (this.flyer.x > -300 && this.flyer.x < 1900) { // a seagull gliding slowly across the sunset
+      const fx = this.flyer.x, fy = 250 + Math.sin(fx / 160) * 22;
+      ctx.save(); ctx.globalAlpha = 1 - clamp((this.phaseF - 0.9) / 0.4); ctx.translate(fx, fy); ctx.scale(-1, 1); ctx.rotate(Math.sin(fx / 160) * 0.06);
+      SPR.draw(ctx, w, 'seagull-fly', 0, 0, 90, 46); ctx.restore();
+    }
 
     S.drawBeach(ctx, w);
     S.drawWater(ctx, w, this.choppy);
@@ -916,17 +1149,45 @@ class SeaGame {
     S.drawCrests(ctx, w, this.choppy * (1 - clamp(this.phaseF - 0.5)) + 0.0);
 
     SPR.draw(ctx, w, 'pier', 245, 640 - 102, 440, 205);
+    this.lamps.forEach(l => l.draw(ctx, w));
+    this.gull.draw(ctx, w);
+    this.jellies.forEach(j => j.draw(ctx, w));
+    this.bottle.draw(ctx, w);
+    for (const f of this.fishes) {
+      if (f.k > 1) continue;
+      const k = f.k, fx = f.x + f.dir * 130 * k, fy = f.y - Math.sin(Math.PI * k) * 70;
+      ctx.save(); ctx.translate(fx, fy); ctx.scale(f.dir, 1); ctx.rotate(-Math.cos(Math.PI * k) * 0.8);
+      SPR.draw(ctx, w, 'fish', 0, -14, 44, 36); ctx.restore();
+    }
     this.turtle.draw(ctx, w);
     S.drawShoreWave(ctx, w, this.wave, this.choppy);
     this.boats.forEach(b => b.draw(ctx, w)); // in front of the shore wave so they never look sunk
     this.lighthouse.draw(ctx, w);
+    SPR.draw(ctx, w, 'tidepool', POOL.x, POOL.y - 22, 210, 84);
     this.shells.forEach(s => s.draw(ctx, w));
+    if (this.blanket.drag.done) { this.seastar.draw(ctx, w); this.blanket.draw(ctx, w); }
+    else if (this.blanket.drag.moving) { this.seastar.draw(ctx, w); this.blanket.draw(ctx, w); }
+    else { this.blanket.draw(ctx, w); this.seastar.draw(ctx, w); }
     this.crab.draw(ctx, w);
     this.particles.drawSolid(ctx);
 
     // light pass
     ctx.globalCompositeOperation = 'lighter';
     this.lighthouse.drawGlow(ctx, w);
+    this.lamps.forEach(l => l.drawGlow(ctx, w));
+    this.bottle.drawGlow(ctx);
+    this.jellies.forEach(j => j.drawGlow(ctx, w));
+    if (this.plank > 0.01 && S.edgeY) { // the sea glows: soft blue-green light in the waves and along the shore
+      for (let x = -200; x <= 1800; x += 38) {
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 1.6 + x * 0.05);
+        drawGlow(ctx, x, S.edgeY(x) - 6, 26 + 14 * tw, [100, 255, 210], this.plank * 0.32 * tw);
+      }
+      for (let i = 0; i < 26; i++) {
+        const x = ((i * 137 + this.t * 6) % 1500) + 50, y = HORIZON + 40 + ((i * 53) % (SHORE - HORIZON - 70));
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 1.1 + i * 2.1);
+        drawGlow(ctx, x, y + Math.sin(this.t + i) * 4, 12 + 10 * tw, [110, 255, 220], this.plank * 0.22 * tw);
+      }
+    }
     this.particles.drawGlow(ctx);
     if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [230, 245, 255], this.touchGlow.a * 0.8);
     this.drawLighthouseProgress(ctx, w);
@@ -975,12 +1236,20 @@ class SeaGame {
   drawHelperHand(ctx, w, task, a) {
     if (this.state !== 'active') return;
     const pts = task.focus();
-    const pt = pts.find(q => q.a === undefined || q.a > 0.6);
+    const pt = pts.find(q => !q.weak && (q.a === undefined || q.a > 0.6));
     if (!pt) return;
     const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
     const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 4;
     const vis = a * clamp((idle - wait) / 1.2);
     if (vis <= 0.01 || this.activeTask) return;
+    const tgt = pts.find(q => q.weak);
+    if (tgt) { // drag: the hand carries from the item to its place
+      const cyc = (w.t % 3.4) / 3.4, k = ease(clamp((cyc - 0.2) / 0.6));
+      const x = lerp(pt.x, tgt.x, k), y = lerp(pt.y, tgt.y, k), fade = Math.sin(Math.PI * clamp(cyc / 0.95));
+      drawGlow(ctx, x, y, 30, [255, 246, 225], vis * 0.5 * fade);
+      drawHand(ctx, x + 6, y + 8, 1, vis * fade, cyc > 0.15 && cyc < 0.85 ? 1 : 0);
+      return;
+    }
     const cyc = (w.t % 2.4) / 2.4;
     const press = cyc > 0.35 && cyc < 0.6 ? 1 : 0;
     const lift = press ? 0 : 14 * Math.sin(Math.PI * clamp(cyc / 0.35));

@@ -67,7 +67,7 @@ class AudioManager {
     this.buffers = {};
     this.sfxBuf = {};
     this.narr = {};        // n → AudioBuffer of the self-recorded voice line
-    this.NARR_COUNT = 17;
+    this.NARR_COUNT = WORLD.narrCount || 17;
     this.useMusicFile = false;
     this.keyMul = 1; // 0.75 shifts every bell/flute from G to D major (matches music-loop.mp3)
     this.barIdx = 0;
