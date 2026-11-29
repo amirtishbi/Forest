@@ -14,8 +14,8 @@ const CONFIG = {
   introDelay: 3,
   transitionSec: [20, 20, 22],
   dreamFadeSec: 80,
-  dreamMidLineAfter: 16,        // narration 16 (inside the dream)
-  dreamLastLineAfter: 42,       // narration 17
+  dreamMidLineAfter: 26,        // narration 23 (after the ~16s dream-entry line 22)
+  dreamLastLineAfter: 52,       // narration 24
   nightlightMinutes: 20,
   breathIn: 4, breathOut: 6,    // the waves: in 4s (up the sand), out 6s (back to sea)
   restCycles: 2,                // "breathe with the sea" rest: two full waves
