@@ -133,3 +133,9 @@ body.dream #devToggle { opacity: .04; }
   background: radial-gradient(ellipse at 50% 112%, rgba(255,190,140,.5), transparent 55%),
               linear-gradient(180deg, #14234d 0%, #2d3f78 55%, #5d6aa0 100%);
 }
+
+/* ---------- butterfly garden start screen ---------- */
+#start.butterfly {
+  background: radial-gradient(ellipse at 50% 112%, rgba(255,210,150,.45), transparent 55%),
+              linear-gradient(180deg, #2a2258 0%, #5a4a8a 55%, #b08cae 100%);
+}
