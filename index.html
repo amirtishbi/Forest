@@ -39,19 +39,20 @@
     .window::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: .8vmin; margin-left: -.4vmin; background: #4a3a5e; }
     .window .moon { position: absolute; top: 4vmin; left: 4.5vmin; width: 7vmin; height: 7vmin; border-radius: 50%; background: #ffe7b8; box-shadow: 0 0 5vmin rgba(255,231,184,.7); transition: box-shadow 1s; }
     .window .st { position: absolute; width: .7vmin; height: .7vmin; border-radius: 50%; background: #fff; opacity: .8; animation: twinkle 4s ease-in-out infinite alternate; }
-        .win-label { position: absolute; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
+        .win-label { position: absolute; z-index: 2; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
     .lamp { position: absolute; top: max(6vmin, env(safe-area-inset-top)); right: max(8vmin, env(safe-area-inset-right)); width: 12vmin; height: 12vmin; border-radius: 50%; background: #ffd79a; box-shadow: 0 0 14vmin 5vmin rgba(255,190,120,.33); animation: breathe 7s ease-in-out infinite alternate; }
 
+    h1, .sub, .lamp, .plank { pointer-events: none; }
     h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
     .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .7; }
 
-    .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: 5vmin; }
+    .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: 5vmin; pointer-events: none; }
     .plank { position: absolute; left: 8vw; right: 8vw; bottom: 10vmin; height: 4vmin; border-radius: 1vmin; background: linear-gradient(180deg, #8a6248, #5e3f2f); box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.4); }
     .book {
       --w: min(38vmin, 22vw, 300px);
       width: var(--w); height: calc(var(--w) * 1.34); padding: 0; border: 0; cursor: pointer; color: inherit; font: inherit;
       position: relative; overflow: hidden; border-radius: 1vmin 2.6vmin 2.6vmin 1vmin; border-right: calc(var(--w) * .06) solid rgba(0,0,0,.3);
-      background: #2c2560; box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45);
+      background: #2c2560; box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45); pointer-events: auto;
       opacity: 0; animation: fadeIn 1.6s ease forwards;
       transition: transform .6s ease, box-shadow .6s ease, filter .6s ease;
     }
