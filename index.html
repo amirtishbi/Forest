@@ -175,10 +175,13 @@
           buf = await new Promise((res, rej) => { const p = ctx.decodeAudioData(data, res, rej); if (p && p.then) p.then(res, rej); });
         } catch (e) { buf = null; }
       })();
+      let starting = false;
       const startMusic = async () => {
-        if (musicOn) return; musicOn = true;
-        await musicReady; if (!buf) return;
+        if (musicOn || starting) return; starting = true;
+        await musicReady; if (!buf) { starting = false; return; }
         try { await ctx.resume(); } catch (e) {}
+        if (ctx.state !== 'running') { starting = false; return; } // browser still blocks sound: wait for a touch
+        musicOn = true; starting = false;
         // skip the encoder's silent padding at the start so the loop has no gap
         const ch = buf.getChannelData(0); let i = 0; const max = Math.min(ch.length, buf.sampleRate * 0.1);
         while (i < max && Math.abs(ch[i]) < 1e-4) i++;
@@ -189,7 +192,13 @@
         const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(MUSIC_VOL, t + 3);
       };
       const fadeMusic = secs => { if (!ctx || !gain) return; const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + secs); };
-      addEventListener('pointerdown', startMusic, { once: true });
+      // phones only allow sound after a touch: unlock right inside the touch itself (iOS needs touchend/click, not just pointerdown)
+      const UNLOCK = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'];
+      const unlock = () => {
+        if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
+        startMusic().then(() => { if (musicOn) UNLOCK.forEach(t => removeEventListener(t, unlock, true)); });
+      };
+      UNLOCK.forEach(t => addEventListener(t, unlock, { capture: true, passive: true }));
 
       // loading: every picture, the music and the spoken book names are ready before the shelf appears
       (() => {
@@ -206,6 +215,7 @@
         const all = Promise.all([...IMGS.map(img), musicReady.then(tick), ...Object.entries(VOICE).map(voice)]);
         Promise.race([all, new Promise(r => setTimeout(r, 25000))]).then(() => {
           clearTimeout(showTimer); fill.style.width = '100%';
+          startMusic(); // plays right away where the browser allows it (e.g. coming back from a world); otherwise on the first touch
           const shown = !loader.classList.contains('quiet');
           setTimeout(() => { document.body.classList.remove('loading'); loader.classList.add('hidden'); setTimeout(() => loader.remove(), 900); }, shown ? 350 : 0);
         });
