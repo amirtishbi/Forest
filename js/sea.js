@@ -8,11 +8,11 @@
 
 const CONFIG = {
   W: 1600, H: 900,
-  pauseAfterAction: 6,
+  pauseAfterAction: 4,
   handAgainAfter: 20,
-  stepGap: 4,
-  introDelay: 3,
-  transitionSec: [20, 20, 22],
+  stepGap: 2.5,
+  introDelay: 1.5,
+  transitionSec: [12, 12, 22],
   dreamFadeSec: 80,
   dreamMidLineAfter: 26,        // narration 23 (after the ~16s dream-entry line 22)
   dreamLastLineAfter: 52,       // narration 24
@@ -1041,7 +1041,7 @@ class SeaGame {
     if (!this.running) return;
     this.audio.resume();
     for (const b of this.bubbles) {
-      if (b.hit(p.x, p.y)) { b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
+      if (b.hit(p.x, p.y)) { if (b._done) return; b._done = true; b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
     }
     if (this.dreamTarget > 0) { this.ripple(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
@@ -1065,7 +1065,7 @@ class SeaGame {
     const water = p.y > HORIZON && p.y < SHORE + 20;
     if (water) { this.particles.ring(p.x, p.y, [215, 235, 255], 6, 40, 2.2, 1.4, 0.7); this.particles.ring(p.x, p.y, [215, 235, 255], 2, 26, 2.6, 1, 0.5); }
     this.particles.sparkles(p.x, p.y, 4, water ? [215, 235, 255] : [255, 240, 210], 25);
-    if (sound) this.audio.play('whisper');
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
   }
 
   /* ---------------- loop ---------------- */
@@ -1289,9 +1289,15 @@ class SeaGame {
       drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
       if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
       const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
-      ctx.strokeStyle = rgba([255, 244, 215], a * (0.35 + st * 0.4) * (1 - rp) * k);
-      ctx.lineWidth = 2 + st * 1.5;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.75 + rp * 0.7), 0, TAU); ctx.stroke();
+      // a steady, bold ring that breathes (clear for a 4–5 year old) + a thick ring rippling outward
+      if (!pt.weak) {
+        ctx.strokeStyle = rgba([255, 246, 220], a * (0.55 + 0.3 * b) * k);
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.78 + 0.06 * b), 0, TAU); ctx.stroke();
+      }
+      ctx.strokeStyle = rgba([255, 244, 215], a * (0.6 + st * 0.3) * (1 - rp) * k);
+      ctx.lineWidth = 5 + st * 2;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.8 + rp * 0.7), 0, TAU); ctx.stroke();
     }
     if (task.hint) task.hint(ctx, w, a);
     else this.drawHelperHand(ctx, w, task, a);
@@ -1303,7 +1309,7 @@ class SeaGame {
     const pt = pts.find(q => !q.weak && (q.a === undefined || q.a > 0.6));
     if (!pt) return;
     const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
-    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 4;
+    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 3;
     const vis = a * clamp((idle - wait) / 1.2);
     if (vis <= 0.01 || this.activeTask) return;
     const tgt = pts.find(q => q.weak);

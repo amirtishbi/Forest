@@ -626,7 +626,16 @@ class AudioManager {
       if (rate) s.playbackRate.value = rate;
       const g = this.ctx.createGain();
       g.gain.value = (SFX_GAIN[name] || 1) * gain;
-      s.connect(g); g.connect(this.sfx);
+      if (name === 'chime-transition') {
+        // the phase-change chime felt harsh: quieter, darker (lowpass) and swelling in softly
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.5;
+        const lvl = g.gain.value * 0.4;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(lvl, t + 1.2);
+        s.playbackRate.value = 0.94;
+        s.connect(lp); lp.connect(g); g.connect(this.sfx);
+      } else s.connect(g), g.connect(this.sfx);
       s.start(t);
       if (gain >= 0.5) { // the ambience steps back a little so the child's action is clearly heard
         this.amb.gain.cancelScheduledValues(t);

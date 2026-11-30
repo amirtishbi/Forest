@@ -8,12 +8,12 @@
 
 const CONFIG = {
   W: 1600, H: 900,
-  pauseAfterAction: 6,
+  pauseAfterAction: 4,
   hugSec: 4.2,                  // the chick and its mother: come close, hug, settle
   handAgainAfter: 20,
-  stepGap: 4,
-  introDelay: 3,
-  transitionSec: [20, 20, 22],
+  stepGap: 2.5,
+  introDelay: 1.5,
+  transitionSec: [12, 12, 22],
   dreamFadeSec: 80,
   dreamMidLineAfter: 26,        // narration 23 (after the long dream-entry line 22)
   dreamLastLineAfter: 52,       // narration 24
@@ -425,7 +425,7 @@ class SnowGame {
     this.lanterns = [[1092, 812, 0], [1192, 792, 1], [1288, 772, 2]].map(([x, y, i]) => new IceLantern(x, y, i));
     this.owl = new Sleeper('owl', 118, 432, 62, 62); this.owl.sleepName = 'owl-blink';
     this.fox = { x: 905, y: 552, wig: 0 };
-    this.hare = { x: -200, y: 884, on: true, stop: 0 };
+    this.hare = { x: -9999, y: 884, on: false, stop: 0, off: true }; // removed: a hare hopping around distracted the child
     this.branchShake = 0;
     this.moonCloud = { k: 0, held: false, light: 0, gone: false };
     this.stars = [[250, 150], [355, 100], [470, 128], [548, 205], [660, 178]].map(([x, y], i) => new SkyStar(x, y, i));
@@ -910,7 +910,7 @@ class SnowGame {
     if (!this.running) return;
     this.audio.resume();
     for (const b of this.bubbles) {
-      if (b.hit(p.x, p.y)) { b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
+      if (b.hit(p.x, p.y)) { if (b._done) return; b._done = true; b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
     }
     if (this.dreamTarget > 0) { this.puff(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
@@ -931,7 +931,7 @@ class SnowGame {
     const ground = p.y > HORIZON;
     if (ground) for (let i = 0; i < 6; i++) this.particles.add({ x: p.x + rand(-12, 12), y: p.y, vx: rand(-30, 30), vy: rand(-60, -20), max: rand(0.8, 1.4), size: rand(4, 8), rgb: [240, 245, 255], type: 'spark', drag: 0.95, grav: 90 });
     this.particles.sparkles(p.x, p.y, 4, [235, 242, 255], 25);
-    if (sound) this.audio.play('whisper');
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
   }
   shakeBranch() {
     this.branchShake = 1;
@@ -1026,9 +1026,10 @@ class SnowGame {
     this.fox.wig *= Math.exp(-dt * 1.5);
     // a little hare hops across the snow now and then (sunset and dusk)
     const H = this.hare;
-    if (H.stop > 0) H.stop -= dt;
+    if (H.off) H.on = false;
+    else if (H.stop > 0) H.stop -= dt;
     else if (this.phaseF < 1.8 || (H.x > -150 && H.x < 1750)) { H.x += dt * 70; if (H.x > 1900) H.x = -1500; }
-    H.on = H.x > -100 && H.x < 1700;
+    if (!H.off) H.on = H.x > -100 && H.x < 1700;
     // smoke from the cabin chimney
     if (Math.random() < dt * 1.6) S.smoke.push({ x: 396, y: 452, k: 0, s: rand(0.8, 1.2) });
     S.smoke = S.smoke.filter(s => { s.k += dt / 7; s.x += dt * (6 + 10 * s.k); s.y -= dt * 16; return s.k < 1; });
@@ -1218,9 +1219,15 @@ class SnowGame {
       drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
       if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
       const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
-      ctx.strokeStyle = rgba([255, 244, 215], a * (0.35 + st * 0.4) * (1 - rp) * k);
-      ctx.lineWidth = 2 + st * 1.5;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.75 + rp * 0.7), 0, TAU); ctx.stroke();
+      // a steady, bold ring that breathes (clear for a 4–5 year old) + a thick ring rippling outward
+      if (!pt.weak) {
+        ctx.strokeStyle = rgba([255, 246, 220], a * (0.55 + 0.3 * b) * k);
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.78 + 0.06 * b), 0, TAU); ctx.stroke();
+      }
+      ctx.strokeStyle = rgba([255, 244, 215], a * (0.6 + st * 0.3) * (1 - rp) * k);
+      ctx.lineWidth = 5 + st * 2;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.8 + rp * 0.7), 0, TAU); ctx.stroke();
     }
     if (task.hint) task.hint(ctx, w, a);
     else this.drawHelperHand(ctx, w, task, a);
@@ -1232,7 +1239,7 @@ class SnowGame {
     const pt = pts.find(q => !q.weak && (q.a === undefined || q.a > 0.6));
     if (!pt) return;
     const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
-    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 4;
+    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 3;
     const vis = a * clamp((idle - wait) / 1.2);
     if (vis <= 0.01 || this.activeTask) return;
     const tgt = pts.find(q => q.weak);
