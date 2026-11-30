@@ -10,11 +10,12 @@
   <meta name="apple-mobile-web-app-title" content="לילה טוב">
   <title>לילה טוב · מדף הספרים</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preload" as="image" href="icons/worlds/forest.webp">
   <link rel="preload" as="image" href="icons/worlds/sea.webp">
   <link rel="preload" as="image" href="icons/worlds/snow.webp">
+  <link rel="preload" as="image" href="menu/room-wall.webp">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
@@ -25,29 +26,26 @@
     body {
       position: relative; height: 100vh; height: 100dvh;
       background:
-        radial-gradient(ellipse at 90% 22%, rgba(255,190,120,.26), transparent 42%),
-        radial-gradient(ellipse at 50% 120%, rgba(120,80,60,.35), transparent 60%),
-        linear-gradient(180deg, #211a3e 0%, #2d2247 100%);
+        linear-gradient(180deg, rgba(20,16,44,.25), rgba(20,16,44,.45)),
+        url(menu/room-wall.webp) center / cover no-repeat, #2d2247;
     }
     /* window with the moon (top-left) = parents' corner, long press */
     .window {
-      position: absolute; top: max(4vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
-      width: 24vmin; height: 27vmin; border-radius: 12vmin 12vmin 2vmin 2vmin; overflow: hidden;
-      background: linear-gradient(180deg, #13113a, #2b2964); border: 1.4vmin solid #4a3a5e; padding: 0; cursor: pointer;
-      box-shadow: inset 0 0 3vmin rgba(0,0,0,.5);
+      position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
+      width: 17.5vmin; height: 27.7vmin; padding: 0; border: 0; cursor: pointer;
+      background: url(menu/room-window.webp) center / contain no-repeat;
+      filter: drop-shadow(0 0 4vmin rgba(160,180,255,.18));
     }
-    .window::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: .8vmin; margin-left: -.4vmin; background: #4a3a5e; }
-    .window .moon { position: absolute; top: 4vmin; left: 4.5vmin; width: 7vmin; height: 7vmin; border-radius: 50%; background: #ffe7b8; box-shadow: 0 0 5vmin rgba(255,231,184,.7); transition: box-shadow 1s; }
-    .window .st { position: absolute; width: .7vmin; height: .7vmin; border-radius: 50%; background: #fff; opacity: .8; animation: twinkle 4s ease-in-out infinite alternate; }
-        .win-label { position: absolute; z-index: 2; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
-    .lamp { position: absolute; top: max(6vmin, env(safe-area-inset-top)); right: max(8vmin, env(safe-area-inset-right)); width: 12vmin; height: 12vmin; border-radius: 50%; background: #ffd79a; box-shadow: 0 0 14vmin 5vmin rgba(255,190,120,.33); animation: breathe 7s ease-in-out infinite alternate; }
+        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 28.5vmin); left: calc(max(5vmin, env(safe-area-inset-left)) - 3vmin); width: 23.5vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
+    .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
+    .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; }
 
     h1, .sub, .lamp, .plank { pointer-events: none; }
     h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
     .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .7; }
 
     .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: 5vmin; pointer-events: none; }
-    .plank { position: absolute; left: 8vw; right: 8vw; bottom: 10vmin; height: 4vmin; border-radius: 1vmin; background: linear-gradient(180deg, #8a6248, #5e3f2f); box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.4); }
+    .plank { position: absolute; left: 4vw; right: 4vw; bottom: 8.5vmin; height: 7vmin; background: url(menu/room-shelf.webp) center top / 100% 100% no-repeat; filter: brightness(.85) drop-shadow(0 2.5vmin 3vmin rgba(0,0,0,.4)); }
     .book {
       --w: min(38vmin, 22vw, 300px);
       width: var(--w); height: calc(var(--w) * 1.34); padding: 0; border: 0; cursor: pointer; color: inherit; font: inherit;
@@ -67,8 +65,7 @@
     .shelf.picking .book { filter: brightness(.6); }
     .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
     .book.opening { transform: translateY(-4vmin) scale(1.25) !important; transition: transform .9s ease; }
-    .spines { display: flex; gap: 1.6vmin; align-items: flex-end; opacity: .45; }
-    .spines i { display: block; width: 6.5vmin; border-radius: 1vmin; }
+    .spines { display: block; width: 22vmin; height: 31vmin; background: url(menu/room-spines.webp) center bottom / contain no-repeat; filter: brightness(.7); }
 
     .hint { position: absolute; left: 0; right: 0; bottom: 2.5vmin; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
     .hint.show { opacity: 1; }
@@ -87,20 +84,18 @@
     @media (orientation: portrait) {
       .book { --w: min(27vw, 200px); }
       .shelf { bottom: 30vh; gap: 3vw; }
-      .plank { bottom: calc(30vh - 4vmin); }
+      .plank { bottom: calc(30vh - 6vmin); }
       .spines { display: none; }
     }
     @keyframes softIn { from { opacity: 0; transform: translateY(2vmin); } to { opacity: 1; transform: none; } }
     @keyframes fadeIn { to { opacity: 1; } }
     @keyframes twinkle { to { opacity: .25; } }
-    @keyframes breathe { to { box-shadow: 0 0 18vmin 7vmin rgba(255,190,120,.4); } }
-    @media (prefers-reduced-motion: reduce) { .book { animation: none; opacity: 1; } .lamp, .window .st { animation: none; } }
+    @keyframes breathe { to { box-shadow: 0 0 18vmin 9vmin rgba(255,190,120,.32); } }
+    @media (prefers-reduced-motion: reduce) { .book { animation: none; opacity: 1; } .lamp::before { animation: none; } }
   </style>
 </head>
 <body>
   <button class="window" id="moon" type="button" aria-label="להורים">
-    <span class="moon"></span>
-    <span class="st" style="top:14vmin;left:13vmin"></span><span class="st" style="top:8vmin;left:16vmin;animation-delay:1.5s"></span><span class="st" style="top:18vmin;left:5vmin;animation-delay:2.5s"></span>
   </button>
   <button class="win-label" id="winLabel" type="button">להורים</button>
   <div class="lamp" aria-hidden="true"></div>
@@ -113,7 +108,7 @@
     <button class="book forest" type="button" data-world="forest" data-href="forest.html"><span class="pic"></span><span class="ttl">היער</span></button>
     <button class="book sea" type="button" data-world="sea" data-href="sea.html"><span class="pic"></span><span class="ttl">הים</span></button>
     <button class="book snow" type="button" data-world="snow" data-href="snow.html"><span class="pic"></span><span class="ttl">השלג</span></button>
-    <span class="spines" aria-hidden="true"><i style="height:30vmin;background:#5b4a7a"></i><i style="height:27vmin;background:#4a5f7a"></i><i style="height:32vmin;background:#6a4f5e"></i></span>
+    <span class="spines" aria-hidden="true"></span>
   </nav>
 
   <div class="hint" id="hint"><span>
