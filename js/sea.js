@@ -1174,9 +1174,9 @@ class SeaGame {
       ctx.save(); ctx.translate(fx, fy); ctx.scale(f.dir, 1); ctx.rotate(-Math.cos(Math.PI * k) * 0.8);
       SPR.draw(ctx, w, 'fish', 0, -14, 44, 36); ctx.restore();
     }
-    this.turtle.draw(ctx, w);
     S.drawShoreWave(ctx, w, this.wave, this.choppy);
     this.boats.forEach(b => b.draw(ctx, w)); // in front of the shore wave so they never look sunk
+    this.turtle.draw(ctx, w); // in front of the boats and the wave — the turtle is never hidden
     this.lighthouse.draw(ctx, w);
     SPR.draw(ctx, w, 'tidepool', POOL.x, POOL.y - 22, 210, 84);
     this.shells.forEach(s => s.draw(ctx, w));
