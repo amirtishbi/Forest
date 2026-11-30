@@ -179,14 +179,22 @@ class SnowScene {
     for (const f of this.flakes) {
       if (touch && touch.a > 0.3) {
         const d = dist(f.x, f.y, touch.x, touch.y);
-        if (d < 160) { f.push = Math.min(1, f.push + dt * 4); }
+        if (d < 160) {
+          f.push = Math.min(1, f.push + dt * 4);
+          // the flakes near the finger swirl along with the hand (like the treetop leaning with it)
+          const k = Math.min(1, dt * 5) * (1 - d / 160);
+          f.pvx += ((touch.vx || 0) * 0.45 - f.pvx) * k;
+          f.pvy += ((touch.vy || 0) * 0.3 - f.pvy) * k;
+        }
       }
       f.push *= Math.exp(-dt * 0.6);
+      f.pvx *= Math.exp(-dt * 1.4); f.pvy *= Math.exp(-dt * 1.4);
       const slow = 1 - 0.8 * f.push;
-      f.x += (vx * f.s + Math.sin(w.t * 0.6 + f.ph) * 18) * dt * slow;
-      f.y += vy * (0.5 + f.s * 0.6) * dt * slow;
-      if (f.y > 960) { f.y = -40 - Math.random() * 60; f.x = Math.random() * 2000 - 300; f.push = 0; }
+      f.x += ((vx * f.s + Math.sin(w.t * 0.6 + f.ph) * 18) * slow + f.pvx) * dt;
+      f.y += (vy * (0.5 + f.s * 0.6) * slow + f.pvy) * dt;
+      if (f.y > 960 || f.y < -200) { f.y = -40 - Math.random() * 60; f.x = Math.random() * 2000 - 300; f.push = 0; f.pvx = 0; f.pvy = 0; }
       if (f.x > 1850) f.x -= 2200;
+      if (f.x < -400) f.x += 2200;
     }
   }
   drawFlakes(ctx, w, amt) {
@@ -485,10 +493,13 @@ class SnowGame {
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
         acc += d * slow; sinceFx += d;
         g.calm = clamp(acc / NEED);
-        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        const dts = Math.max(1, p.time - last.time) / 1000;
+        g.touchGlow = { x: p.x, y: p.y, a: 1, vx: clamp((p.x - last.x) / dts, -700, 700), vy: clamp((p.y - last.y) / dts, -500, 500) };
         if (sinceFx > 110) {
           sinceFx = 0;
           g.particles.sparkles(p.x, p.y, 4, [235, 245, 255], 34);
+          // a few soft flakes swirl off the fingertip and drift down slowly
+          for (let i = 0; i < 2; i++) g.particles.add({ x: p.x + rand(-20, 20), y: p.y + rand(-10, 10), vx: (p.x - last.x) * 0.6 + rand(-15, 15), vy: rand(-15, 10), max: rand(1.6, 2.4), size: rand(2, 3.5), rgb: [245, 248, 255], type: 'spark', drag: 0.97, grav: 25 });
           if (g.t - (this._strokeAt || 0) > 1.6) {
             this._strokeAt = g.t; g.audio.play('stroke');
             g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);

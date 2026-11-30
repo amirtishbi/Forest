@@ -221,7 +221,7 @@ class SeaScene {
     if (choppy < 0.02) return;
     ctx.lineCap = 'round';
     for (const c of this.crests) {
-      const x = ((c.x + w.t * 8 * c.s + 400) % 2400) - 400;
+      const x = ((c.x + w.t * 8 * c.s + 400) % 2400) - 400 + (c.lean || 0);
       const life = 0.5 + 0.5 * Math.sin(w.t * 0.9 + c.ph);
       const a = choppy * life * (1 - c.gone) * 0.55;
       if (a < 0.02) continue;
@@ -554,7 +554,7 @@ class SeaGame {
   build() {
     this.phase = 0; this.phaseF = 0; this.phaseT = 0;
     this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
-    this.haloA = 0; this.calm = 0; this.windAmp = 1;
+    this.haloA = 0; this.calm = 0; this.windAmp = 1; this.sheen = [];
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
     this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null;
@@ -642,10 +642,16 @@ class SeaGame {
         acc += d * slow; sinceFx += d;
         g.calm = clamp(acc / NEED);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        // a smooth, glassy sheen is left on the water where the hand passed
+        g._sheenD = (g._sheenD || 0) + d;
+        if (g._sheenD > 40) { g._sheenD = 0; g.sheen.push({ x: p.x, y: p.y, a: 1 }); }
         // the crests near the finger melt into smooth water
         for (const c of g.scene.crests) {
           const x = ((c.x + g.t * 8 * c.s + 400) % 2400) - 400;
-          if (dist(x, c.y, p.x, p.y) < 120) c.gone = Math.min(1, c.gone + 0.08);
+          const dc = dist(x + (c.lean || 0), c.y, p.x, p.y);
+          if (dc < 120) c.gone = Math.min(1, c.gone + 0.08);
+          // and the water near the finger is carried along with the hand, then settles back
+          if (dc < 200) c.lean = clamp((c.lean || 0) + (p.x - last.x) * 0.25 * slow * (1 - dc / 200), -40, 40);
         }
         if (sinceFx > 120) {
           sinceFx = 0;
@@ -870,6 +876,7 @@ class SeaGame {
       down(p) {
         if (!inSea(p)) return false;
         held = true; last = p; glowAt(p, 12); bump(0.1);
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (g.t - (this._snd || -9) > 2.5) { this._snd = g.t; g.audio.play('plankton'); }
         return true;
       },
@@ -877,6 +884,7 @@ class SeaGame {
         if (!held || !inSea(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
         fx += d; bump(d / 7000);
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 45) { fx = 0; glowAt(p, 3); }
         if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
         last = p;
@@ -1081,6 +1089,9 @@ class SeaGame {
     this.audio.setWind(clamp(this.windAmp / 1.8));
     this.dreamAmt += (this.dreamTarget - this.dreamAmt) * (1 - Math.exp(-dt * 0.25));
     if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
+    for (const q of this.sheen) q.a -= dt / 2.2;
+    this.sheen = this.sheen.filter(q => q.a > 0);
+    for (const c of this.scene.crests) if (c.lean) c.lean *= Math.exp(-dt * 1.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
     if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
@@ -1204,6 +1215,11 @@ class SeaGame {
       }
     }
     this.particles.drawGlow(ctx);
+    for (const q of this.sheen) { // flattened, glassy streaks of calm water
+      ctx.save(); ctx.translate(q.x, q.y + 10); ctx.scale(2.2, 0.26);
+      drawGlow(ctx, 0, 0, 40, [235, 248, 255], q.a * q.a * 0.13);
+      ctx.restore();
+    }
     if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [230, 245, 255], this.touchGlow.a * 0.8);
     this.drawLighthouseProgress(ctx, w);
     this.drawHalos(ctx, w);
