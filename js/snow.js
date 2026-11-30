@@ -9,6 +9,7 @@
 const CONFIG = {
   W: 1600, H: 900,
   pauseAfterAction: 6,
+  hugSec: 4.2,                  // the chick and its mother: come close, hug, settle
   handAgainAfter: 20,
   stepGap: 4,
   introDelay: 3,
@@ -288,8 +289,8 @@ class Sleeper {
     const s = this.blinkT > 0 ? 1 : this.sleep;
     if (shadow) snowShadow(ctx, w, this.x, this.y - 2, this.wd * 0.38, 7);
     ctx.save(); ctx.translate(this.x, this.y);
-    ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig);
-    ctx.scale(this.flip, 1);
+    ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig + (this.lean || 0));
+    ctx.scale(this.flip * (1 + (this.squeeze || 0)), 1 - (this.squeeze || 0));
     const sl = this.sleepName || this.name + '-sleep';
     if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, this.name, 0, -this.ht / 2, this.wd, this.ht); }
     if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, sl, 0, -this.ht / 2, this.wd, this.ht); }
@@ -406,7 +407,8 @@ class SnowGame {
     this.bear = new Bear();
     this.mom = new Sleeper('penguin', 930, 790, 100, 140);
     this.chick = new Sleeper('chick', 1160, 812, 72, 84);
-    this.chickDrag = new Draggable(1160, 812, 1012, 792, { hitR: 70, snap: 160, onArrive: f => { if (!f) { A.play('huddle'); g.particles.sparkles(1012, 770, 10, [255, 236, 210]); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    this.chickDrag = new Draggable(1160, 812, 1012, 792, { hitR: 70, snap: 160, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
     this.balls = [
@@ -419,7 +421,7 @@ class SnowGame {
       .map(([x, y, tx, ty, i]) => new Waddler(x, y, tx, ty, i));
     this.huddle.forEach(p => { p.onHome = q => { q.flip = q.i % 2 ? 1 : -1; A.play('huddle', q.i); g.particles.sparkles(q.x, q.y - 60, 6, [255, 240, 220], 30); }; });
     this.scarf = new Scarf();
-    this.scarf.onArrive = f => { this.chick.sleepTarget = 0.6; if (!f) { A.play('calm'); this.particles.sparkles(1012, 812, 10, [190, 240, 210]); } };
+    this.scarf.onArrive = f => { this.chick.sleepTarget = 0.6; if (!f) { A.play('calm'); this.particles.sparkles(1012 + this.hugDx, 812, 10, [190, 240, 210]); } };
     this.lanterns = [[1092, 812, 0], [1192, 792, 1], [1288, 772, 2]].map(([x, y, i]) => new IceLantern(x, y, i));
     this.owl = new Sleeper('owl', 118, 432, 62, 62); this.owl.sleepName = 'owl-blink';
     this.fox = { x: 905, y: 552, wig: 0 };
@@ -558,8 +560,34 @@ class SnowGame {
       force() { item().force(); },
     };
   }
-  taskChick() { return this.dragTask(() => this.chickDrag, () => ({ x: 1012, y: 792, r: 60 }), 5, 6, 'drag'); }
-  taskScarf() { return this.dragTask(() => this.scarf.drag, () => ({ x: 1012, y: 816, r: 54 }), 14, 15, 'scarf'); }
+  taskChick() {
+    const g = this, t = this.dragTask(() => this.chickDrag, () => ({ x: 1012, y: 792, r: 60 }), 5, 6, 'drag');
+    Object.defineProperty(t, 'done', { get: () => g.chickDrag.done && g.hugT >= CONFIG.hugSec });
+    const f = t.force; t.force = () => { f(); g.hugT = 99; };
+    return t;
+  }
+
+  /** the chick comes home: it shuffles close, mother and chick lean into a hug, then stay snuggled */
+  updateHug(dt) {
+    if (this.hugT < 0) return;
+    const prev = this.hugT;
+    this.hugT += dt;
+    const T = this.hugT;
+    const near = ease(clamp(T / 1.8));                       // slowly come close
+    const hug = Math.sin(Math.PI * clamp((T - 1.5) / 2.6));  // lean in … and ease back
+    const rest = clamp((T - 2.8) / 1.3);                    // stay snuggled
+    this.hugDx = -32 * near;
+    const step = T < 1.8 ? Math.sin(T * 7) * 0.06 * (1 - near) : 0;
+    this.mom.lean = 0.17 * hug + 0.05 * rest;
+    this.chick.lean = -0.13 * hug - 0.035 * rest + step;
+    this.mom.squeeze = 0.03 * hug; this.chick.squeeze = 0.04 * hug;
+    this.hugGlow = hug;
+    if (prev < 1.6 && T >= 1.6) {
+      this.audio.play('chime-soft', 2);
+      this.particles.sparkles(968, 742, 12, [255, 222, 190], 40);
+    }
+  }
+  taskScarf() { return this.dragTask(() => this.scarf.drag, () => ({ x: 1012 + this.hugDx, y: 816, r: 54 }), 14, 15, 'scarf'); }
 
   /* --- 3: build the snowman — three balls, one after the other --- */
   taskSnowman() {
@@ -976,8 +1004,9 @@ class SnowGame {
 
     S.updateFlakes(dt, w, this.dreamAmt > 0.5 ? 1 : this.calm, this.touchGlow);
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
-    this.chickDrag.update(dt); this.chick.x = this.chickDrag.x; this.chick.y = this.chickDrag.y + 40;
-    this.scarf.drag.tx = 1012; this.scarf.drag.ty = 818;
+    this.chickDrag.update(dt); this.updateHug(dt);
+    this.chick.x = this.chickDrag.x + this.hugDx; this.chick.y = this.chickDrag.y + 40;
+    this.scarf.drag.tx = 1012 + this.hugDx; this.scarf.drag.ty = 818;
     this.balls.forEach(b => b.drag.update(dt));
     this.snowman.sleep += (this.snowman.sleepTarget - this.snowman.sleep) * (1 - Math.exp(-dt * 0.6));
     this.huddle.forEach(p => p.update(dt));
@@ -1084,6 +1113,7 @@ class SnowGame {
 
     // light pass
     ctx.globalCompositeOperation = 'lighter';
+    if (this.hugGlow > 0.01) drawGlow(ctx, 966, 752, 120, [255, 196, 150], 0.17 * this.hugGlow); // a warm glow in the hug
     if (this.phaseF > 1.2) drawGlow(ctx, 432, 512, 26, [255, 200, 130], 0.5 * clamp(this.phaseF - 1.2)); // the cabin window
     this.lanterns.forEach(l => l.drawGlow(ctx, w));
     this.particles.drawGlow(ctx);
