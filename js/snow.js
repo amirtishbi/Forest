@@ -915,6 +915,9 @@ class SnowGame {
     }
     if (this.dreamTarget > 0) { this.puff(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
+    // after a stroking task is complete the screen stays quiet until the next task — no sparkles that feel like "keep going"
+    const cur = this.curTask();
+    if (cur && cur.move && (cur.spent || cur.done)) return;
     if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises
     if (dist(p.x, p.y, this.branchPos.x, this.branchPos.y) < 120 && this.branchShake < 0.2) { this.shakeBranch(); return; }
@@ -930,7 +933,13 @@ class SnowGame {
     const t = this.activeTask;
     if (!t) return;
     // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
-    if (this.state !== 'active' || t.spent || t.done) { if (t.up) t.up(p); this.activeTask = null; return; }
+    if (this.state !== 'active' || t.spent || t.done) {
+      if (t.up) t.up(p); this.activeTask = null;
+      // a clear "that's it": one soft ring where the finger was, and the glow under it goes out
+      this.particles.ring(p.x, p.y, [255, 246, 225], 12, 70, 1.8, 2.4, 0.8);
+      if (this.touchGlow) this.touchGlow.a = 0;
+      return;
+    }
     if (t.move) { t.move(p); this.lastAct = this.t; }
   }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
