@@ -611,7 +611,7 @@ class SeaGame {
     ];
     this.particles = new Particles();
     this.tasks = [
-      [this.taskWaves(), this.taskRest(), this.taskSeastar(), this.taskBoats()],
+      [this.taskSeastar(), this.taskWaves(), this.taskRest(), this.taskBoats()],
       [this.taskShells(), this.taskLamps(), this.taskBlanket()],
       [this.taskLighthouse(), this.taskGlowSea(), this.taskStars()],
     ];

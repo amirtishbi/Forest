@@ -438,7 +438,7 @@ class SnowGame {
     ];
     this.particles = new Particles();
     this.tasks = [
-      [this.taskSnow(), this.taskRest(), this.taskChick(), this.taskSnowman()],
+      [this.taskChick(), this.taskSnow(), this.taskRest(), this.taskSnowman()],
       [this.taskHuddle(), this.taskLanterns(), this.taskScarf()],
       [this.taskMoon(), this.taskAurora(), this.taskStars()],
     ];
