@@ -87,6 +87,18 @@
       .plank { bottom: calc(30vh - 6vmin); }
       .spines { display: none; }
     }
+
+    /* loading screen: only appears if the files aren't ready within a moment */
+    .loader { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; align-content: center; gap: 0; background: #1a1640; text-align: center; transition: opacity .8s ease; }
+    .loader.hidden { opacity: 0; pointer-events: none; }
+    .loader.quiet > * { visibility: hidden; }
+    .loader .moon { width: 14vmin; height: 14vmin; border-radius: 50%; background: #fff3d8; box-shadow: 0 0 10vmin rgba(255,226,180,.45); animation: breathe-moon 3.5s ease-in-out infinite alternate; }
+    .loader .lt { margin: 4vmin 0 0; font-size: 6vmin; font-weight: 600; text-shadow: 0 0 5vmin rgba(255,210,170,.5); }
+    .loader .load { width: min(260px, 50vw); height: 6px; margin: 4vmin auto 0; border-radius: 99px; background: rgba(255,244,230,.18); overflow: hidden; }
+    .loader .fill { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffd59a, #fff3d8); transition: width .3s ease-out; }
+    .loader .load-txt { margin: 2.5vmin 0 0; font-size: max(14px, 3.4vmin); opacity: .7; }
+    body.loading .book, body.loading .lamp::before { animation-play-state: paused; }
+    @keyframes breathe-moon { to { box-shadow: 0 0 16vmin rgba(255,226,180,.65); transform: scale(1.04); } }
     @keyframes softIn { from { opacity: 0; transform: translateY(2vmin); } to { opacity: 1; transform: none; } }
     @keyframes fadeIn { to { opacity: 1; } }
     @keyframes twinkle { to { opacity: .25; } }
@@ -94,7 +106,7 @@
     @media (prefers-reduced-motion: reduce) { .book { animation: none; opacity: 1; } .lamp::before { animation: none; } }
   </style>
 </head>
-<body>
+<body class="loading">
   <button class="window" id="moon" type="button" aria-label="להורים">
   </button>
   <button class="win-label" id="winLabel" type="button">להורים</button>
@@ -125,6 +137,13 @@
     </div>
   </div>
 
+  <div class="loader quiet" id="loader" aria-live="polite">
+    <div class="moon" aria-hidden="true"></div>
+    <p class="lt">לילה טוב</p>
+    <div class="load" aria-hidden="true"><div class="fill" id="loadFill"></div></div>
+    <p class="load-txt">המדף מתכונן…</p>
+  </div>
+
   <div class="veil" id="veil"></div>
 
   <script>
@@ -137,7 +156,7 @@
       // spoken names, recorded on record.html?world=menu (narration-1..3); silent until the files exist
       const VOICE = { forest: 1, sea: 2, snow: 3 };
       const voices = {};
-      for (const [w, n] of Object.entries(VOICE)) { const a = new Audio('menu/audio/narration-' + n + '.mp3'); a.preload = 'auto'; voices[w] = a; }
+      for (const [w, n] of Object.entries(VOICE)) { const a = new Audio(); a.preload = 'auto'; voices[w] = a; }
       let picked = null, leaving = false, hintTimer = 0;
       // background music: a 28s loop, gapless via Web Audio; starts softly on the first touch
       const LOOP_SECS = 28.0, MUSIC_VOL = 0.45;
@@ -167,6 +186,26 @@
       };
       const fadeMusic = secs => { if (!ctx || !gain) return; const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(0, t + secs); };
       addEventListener('pointerdown', startMusic, { once: true });
+
+      // loading: every picture, the music and the spoken book names are ready before the shelf appears
+      (() => {
+        const loader = document.getElementById('loader'), fill = document.getElementById('loadFill');
+        const IMGS = ['menu/room-wall.webp', 'menu/room-window.webp', 'menu/room-lamp.webp', 'menu/room-shelf.webp', 'menu/room-spines.webp',
+          'icons/worlds/forest.webp', 'icons/worlds/sea.webp', 'icons/worlds/snow.webp'];
+        const total = IMGS.length + 1 + Object.keys(VOICE).length; let done = 0;
+        const tick = () => { done++; fill.style.width = Math.min(100, done / total * 100) + '%'; };
+        const img = src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; (i.decode ? i.decode().then(res, res) : null); }).then(tick);
+        const voice = ([w, n]) => fetch('menu/audio/narration-' + n + '.mp3')
+          .then(r => r.ok ? r.blob() : null).then(b => { voices[w].src = b ? URL.createObjectURL(b) : ''; }).catch(() => {}).then(tick);
+        // cached files arrive at once → no loading screen at all; it only shows if loading takes a moment
+        const showTimer = setTimeout(() => loader.classList.remove('quiet'), 300);
+        const all = Promise.all([...IMGS.map(img), musicReady.then(tick), ...Object.entries(VOICE).map(voice)]);
+        Promise.race([all, new Promise(r => setTimeout(r, 25000))]).then(() => {
+          clearTimeout(showTimer); fill.style.width = '100%';
+          const shown = !loader.classList.contains('quiet');
+          setTimeout(() => { document.body.classList.remove('loading'); loader.classList.add('hidden'); setTimeout(() => loader.remove(), 900); }, shown ? 350 : 0);
+        });
+      })();
       document.addEventListener('visibilitychange', () => {
         if (!ctx) return;
         if (document.hidden) ctx.suspend().catch(() => {}); else if (musicOn && !leaving) ctx.resume().catch(() => {});
