@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="לילה טוב">
-  <title>לילה טוב · בחרו עולם</title>
+  <title>לילה טוב · מדף הספרים</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -18,70 +18,177 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
-      margin: 0; min-height: 100%; background: #1b1745; color: #fff4e6;
-      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+      margin: 0; height: 100%; background: #221a3c; color: #fff4e6; overflow: hidden;
+      -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
       font-family: "Varela Round", "Rubik", "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
     }
     body {
-      min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow-x: hidden;
-      padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-      background: radial-gradient(ellipse at 50% 115%, rgba(255,170,120,.45), transparent 55%),
-                  linear-gradient(180deg, #14123a 0%, #2c2560 55%, #5a3f7a 100%);
+      position: relative; height: 100vh; height: 100dvh;
+      background:
+        radial-gradient(ellipse at 90% 22%, rgba(255,190,120,.26), transparent 42%),
+        radial-gradient(ellipse at 50% 120%, rgba(120,80,60,.35), transparent 60%),
+        linear-gradient(180deg, #211a3e 0%, #2d2247 100%);
     }
-    .sky {
-      position: fixed; inset: 0; pointer-events: none; opacity: .75;
-      background-image:
-        radial-gradient(1.6px 1.6px at 12% 18%, #fff 50%, transparent 51%),
-        radial-gradient(1.2px 1.2px at 28% 32%, #fff 50%, transparent 51%),
-        radial-gradient(1.8px 1.8px at 72% 14%, #fff 50%, transparent 51%),
-        radial-gradient(1.2px 1.2px at 86% 30%, #fff 50%, transparent 51%),
-        radial-gradient(1.4px 1.4px at 54% 8%, #fff 50%, transparent 51%),
-        radial-gradient(1.2px 1.2px at 40% 22%, #fff 50%, transparent 51%),
-        radial-gradient(1.5px 1.5px at 92% 52%, #fff 50%, transparent 51%),
-        radial-gradient(1.2px 1.2px at 6% 48%, #fff 50%, transparent 51%);
-      animation: twinkle 5s ease-in-out infinite alternate;
+    /* window with the moon (top-left) = parents' corner, long press */
+    .window {
+      position: absolute; top: max(4vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
+      width: 24vmin; height: 27vmin; border-radius: 12vmin 12vmin 2vmin 2vmin; overflow: hidden;
+      background: linear-gradient(180deg, #13113a, #2b2964); border: 1.4vmin solid #4a3a5e; padding: 0; cursor: pointer;
+      box-shadow: inset 0 0 3vmin rgba(0,0,0,.5);
     }
-    main { position: relative; width: min(1000px, 100%); text-align: center; }
-    h1 { margin: 0 0 4px; font-weight: 600; font-size: clamp(28px, 6vmin, 52px); text-shadow: 0 0 24px rgba(255,210,170,.45); }
-    .sub { margin: 0 0 clamp(14px, 4vmin, 34px); font-size: clamp(16px, 3vmin, 22px); opacity: .78; }
-    .worlds { display: flex; gap: clamp(14px, 3.5vmin, 34px); justify-content: center; }
-    .world {
-      flex: 1 1 0; max-width: 360px; display: block; text-decoration: none; color: inherit;
-      border-radius: 26px; overflow: hidden; background: rgba(255,244,230,.06);
-      border: 1px solid rgba(255,226,180,.2); box-shadow: 0 14px 40px rgba(0,0,0,.35);
-      transition: transform .25s ease, box-shadow .25s ease;
-      opacity: 0; animation: softIn 1.6s ease forwards;
+    .window::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: .8vmin; margin-left: -.4vmin; background: #4a3a5e; }
+    .window .moon { position: absolute; top: 4vmin; left: 4.5vmin; width: 7vmin; height: 7vmin; border-radius: 50%; background: #ffe7b8; box-shadow: 0 0 5vmin rgba(255,231,184,.7); transition: box-shadow 1s; }
+    .window .st { position: absolute; width: .7vmin; height: .7vmin; border-radius: 50%; background: #fff; opacity: .8; animation: twinkle 4s ease-in-out infinite alternate; }
+    .window.holding .moon { box-shadow: 0 0 9vmin 2vmin rgba(255,231,184,.95); }
+    .win-label { position: absolute; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; text-align: center; font-size: max(11px, 2.6vmin); opacity: .45; }
+    .lamp { position: absolute; top: max(6vmin, env(safe-area-inset-top)); right: max(8vmin, env(safe-area-inset-right)); width: 12vmin; height: 12vmin; border-radius: 50%; background: #ffd79a; box-shadow: 0 0 14vmin 5vmin rgba(255,190,120,.33); animation: breathe 7s ease-in-out infinite alternate; }
+
+    h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
+    .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .7; }
+
+    .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: 5vmin; }
+    .plank { position: absolute; left: 8vw; right: 8vw; bottom: 10vmin; height: 4vmin; border-radius: 1vmin; background: linear-gradient(180deg, #8a6248, #5e3f2f); box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.4); }
+    .book {
+      --w: min(38vmin, 22vw, 300px);
+      width: var(--w); height: calc(var(--w) * 1.34); padding: 0; border: 0; cursor: pointer; color: inherit; font: inherit;
+      position: relative; overflow: hidden; border-radius: 1vmin 2.6vmin 2.6vmin 1vmin; border-right: calc(var(--w) * .06) solid rgba(0,0,0,.3);
+      background: #2c2560; box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45);
+      opacity: 0; animation: fadeIn 1.6s ease forwards;
+      transition: transform .6s ease, box-shadow .6s ease, filter .6s ease;
     }
-    .world:nth-child(2) { animation-delay: .35s; }
-    .world:nth-child(3) { animation-delay: .7s; }
-    .world:active { transform: scale(.97); }
-    .pic { display: block; position: relative; aspect-ratio: 16 / 9; background: #2c2560 center / cover no-repeat; }
-    .pic::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 40px rgba(20,16,50,.45); }
-    .forest .pic { background-image: url(icons/worlds/forest.webp); }
-    .sea .pic { background-image: url(icons/worlds/sea.webp); }
-    .snow .pic { background-image: url(icons/worlds/snow.webp); }
-    .name { display: block; padding: clamp(10px, 2.4vmin, 16px) 10px clamp(12px, 2.6vmin, 18px); font-size: clamp(20px, 4.2vmin, 32px); font-weight: 600; }
-    .name small { display: block; margin-top: 2px; font-size: .55em; font-weight: 400; opacity: .7; }
-    .parents { margin: clamp(14px, 3.5vmin, 28px) auto 0; max-width: 560px; font-size: clamp(13px, 2.4vmin, 16px); line-height: 1.55; opacity: .6; }
-    @media (orientation: portrait) { .worlds { flex-direction: column; align-items: center; } .world { width: min(440px, 88vw); } }
-    @keyframes softIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-    @keyframes twinkle { to { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { .sky { animation: none; } .world { animation: none; opacity: 1; } }
+    .book:nth-child(2) { animation-delay: .35s; }
+    .book:nth-child(3) { animation-delay: .7s; }
+    .book .pic { display: block; width: 100%; height: 74%; background: center / cover no-repeat; }
+    .book .ttl { display: grid; place-items: center; height: 26%; font-size: calc(var(--w) * .15); font-weight: 600; }
+    .forest .pic { background-image: url(icons/worlds/forest.webp); } .forest .ttl { background: #3f5a3c; }
+    .sea .pic { background-image: url(icons/worlds/sea.webp); }       .sea .ttl { background: #2f4c78; }
+    .snow .pic { background-image: url(icons/worlds/snow.webp); }     .snow .ttl { background: #5a6688; }
+    .book.last { box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45), 0 0 4vmin rgba(255,210,150,.35); }
+    .shelf.picking .book { filter: brightness(.6); }
+    .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
+    .book.opening { transform: translateY(-4vmin) scale(1.25) !important; transition: transform .9s ease; }
+    .spines { display: flex; gap: 1.6vmin; align-items: flex-end; opacity: .45; }
+    .spines i { display: block; width: 6.5vmin; border-radius: 1vmin; }
+
+    .hint { position: absolute; left: 0; right: 0; bottom: 2.5vmin; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
+    .hint.show { opacity: 1; }
+    .hint span { display: flex; align-items: center; gap: 2vmin; padding: 1.6vmin 4vmin; border-radius: 99px; background: rgba(20,18,58,.72); border: 1px solid rgba(255,226,180,.3); font-size: max(13px, 3.6vmin); }
+    .hint svg { width: 4.6vmin; height: 4.6vmin; }
+
+    .veil { position: fixed; inset: 0; background: #0d0b24; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
+    .veil.on { opacity: 1; }
+
+    .parents { position: fixed; inset: 0; display: none; place-items: center; background: rgba(13,11,36,.7); padding: 5vmin; }
+    .parents.open { display: grid; }
+    .parents .card { max-width: 560px; padding: 5vmin 6vmin; border-radius: 4vmin; background: #2c2550; border: 1px solid rgba(255,226,180,.25); text-align: center; line-height: 1.6; font-size: max(14px, 3.8vmin); }
+    .parents .tag { display: inline-block; margin-bottom: 2vmin; padding: .6vmin 3vmin; border-radius: 99px; background: rgba(255,226,180,.15); font-size: .85em; }
+    .parents button { margin-top: 3vmin; min-height: 44px; padding: 0 6vmin; border: 0; border-radius: 99px; background: #ffe2b4; color: #2c2550; font: inherit; cursor: pointer; }
+
+    @media (orientation: portrait) {
+      .book { --w: min(27vw, 200px); }
+      .shelf { bottom: 30vh; gap: 3vw; }
+      .plank { bottom: calc(30vh - 4vmin); }
+      .spines { display: none; }
+    }
+    @keyframes softIn { from { opacity: 0; transform: translateY(2vmin); } to { opacity: 1; transform: none; } }
+    @keyframes fadeIn { to { opacity: 1; } }
+    @keyframes twinkle { to { opacity: .25; } }
+    @keyframes breathe { to { box-shadow: 0 0 18vmin 7vmin rgba(255,190,120,.4); } }
+    @media (prefers-reduced-motion: reduce) { .book { animation: none; opacity: 1; } .lamp, .window .st { animation: none; } }
   </style>
 </head>
 <body>
-  <div class="sky" aria-hidden="true"></div>
-  <main>
-    <h1>לילה טוב 🌙</h1>
-    <p class="sub">איפה נרדמים הערב?</p>
-    <nav class="worlds">
-      <a class="world forest" href="forest.html"><span class="pic"></span><span class="name">היער<small>ציפור, ארנב וגחליליות</small></span></a>
-      <a class="world sea" href="sea.html"><span class="pic"></span><span class="name">הים<small>גלים, מגדלור וצב ים</small></span></a>
-      <a class="world snow" href="snow.html"><span class="pic"></span><span class="name">השלג<small>דובון קוטב וזוהר צפוני</small></span></a>
-    </nav>
-    <p class="parents">להורים: כמה דקות שקטות לפני השינה, בלי ניקוד ובלי לחץ. כדאי באור עמום, כמסך האחרון של היום.</p>
-  </main>
+  <button class="window" id="moon" type="button" aria-label="פינת הורים (לחיצה ארוכה)">
+    <span class="moon"></span>
+    <span class="st" style="top:14vmin;left:13vmin"></span><span class="st" style="top:8vmin;left:16vmin;animation-delay:1.5s"></span><span class="st" style="top:18vmin;left:5vmin;animation-delay:2.5s"></span>
+  </button>
+  <div class="win-label" aria-hidden="true">להורים</div>
+  <div class="lamp" aria-hidden="true"></div>
+
+  <h1>לילה טוב</h1>
+  <p class="sub">איזה ספר קוראים הערב?</p>
+
+  <div class="plank" aria-hidden="true"></div>
+  <nav class="shelf" id="shelf">
+    <button class="book forest" type="button" data-world="forest" data-href="forest.html"><span class="pic"></span><span class="ttl">היער</span></button>
+    <button class="book sea" type="button" data-world="sea" data-href="sea.html"><span class="pic"></span><span class="ttl">הים</span></button>
+    <button class="book snow" type="button" data-world="snow" data-href="snow.html"><span class="pic"></span><span class="ttl">השלג</span></button>
+    <span class="spines" aria-hidden="true"><i style="height:30vmin;background:#5b4a7a"></i><i style="height:27vmin;background:#4a5f7a"></i><i style="height:32vmin;background:#6a4f5e"></i></span>
+  </nav>
+
+  <div class="hint" id="hint"><span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#ffe2b4" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
+    <b id="hintName"></b><span style="padding:0;border:0;background:none;opacity:.7">נגיעה נוספת והספר נפתח</span>
+  </span></div>
+
+  <div class="parents" id="parents" role="dialog" aria-modal="true" aria-label="להורים">
+    <div class="card">
+      <span class="tag">להורים</span>
+      <div>כמה דקות שקטות לפני השינה, גם אחרי משהו מהיר על המסך: הקצב, האור והצליל יורדים לאט, והראש מוריד הילוך יחד עם העולם שנבחר.</div>
+      <div style="opacity:.75;margin-top:1.5vmin">בלי ניקוד, בלי לחץ, בלי פרסומות. כדאי באור עמום, כמסך האחרון של היום.</div>
+      <button type="button" id="closeParents">סגירה</button>
+    </div>
+  </div>
+
+  <div class="veil" id="veil"></div>
+
   <script>
+    (() => {
+      const shelf = document.getElementById('shelf');
+      const hint = document.getElementById('hint');
+      const hintName = document.getElementById('hintName');
+      const veil = document.getElementById('veil');
+      const books = [...shelf.querySelectorAll('.book')];
+      // spoken names, recorded on record.html?world=menu (narration-1..3); silent until the files exist
+      const VOICE = { forest: 1, sea: 2, snow: 3 };
+      const voices = {};
+      for (const [w, n] of Object.entries(VOICE)) { const a = new Audio('menu/audio/narration-' + n + '.mp3'); a.preload = 'auto'; voices[w] = a; }
+      let picked = null, leaving = false, hintTimer = 0;
+
+      try { const last = localStorage.getItem('lastWorld'); const b = books.find(x => x.dataset.world === last); if (b) b.classList.add('last'); } catch (e) {}
+
+      const say = w => { for (const a of Object.values(voices)) { a.pause(); a.currentTime = 0; } const a = voices[w]; if (a) { a.volume = .9; a.play().catch(() => {}); } };
+      const clear = () => { picked = null; shelf.classList.remove('picking'); books.forEach(b => b.classList.remove('on')); hint.classList.remove('show'); };
+
+      books.forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        if (leaving) return;
+        const w = b.dataset.world;
+        if (picked !== w) {
+          picked = w;
+          shelf.classList.add('picking');
+          books.forEach(x => x.classList.toggle('on', x === b));
+          hintName.textContent = b.querySelector('.ttl').textContent;
+          hint.classList.add('show');
+          say(w);
+          clearTimeout(hintTimer); hintTimer = setTimeout(clear, 12000);
+          return;
+        }
+        leaving = true; clearTimeout(hintTimer);
+        try { localStorage.setItem('lastWorld', w); } catch (e) {}
+        hint.classList.remove('show');
+        b.classList.add('opening');
+        veil.classList.add('on');
+        setTimeout(() => { location.href = b.dataset.href; }, 950);
+      }));
+      document.body.addEventListener('click', () => { if (!leaving) clear(); });
+
+      // coming back with the back button: undo the closing animation
+      addEventListener('pageshow', () => { leaving = false; veil.classList.remove('on'); books.forEach(b => b.classList.remove('opening')); clear(); });
+
+      // parents' corner: long press on the moon window
+      const moon = document.getElementById('moon'), parents = document.getElementById('parents');
+      let holdT = 0;
+      const start = e => { e.preventDefault(); moon.classList.add('holding'); holdT = setTimeout(() => { moon.classList.remove('holding'); parents.classList.add('open'); }, 700); };
+      const stop = () => { clearTimeout(holdT); moon.classList.remove('holding'); };
+      moon.addEventListener('pointerdown', start);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => moon.addEventListener(t, stop));
+      moon.addEventListener('click', e => e.stopPropagation());
+      moon.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); parents.classList.add('open'); } });
+      moon.addEventListener('contextmenu', e => e.preventDefault());
+      document.getElementById('closeParents').addEventListener('click', e => { e.stopPropagation(); parents.classList.remove('open'); });
+      parents.addEventListener('click', e => { e.stopPropagation(); if (e.target === parents) parents.classList.remove('open'); });
+    })();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   </script>
 </body>

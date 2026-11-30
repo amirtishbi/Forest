@@ -97,6 +97,11 @@ const FOREST_LINES = [
 ];
 const WORLD_PARAM = new URLSearchParams(location.search).get('world');
 const WORLDS = {
+  menu: { title: 'מדף הספרים (מסך הפתיחה)', audio: 'menu/audio/', db: 'menu-narration', lines: [
+  { n: 1, when: 'נגיעה בספר היער', kind: 'שם', text: 'היער...' },
+  { n: 2, when: 'נגיעה בספר הים', kind: 'שם', text: 'הים...' },
+  { n: 3, when: 'נגיעה בספר השלג', kind: 'שם', text: 'השלג...' },
+  ] },
   forest: { title: 'לילה טוב ליער', audio: 'assets/audio/', db: 'forest-narration', lines: FOREST_LINES },
   sea: { title: 'לילה טוב לים', audio: 'sea/audio/', db: 'sea-narration', lines: [
   { n: 1, when: 'פתיחה', kind: 'פתיחה', text: 'שלום. השמש יורדת לאט אל הים. בואו נעזור לחוף להתכונן ללילה.' },
