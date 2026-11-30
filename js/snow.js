@@ -17,6 +17,8 @@ const CONFIG = {
   dreamMidLineAfter: 26,        // narration 23 (after the long dream-entry line 22)
   dreamLastLineAfter: 52,       // narration 24
   nightlightMinutes: 20,
+  lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
+  lockFadeSec: 8,               // crossfade from the world into the room
   breathIn: 4, breathOut: 6,    // breathe with the little bear: in 4s, out 6s (a puff of steam)
   restCycles: 2,
   holdSec: 3,                   // press-and-hold the cloud to uncover the moon
@@ -397,7 +399,7 @@ class SnowGame {
     this.haloA = 0; this.calm = 0; this.windAmp = 1;
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
-    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null;
+    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
     const A = this.audio, g = this;
     this.scene.aur.fill(0);
     this.auroraOn = 0;
@@ -819,7 +821,6 @@ class SnowGame {
     this.snowman.sleepTarget = 1; this.owl.sleepTarget = 1;
     this.huddle.forEach(p => { p.sleepTarget = 1; });
     this.audio.setPhase(3, dur);
-    this.audio.fadeToSilence(CONFIG.dreamFadeSec);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
 
@@ -955,6 +956,9 @@ class SnowGame {
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
     if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
     if (this.dreamLines && this.dreamLines.length && this.t >= this.dreamLines[0][0]) { const [, n, m] = this.dreamLines.shift(); this.narrate(n, m); }
+    // after the last line: straight into the locked good-night room (music keeps playing)
+    if (this.dreamLines && !this.dreamLines.length && !this.lockAt) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     this.breath = breathAt(this.t);
     const w = (this._w = this.view());
@@ -1007,6 +1011,8 @@ class SnowGame {
 
   /* ---------------- render ---------------- */
   render() {
+    // hidden under the good-night room: stop drawing (battery)
+    if (this.lockAt === -1) { if (this._lockedSince == null) this._lockedSince = this.t; if (this.t - this._lockedSince > CONFIG.lockFadeSec + 1) return; }
     const ctx = this.ctx, w = this._w || this.view(), S = this.scene, d = this.dpr;
     ctx.setTransform(d * this.s, 0, 0, d * this.s, d * this.ox, d * this.oy);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;

@@ -14,6 +14,8 @@ const CONFIG = {
   dreamFadeSec: 80,             // audio fade to silence (60–90s)
   dreamLastLineAfter: 30,       // seconds into the dream transition for narration 8
   nightlightMinutes: 20,        // keep the screen awake this long in the dream state
+  lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
+  lockFadeSec: 8,               // crossfade from the world into the room
 };
 
 /* ------------------------------------------------------------
@@ -84,7 +86,7 @@ class Game {
     this.haloA = 0; this.calm = 0; this.windAmp = 1;
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
-    this.narrUntil = 0; this.lastLineAt = 0; this.openSaid = false; this.quietUntil = 0;
+    this.narrUntil = 0; this.lastLineAt = 0; this.lockAt = 0; this.openSaid = false; this.quietUntil = 0;
 
     const A = this.audio;
     this.flowers = [new Sunflower(95, 800, 115, 1), new Sunflower(205, 815, 96, 2), new Sunflower(1440, 772, 106, 3), new Sunflower(1540, 762, 122, 4)];
@@ -428,7 +430,6 @@ class Game {
       this.dreamTarget = 1;          // UI disappears, everyone sleeps
       document.body.classList.add('dream');
       this.audio.setPhase(3, CONFIG.transitionSec[2]);
-      this.audio.fadeToSilence(CONFIG.dreamFadeSec);
       this.lastLineAt = this.t + CONFIG.dreamLastLineAfter;
     }
   }
@@ -446,7 +447,6 @@ class Game {
       this.setState('dream');
       this.audio.restore();
       this.audio.setPhase(3, 2);
-      this.audio.fadeToSilence(CONFIG.dreamFadeSec);
       this.lastLineAt = this.t + 8;
     } else {
       this.audio.restore();
@@ -610,6 +610,9 @@ class Game {
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
     if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
     if (this.lastLineAt && this.t >= this.lastLineAt) { this.lastLineAt = 0; this.narrate(NARRATION.last); }
+    // after the last line: straight into the locked good-night room (music keeps playing)
+    if (this.lastLineAt === 0 && this.dreamTarget > 0 && !this.lockAt && this.t > 5) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     const w = (this._w = this.view());
     for (const f of this.flowers) f.update(dt, w);
@@ -644,6 +647,8 @@ class Game {
 
   /* ---------------- render ---------------- */
   render() {
+    // hidden under the good-night room: stop drawing (battery)
+    if (this.lockAt === -1) { if (this._lockedSince == null) this._lockedSince = this.t; if (this.t - this._lockedSince > CONFIG.lockFadeSec + 1) return; }
     const ctx = this.ctx, w = this._w || this.view(), S = this.scene;
     const d = this.dpr;
     ctx.setTransform(d * this.s, 0, 0, d * this.s, d * this.ox, d * this.oy);

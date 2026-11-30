@@ -573,6 +573,26 @@ class AudioManager {
     }, (sec + 1) * 1000);
   }
 
+  /** the good-night room: ambience and effects fade away, the music keeps playing softly */
+  toNightMusic(sec = 8) {
+    if (!this.ready) return;
+    clearTimeout(this._silenceTimer);
+    this.silent = false;
+    this.ctx.resume().catch(() => {});
+    const now = this.ctx.currentTime;
+    this._ramp(this.master.gain, 0.85, now, 2);
+    this._ramp(this.amb.gain, 0.0001, now, sec);
+    this._ramp(this.sfx.gain, 0.0001, now, sec);
+    this._ramp(this.music.gain, this._musicLevel(3), now, sec);
+    this._ramp(this.lowpass.frequency, 1100, now, sec);
+  }
+  /** leaving the good-night room for the shelf */
+  fadeOutAll(sec = 1) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime, g = this.master.gain;
+    g.cancelScheduledValues(now); g.setValueAtTime(Math.max(0.0001, g.value), now); g.linearRampToValueAtTime(0.0001, now + sec);
+  }
+
   /** used by dev phase-skip when going back from the dream */
   restore() {
     if (!this.ready) return;
@@ -581,6 +601,7 @@ class AudioManager {
     this.ctx.resume().catch(() => {});
     const now = this.ctx.currentTime;
     this._ramp(this.master.gain, 0.85, now, 2);
+    this._ramp(this.amb.gain, 0.9, now, 2);
     if (this.nextBar < now) this.nextBar = now + 0.2;
   }
 
