@@ -39,8 +39,7 @@
     .window::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: .8vmin; margin-left: -.4vmin; background: #4a3a5e; }
     .window .moon { position: absolute; top: 4vmin; left: 4.5vmin; width: 7vmin; height: 7vmin; border-radius: 50%; background: #ffe7b8; box-shadow: 0 0 5vmin rgba(255,231,184,.7); transition: box-shadow 1s; }
     .window .st { position: absolute; width: .7vmin; height: .7vmin; border-radius: 50%; background: #fff; opacity: .8; animation: twinkle 4s ease-in-out infinite alternate; }
-    .window.holding .moon { box-shadow: 0 0 9vmin 2vmin rgba(255,231,184,.95); }
-    .win-label { position: absolute; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; text-align: center; font-size: max(11px, 2.6vmin); opacity: .45; }
+        .win-label { position: absolute; top: calc(max(4vmin, env(safe-area-inset-top)) + 28vmin); left: max(5vmin, env(safe-area-inset-left)); width: 24vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
     .lamp { position: absolute; top: max(6vmin, env(safe-area-inset-top)); right: max(8vmin, env(safe-area-inset-right)); width: 12vmin; height: 12vmin; border-radius: 50%; background: #ffd79a; box-shadow: 0 0 14vmin 5vmin rgba(255,190,120,.33); animation: breathe 7s ease-in-out infinite alternate; }
 
     h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
@@ -98,11 +97,11 @@
   </style>
 </head>
 <body>
-  <button class="window" id="moon" type="button" aria-label="פינת הורים (לחיצה ארוכה)">
+  <button class="window" id="moon" type="button" aria-label="להורים">
     <span class="moon"></span>
     <span class="st" style="top:14vmin;left:13vmin"></span><span class="st" style="top:8vmin;left:16vmin;animation-delay:1.5s"></span><span class="st" style="top:18vmin;left:5vmin;animation-delay:2.5s"></span>
   </button>
-  <div class="win-label" aria-hidden="true">להורים</div>
+  <button class="win-label" id="winLabel" type="button">להורים</button>
   <div class="lamp" aria-hidden="true"></div>
 
   <h1>לילה טוב</h1>
@@ -176,16 +175,11 @@
       // coming back with the back button: undo the closing animation
       addEventListener('pageshow', () => { leaving = false; veil.classList.remove('on'); books.forEach(b => b.classList.remove('opening')); clear(); });
 
-      // parents' corner: long press on the moon window
+      // parents' corner: a tap on the moon window or on the label under it
       const moon = document.getElementById('moon'), parents = document.getElementById('parents');
-      let holdT = 0;
-      const start = e => { e.preventDefault(); moon.classList.add('holding'); holdT = setTimeout(() => { moon.classList.remove('holding'); parents.classList.add('open'); }, 700); };
-      const stop = () => { clearTimeout(holdT); moon.classList.remove('holding'); };
-      moon.addEventListener('pointerdown', start);
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => moon.addEventListener(t, stop));
-      moon.addEventListener('click', e => e.stopPropagation());
-      moon.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); parents.classList.add('open'); } });
-      moon.addEventListener('contextmenu', e => e.preventDefault());
+      const openParents = e => { e.stopPropagation(); clear(); parents.classList.add('open'); };
+      moon.addEventListener('click', openParents);
+      document.getElementById('winLabel').addEventListener('click', openParents);
       document.getElementById('closeParents').addEventListener('click', e => { e.stopPropagation(); parents.classList.remove('open'); });
       parents.addEventListener('click', e => { e.stopPropagation(); if (e.target === parents) parents.classList.remove('open'); });
     })();
