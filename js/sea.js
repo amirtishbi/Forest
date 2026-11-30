@@ -350,12 +350,12 @@ class Shell {
 class Crab {
   constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.sleepTarget = 0; this.walk = null; this.ph = 0; }
   get pos() { return { x: this.x, y: this.y - 40 }; }
-  walkTo(x, y, done) { this.walk = { x0: this.x, y0: this.y, x, y, k: 0, done }; }
+  walkTo(x, y, done) { this.walk = { x0: this.x, y0: this.y, x, y, k: 0, done, dur: Math.max(1.6, dist(this.x, this.y, x, y) / 150) }; }
   force(x, y) { this.walk = null; this.x = x; this.y = y; this.sleepTarget = 1; this.sleep = 1; }
   update(dt, w) {
     if (this.walk) {
       const m = this.walk;
-      m.k = Math.min(1, m.k + dt / 4);
+      m.k = Math.min(1, m.k + dt / (m.dur || 4));
       this.x = lerp(m.x0, m.x, ease(m.k)); this.y = lerp(m.y0, m.y, ease(m.k));
       this.ph += dt * 9;
       if (m.k >= 1) { this.walk = null; if (m.done) m.done(); }
@@ -463,13 +463,22 @@ class SeaStar {
   get x() { return this.drag.x; } get y() { return this.drag.y; }
   get pos() { return { x: this.x, y: this.y - 50 }; }
   hit(px, py) { return dist(px, py, this.x, this.y - 30) < 60; }
-  update(dt) { this.drag.update(dt); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
+  crawl() { this.crawling = true; this.drag.state = 'crawl'; this.cph = 0; }
+  update(dt) {
+    if (this.crawling) { // slow, steady crawl with waving arms
+      const d = this.drag, dx = d.tx - d.x, dy = d.ty - d.y, L = Math.hypot(dx, dy), v = 105 * dt;
+      this.cph += dt * 5;
+      if (L <= v) { this.crawling = false; d.x = d.tx; d.y = d.ty; d.state = 'done'; if (d.onArrive) d.onArrive(false); }
+      else { d.x += dx / L * v; d.y += dy / L * v; }
+    }
+    this.drag.update(dt); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
   draw(ctx, w) {
     const lift = this.drag.moving ? 10 : 0, inPool = this.drag.done;
     ctx.save();
     ctx.translate(this.x, this.y - lift);
     if (!inPool) { ctx.fillStyle = w.col([120, 90, 60], 0.14); ctx.beginPath(); ctx.ellipse(0, lift + 2, 38, 8, 0, 0, TAU); ctx.fill(); }
-    ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig);
+    ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig + (this.crawling ? Math.sin(this.cph) * 0.16 : 0));
+    if (this.crawling) ctx.translate(0, -Math.abs(Math.sin(this.cph)) * 5);
     const b = 1 + 0.025 * Math.sin(w.t * TAU / 8);
     ctx.scale(b, b);
     if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'seastar', 0, -32, 84, 76); }
@@ -748,9 +757,11 @@ class SeaGame {
         const n = g.shells.filter(x => x.closed).length;
         g.audio.play('shell'); g.audio.play('hop', n - 1);
         g.particles.sparkles(s.x, s.y - 20, 8, [255, 220, 230]);
-        if (n === g.shells.length && !crabGo) {
+        // the crab keeps the child company: it scuttles over to every shell that closes
+        if (n < g.shells.length) g.crab.walkTo(s.x + 45, s.y + 26);
+        else if (!crabGo) {
           crabGo = true;
-          setTimeout(() => g.crab.walkTo(home.x, home.y, () => { crabHome = true; g.crab.sleepTarget = 1; g.audio.play('burrow'); }), 1800);
+          g.crab.walkTo(s.x + 45, s.y + 26, () => setTimeout(() => g.crab.walkTo(home.x, home.y, () => { crabHome = true; g.crab.sleepTarget = 1; g.audio.play('burrow'); }), 900));
         }
         return true;
       },
@@ -855,7 +866,22 @@ class SeaGame {
       force() { item().force(); },
     };
   }
-  taskSeastar() { return this.dragTask(() => this.seastar.drag, () => ({ x: POOL.x, y: POOL.y - 14, r: 62 }), 5, 6, 'drag'); }
+  /* the sea star crawls to the pool by itself after one touch — it moves together with the child */
+  taskSeastar() {
+    const g = this, S = this.seastar;
+    return {
+      before: 5, after: 6,
+      focus: () => (S.crawling || S.drag.done ? [] : [{ x: S.x, y: S.y - 30, r: 56, strong: true }]),
+      down(p) {
+        if (S.crawling || S.drag.done || !S.hit(p.x, p.y)) return false;
+        S.crawl(); g.audio.play('drag');
+        g.particles.sparkles(S.x, S.y - 30, 6, [255, 210, 200], 25);
+        return true;
+      },
+      get done() { return S.drag.done; },
+      force() { S.crawling = false; S.drag.force(); },
+    };
+  }
   taskBlanket() { return this.dragTask(() => this.blanket.drag, () => ({ x: POOL.x, y: POOL.y - 20, r: 58 }), 14, 15, 'drag'); }
 
   /* --- pier lamps, one at a time --- */
