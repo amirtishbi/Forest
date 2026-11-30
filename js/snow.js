@@ -1031,6 +1031,7 @@ class SnowGame {
     this.stars.forEach(s => s.update(dt));
     const M = this.moonCloud;
     if (M.held && !M.gone) M.light = Math.min(1, M.light + dt / CONFIG.holdSec);
+    else if (!M.gone) M.light = Math.max(0, M.light - dt / 1.5); // finger lifted: the ring and the glow fade away
     if (M.gone) M.k = Math.min(1, M.k + dt / 7);
     // the aurora stays as a soft night light in the dream
     this.auroraMul = this.dreamAmt > 0.01 ? lerp(1, 0.5, this.dreamAmt) : 1;
