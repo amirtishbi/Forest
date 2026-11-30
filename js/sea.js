@@ -642,7 +642,7 @@ class SeaGame {
   taskWaves() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1900;
+    const NEED = 1400;
     return {
       before: 2, after: 3,
       focus: () => [],
@@ -932,13 +932,14 @@ class SeaGame {
       move(p) {
         if (!held || !inSea(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        fx += d; bump(d / 7000);
+        fx += d; bump(d / 3800);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 45) { fx = 0; glowAt(p, 3); }
         if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
         last = p;
       },
       up() { held = false; },
+      get spent() { return g.plank >= 1; },
       get done() { return g.plank >= 1 && g.jellies.every(j => j.k > 0.5); },
       force() { g.plank = 1; g.jellies.forEach(j => { j.up = true; j.k = 1; }); },
     };
@@ -1071,7 +1072,7 @@ class SeaGame {
     }
     if (this.dreamTarget > 0) { this.ripple(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
-    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.bottle.hit(p.x, p.y) && this.bottle.glow < 0.3) {
       this.bottle.glow = 1; this.audio.play('sparkle', 0, 0.7);
       this.particles.sparkles(this.bottle.cx, this.bottle.cy - 20, 10, [255, 230, 170]); return;
@@ -1085,7 +1086,13 @@ class SeaGame {
     }
     this.ripple(p, false);
   }
-  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
+  onMove(p) {
+    const t = this.activeTask;
+    if (!t) return;
+    // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
+    if (this.state !== 'active' || t.spent || t.done) { if (t.up) t.up(p); this.activeTask = null; return; }
+    if (t.move) { t.move(p); this.lastAct = this.t; }
+  }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
   ripple(p, sound) {
     const water = p.y > HORIZON && p.y < SHORE + 20;

@@ -285,7 +285,7 @@ class Game {
         const speed = d / dtm;
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed); // slow swipes count most (fast still counts, no fail)
         acc += d * slow; sinceFx += d;
-        g.calm = clamp(acc / 1700);
+        g.calm = clamp(acc / 1300);
         // visible answer: the treetop leans with the hand, a warm glow follows the finger, a few leaves drift down
         g.treeV = clamp((g.treeV || 0) + (p.x - last.x) * 0.00022 * slow, -0.06, 0.06);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
@@ -303,7 +303,7 @@ class Game {
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = 1700; },
+      force() { g.calm = 1; acc = 1300; },
     };
   }
 
@@ -523,11 +523,17 @@ class Game {
     }
     if (this.dreamTarget > 0) { this.starRipple(p); return; }
     const task = this.state === 'active' ? this.curTask() : null;
-    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.tryEaster(p)) return;
     this.particles.sparkles(p.x, p.y, 4, [255, 240, 210], 25); // a tiny "hello" sparkle, silent
   }
-  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
+  onMove(p) {
+    const t = this.activeTask;
+    if (!t) return;
+    // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
+    if (this.state !== 'active' || t.spent || t.done) { if (t.up) t.up(p); this.activeTask = null; return; }
+    if (t.move) { t.move(p); this.lastAct = this.t; }
+  }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
 
   tryEaster(p) {

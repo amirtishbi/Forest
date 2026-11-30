@@ -479,7 +479,7 @@ class SnowGame {
   taskSnow() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1900;
+    const NEED = 1400;
     return {
       before: 2, after: 3,
       focus: () => [],
@@ -754,6 +754,7 @@ class SnowGame {
         if (!fill && S.auroraLevel() > 0.8) { fill = true; g.audio.play('aurora'); }
         if (fill) for (let i = 0; i < S.NB; i++) S.aur[i] += (1 - S.aur[i]) * 0.01;
       },
+      get spent() { return fill; },
       get done() { return fill && S.auroraLevel() > 0.97; },
       force() { fill = true; S.aur.fill(1); },
     };
@@ -914,7 +915,7 @@ class SnowGame {
     }
     if (this.dreamTarget > 0) { this.puff(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
-    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises
     if (dist(p.x, p.y, this.branchPos.x, this.branchPos.y) < 120 && this.branchShake < 0.2) { this.shakeBranch(); return; }
     if (this.owl.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.owl.blink()) this.particles.sparkles(this.owl.x, this.owl.y - 40, 4, [255, 245, 225], 20); return; }
@@ -925,7 +926,13 @@ class SnowGame {
     if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('flake', 2, 0.6); return; }
     this.puff(p, false);
   }
-  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
+  onMove(p) {
+    const t = this.activeTask;
+    if (!t) return;
+    // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
+    if (this.state !== 'active' || t.spent || t.done) { if (t.up) t.up(p); this.activeTask = null; return; }
+    if (t.move) { t.move(p); this.lastAct = this.t; }
+  }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
   puff(p, sound) {
     const ground = p.y > HORIZON;

@@ -25,7 +25,7 @@ const CONFIG = {
   restCycles: 2,
   holdSec: 3,                   // press-and-hold the moon flower until it opens
   flySec: 3.2,                  // the butterfly's flight to the next flower
-  lightNeed: 2600,              // how much stroking the sky fills it with butterflies of light
+  lightNeed: 1900,              // how much stroking the sky fills it with butterflies of light
 };
 
 /* 24 narration points (butterfly/audio/narration-N.mp3)
@@ -570,7 +570,7 @@ class GardenGame {
   taskStroke() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1900;
+    const NEED = 1400;
     return {
       before: 6, after: 7,
       focus: () => [],
@@ -784,6 +784,7 @@ class GardenGame {
           for (let i = 0; i < 8; i++) setTimeout(() => g.spawnLight(g.moonflower.head.x + rand(-60, 60), g.moonflower.head.y - rand(0, 60)), i * 260);
         }
       },
+      get spent() { return full; },
       get done() { return full; },
       force() { full = true; g.lightAcc = CONFIG.lightNeed; },
     };
@@ -947,7 +948,7 @@ class GardenGame {
     }
     if (this.dreamTarget > 0) { this.puff(p, true); return; }
     const task = this.state === 'active' ? this.curTask() : null;
-    if (task && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // a few quiet surprises — each answers once, then rests
     const D = this.dandelion;
     if (dist(p.x, p.y, D.x, D.y - 120) < 60 && D.blown < 0.05 && this.phaseF < 2.2) { this.blowDandelion(); return; }
@@ -959,7 +960,13 @@ class GardenGame {
     if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('chime-soft', 4, 0.4); return; }
     this.puff(p, false);
   }
-  onMove(p) { if (this.activeTask && this.activeTask.move) { this.activeTask.move(p); this.lastAct = this.t; } }
+  onMove(p) {
+    const t = this.activeTask;
+    if (!t) return;
+    // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
+    if (this.state !== 'active' || t.spent || t.done) { if (t.up) t.up(p); this.activeTask = null; return; }
+    if (t.move) { t.move(p); this.lastAct = this.t; }
+  }
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
   puff(p, sound) {
     this.particles.sparkles(p.x, p.y, 4, [255, 240, 210], 25);
