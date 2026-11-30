@@ -23,6 +23,7 @@
   .bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
   .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
 
+  h2.world { font-size: 1.1rem; color: var(--gold); margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
   .item { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px;
     border: 2px solid transparent; transition: border-color .2s; }
   .item.done { border-color: #3f6b52; }
@@ -58,7 +59,7 @@
 </head>
 <body>
   <h1>🌙 הקלטת קריינות — לילה טוב ליער</h1>
-  <p class="sub"><span id="range">המשפטים שעוד חסרים במשחק.</span> לוחצים "הקלטה", מקריאים, לוחצים "עצור". כל הקלטה נשמרת בטלפון עם השם הנכון (<b>narration-</b> ומספר המשפט), גם אם סוגרים את הדף. בסוף — "שליחת הכול".</p>
+  <p class="sub"><span id="range">המשפטים שעוד חסרים במשחק.</span> לוחצים "הקלטה", מקריאים, לוחצים "עצור". כל הקלטה נשמרת בטלפון עם השם הנכון (שם העולם ומספר המשפט), גם אם סוגרים את הדף. בסוף — "שליחת הכול".</p>
 
   <details class="tips">
     <summary>טיפים קצרים להקלטה</summary>
@@ -161,14 +162,16 @@ const WORLDS = {
   { n: 24, when: 'סיום', kind: 'סיום', text: 'לילה טוב, שלג. לילה טוב לכם.' },
   ] },
 };
-const WORLD_ID = WORLD_PARAM in WORLDS ? WORLD_PARAM : 'snow';
-const W_ = WORLDS[WORLD_ID];
-let LINES = W_.lines;
-document.title = 'הקלטת קריינות · ' + W_.title;
-document.querySelector('h1').textContent = '🌙 הקלטת קריינות — ' + W_.title;
+// One page for everything: all worlds' lines together, grouped by world.
+const ORDER = ['menu', 'forest', 'sea', 'snow'];
+let LINES = [];
+ORDER.forEach(w => WORLDS[w].lines.forEach(L => LINES.push({ ...L, w, id: `${w}-${L.n}` })));
+const byId = id => LINES.find(x => x.id === id);
+document.title = 'הקלטת קריינות · לילה טוב';
+document.querySelector('h1').textContent = '🌙 הקלטת קריינות — כל העולמות';
 
 /* ---------- storage (IndexedDB, best effort) ---------- */
-const DB_NAME = W_.db, STORE = 'takes';
+const DB_NAME = 'all-narration', STORE = 'takes';
 let dbP = null;
 function db() {
   if (dbP) return dbP;
@@ -184,12 +187,31 @@ function db() {
 }
 async function put(n, val) { try { const d = await db(); await new Promise((res, rej) => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(val, n); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn(e); } }
 async function del(n) { try { const d = await db(); await new Promise(res => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).delete(n); t.oncomplete = res; t.onerror = res; }); } catch (e) { console.warn(e); } }
+/** takes recorded earlier on the old per-world pages */
+async function importOld() {
+  const out = {};
+  await Promise.all(ORDER.map(w => new Promise(res => {
+    try {
+      const r = indexedDB.open(WORLDS[w].db, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onerror = () => res();
+      r.onsuccess = () => {
+        try {
+          const t = r.result.transaction(STORE, 'readonly'), c = t.objectStore(STORE).openCursor();
+          c.onsuccess = () => { const cur = c.result; if (cur) { if (cur.value && cur.value.blob) out[`${w}-${cur.key}`] = cur.value; cur.continue(); } else res(); };
+          c.onerror = () => res();
+        } catch (e) { res(); }
+      };
+    } catch (e) { res(); }
+  })));
+  return out;
+}
 /** narration numbers that already have a file on the site */
 async function alreadyInGame() {
   const have = new Set();
   await Promise.all(LINES.map(async L => {
     for (const ext of ['mp3', 'm4a']) {
-      try { const r = await fetch(`${W_.audio}narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.n); return; } } catch (e) { /* offline → keep it */ }
+      try { const r = await fetch(`${WORLDS[L.w].audio}narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.id); return; } } catch (e) { /* offline → keep it */ }
     }
   }));
   return have;
@@ -207,7 +229,7 @@ async function getAll() {
 }
 
 /* ---------- state ---------- */
-const takes = {};          // n -> { blob, type, dur }
+const takes = {};          // id ('snow-3') -> { blob, type, dur }
 let rec = null;            // { n, mr, chunks, stream, start, raf, ctx }
 let player = null;
 
@@ -217,7 +239,7 @@ const pickType = () => {
   return opts.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
 };
 const extFor = type => /mp4|aac|m4a/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /webm/.test(type) ? 'webm' : 'm4a';
-const fileName = n => takes[n]?.wav ? `narration-${n}.wav` : `narration-${n}.${extFor(takes[n]?.type || '')}`;
+const fileName = id => { const L = byId(id); return `${L.w}-narration-${L.n}.` + (takes[id]?.wav ? 'wav' : extFor(takes[id]?.type || '')); };
 
 /* convert any recording to a plain WAV (mono 16-bit) — every share menu accepts it */
 async function toWav(blob) {
@@ -271,9 +293,13 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 
 /* ---------- UI ---------- */
 const list = document.getElementById('list');
-LINES.forEach(L => {
+LINES.forEach((L, i) => {
+  if (!i || LINES[i - 1].w !== L.w) {
+    const h = document.createElement('h2'); h.className = 'world'; h.id = 'w-' + L.w;
+    h.textContent = WORLDS[L.w].title; list.appendChild(h);
+  }
   const el = document.createElement('div');
-  el.className = 'item'; el.id = 'it' + L.n;
+  el.className = 'item'; el.id = 'it-' + L.id;
   el.innerHTML = `
     <div class="head"><div class="num">${L.n}</div><div class="when">${L.when}</div><div class="kind">${L.kind}</div></div>
     <div class="text">${L.text}</div>
@@ -284,14 +310,14 @@ LINES.forEach(L => {
       <span class="meta"></span>
     </div>
     <div class="meter"><i></i></div>`;
-  el.querySelector('.btn-rec').onclick = () => toggleRec(L.n);
-  el.querySelector('.btn-play').onclick = () => play(L.n);
-  el.querySelector('.btn-dl').onclick = async () => { await ensureWav(L.n); download([fileOf(L.n)]); };
+  el.querySelector('.btn-rec').onclick = () => toggleRec(L.id);
+  el.querySelector('.btn-play').onclick = () => play(L.id);
+  el.querySelector('.btn-dl').onclick = async () => { await ensureWav(L.id); download([fileOf(L.id)]); };
   list.appendChild(el);
 });
 
 function render(n) {
-  const el = document.getElementById('it' + n), t = takes[n], L = LINES.find(x => x.n === n);
+  const el = document.getElementById('it-' + n), t = takes[n], L = byId(n);
   el.classList.toggle('done', !!t);
   el.classList.toggle('recording', rec?.n === n);
   const b = el.querySelector('.btn-rec');
@@ -305,11 +331,11 @@ function render(n) {
     meta.textContent = `✓ נשמר · ${fmt(t.dur)}`;
     if (L.kind === 'הזמנה' && t.dur > 11) { meta.textContent += ' · קצת ארוך להזמנה'; meta.classList.add('warn'); }
   } else meta.textContent = '';
-  const done = LINES.filter(x => takes[x.n]).length;
+  const done = LINES.filter(x => takes[x.id]).length;
   document.getElementById('count').textContent = `${done} מתוך ${LINES.length}`;
   document.getElementById('bar').style.width = (done / LINES.length * 100) + '%';
 }
-const renderAll = () => LINES.forEach(L => render(L.n));
+const renderAll = () => LINES.forEach(L => render(L.id));
 
 /* ---------- recording ---------- */
 async function toggleRec(n) {
@@ -332,14 +358,14 @@ async function toggleRec(n) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const an = ctx.createAnalyser(); an.fftSize = 512;
     ctx.createMediaStreamSource(stream).connect(an);
-    const buf = new Uint8Array(an.fftSize), bar = document.querySelector(`#it${n} .meter i`);
+    const buf = new Uint8Array(an.fftSize), bar = document.querySelector(`#it-${n} .meter i`);
     const tick = () => {
       if (!rec || rec.n !== n) return;
       an.getByteTimeDomainData(buf);
       let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
       bar.style.width = Math.min(100, peak / 128 * 160) + '%';
       const sec = (performance.now() - rec.start) / 1000;
-      document.querySelector(`#it${n} .meta`).textContent = `מקליט... ${fmt(sec)}`;
+      document.querySelector(`#it-${n} .meta`).textContent = `מקליט... ${fmt(sec)}`;
       rec.raf = requestAnimationFrame(tick);
     };
     rec.ctx = ctx; tick();
@@ -365,7 +391,7 @@ function stopRec() {
       await put(r.n, takes[r.n]);
       await ensureWav(r.n);
       render(r.n);
-      toast(`נשמר: narration-${r.n}`);
+      toast(`נשמר: ${fileName(r.n)}`);
       resolve();
     };
     r.mr.stop();
@@ -381,7 +407,7 @@ function play(n) {
 
 /* ---------- save / send ---------- */
 const fileOf = n => { const t = takes[n], b = t.wav || t.blob; return new File([b], fileName(n), { type: (b.type || t.type).split(';')[0] }); };
-const files = () => LINES.filter(L => takes[L.n]).map(L => fileOf(L.n));
+const files = () => LINES.filter(L => takes[L.id]).map(L => fileOf(L.id));
 
 document.getElementById('shareAll').onclick = async () => {
   if (rec) { await stopRec(); return toast('ההקלטה נעצרה ונשמרה — לחץ שוב על "שליחת הכול"'); }
@@ -402,7 +428,7 @@ document.getElementById('dlAll').onclick = async () => {
   if (fs.length === 1) return download(fs);
   downloadZip(fs);
 };
-async function downloadZip(fs) { download([new File([await makeZip(fs)], `narration-${WORLD_ID}.zip`, { type: 'application/zip' })]); }
+async function downloadZip(fs) { download([new File([await makeZip(fs)], 'narration-all.zip', { type: 'application/zip' })]); }
 function download(fs) {
   fs.forEach(f => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
@@ -413,21 +439,25 @@ function download(fs) {
 /* ---------- boot ---------- */
 (async () => {
   const have = await alreadyInGame();
-  LINES = LINES.filter(L => !have.has(L.n));
-  for (const n of have) { document.getElementById('it' + n)?.remove(); await del(n); }
+  LINES = LINES.filter(L => !have.has(L.id));
+  for (const id of have) { document.getElementById('it-' + id)?.remove(); await del(id); }
+  ORDER.forEach(w => { if (!LINES.some(L => L.w === w)) document.getElementById('w-' + w)?.remove(); });
   const range = document.getElementById('range');
   if (!LINES.length) {
     range.textContent = 'כל המשפטים כבר במשחק — אין מה להקליט. תודה! 🌙';
     document.querySelector('.dock').style.display = 'none';
     document.querySelector('.progress').style.display = 'none';
   } else {
-    const ns = LINES.map(L => L.n), a = ns[0], b = ns[ns.length - 1];
-    range.textContent = ns.length === 1 ? `נשאר משפט ${a}.` : (b - a + 1 === ns.length ? `נשארו משפטים ${a} עד ${b}.` : `נשארו משפטים ${ns.join(', ')}.`);
+    range.textContent = 'חסרים: ' + ORDER.map(w => [w, LINES.filter(L => L.w === w).length]).filter(x => x[1])
+      .map(([w, c]) => `${({ menu: 'מדף הספרים', forest: 'יער', sea: 'ים', snow: 'שלג' })[w]}: ${c}`).join(' · ') + '.';
   }
   const saved = await getAll();
-  Object.entries(saved).forEach(([k, v]) => { if (v && v.blob && !have.has(+k)) takes[+k] = v; });
+  Object.entries(saved).forEach(([k, v]) => { if (v && v.blob && byId(k)) takes[k] = v; });
+  const old = await importOld();   // move takes from the old per-world pages, once
+  for (const [id, v] of Object.entries(old)) if (byId(id) && !takes[id]) { takes[id] = v; await put(id, v); }
+  ORDER.forEach(w => { try { indexedDB.deleteDatabase(WORLDS[w].db); } catch (e) {} });
   renderAll();
-  for (const L of LINES) await ensureWav(L.n);   // older takes → WAV in the background
+  for (const L of LINES) await ensureWav(L.id);   // older takes → WAV in the background
 })();
 </script>
 </body>
