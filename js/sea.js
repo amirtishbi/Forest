@@ -96,6 +96,27 @@ class SeaScene {
       return { x: -100 + r() * 1800, y, s: 0.35 + 0.65 * (y - HORIZON) / (SHORE - HORIZON), ph: r() * TAU, gone: 0 };
     });
     this.sun = { x: 820, y: 360 };
+    // outlines of the painted rocks in beach.webp (image px) — the water is never drawn over them
+    const ROCKS = [
+      [[0, 283], [40, 281], [80, 280], [110, 282], [130, 288], [145, 297], [155, 306], [165, 313], [200, 316], [215, 320], [225, 327],
+       [240, 340], [255, 352], [270, 365], [285, 380], [295, 395], [305, 408], [318, 425], [330, 427], [345, 428], [360, 435],
+       [368, 448], [368, 460], [360, 470], [340, 500], [0, 500]],
+      [[1210, 500], [1210, 440], [1212, 420], [1220, 400], [1235, 385], [1255, 370], [1280, 358], [1300, 357], [1320, 362],
+       [1335, 368], [1345, 350], [1350, 335], [1360, 318], [1375, 305], [1395, 296], [1420, 290], [1450, 287], [1480, 288],
+       [1510, 292], [1536, 296], [1536, 500]],
+    ];
+    const k = 1700 / 1536, x0 = -50, y0 = 358, dw = 1700; // same placement as drawBeach (+ its mirrored copies)
+    this.rockPolys = [];
+    for (const map of [ix => x0 + ix * k, ix => x0 - ix * k, ix => x0 + 2 * dw - ix * k])
+      for (const p of ROCKS) this.rockPolys.push(p.map(([ix, iy]) => [map(ix), y0 + iy * k]));
+  }
+
+  /** clip so that whatever is drawn next stays off the painted rocks */
+  clipOutRocks(ctx) {
+    ctx.beginPath();
+    ctx.rect(-4000, -4000, 10000, 10000);
+    for (const p of this.rockPolys) { ctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]); ctx.closePath(); }
+    ctx.clip('evenodd');
   }
 
   drawSky(ctx, w) {
@@ -1162,6 +1183,7 @@ class SeaGame {
     }
 
     S.drawBeach(ctx, w);
+    ctx.save(); S.clipOutRocks(ctx); // the sea stays behind the painted rocks
     S.drawWater(ctx, w, this.choppy);
     // stars mirrored in the sea
     ctx.globalCompositeOperation = 'lighter';
@@ -1173,6 +1195,7 @@ class SeaGame {
     }
     ctx.globalCompositeOperation = 'source-over';
     S.drawCrests(ctx, w, this.choppy * (1 - clamp(this.phaseF - 0.5)) + 0.0);
+    ctx.restore();
 
     SPR.draw(ctx, w, 'pier', 245, 640 - 102, 440, 205);
     this.lamps.forEach(l => l.draw(ctx, w));
@@ -1185,7 +1208,9 @@ class SeaGame {
       ctx.save(); ctx.translate(fx, fy); ctx.scale(f.dir, 1); ctx.rotate(-Math.cos(Math.PI * k) * 0.8);
       SPR.draw(ctx, w, 'fish', 0, -14, 44, 36); ctx.restore();
     }
+    ctx.save(); S.clipOutRocks(ctx); // the wave washes around the rocks, never over them
     S.drawShoreWave(ctx, w, this.wave, this.choppy);
+    ctx.restore();
     this.boats.forEach(b => b.draw(ctx, w)); // in front of the shore wave so they never look sunk
     this.turtle.draw(ctx, w); // in front of the boats and the wave — the turtle is never hidden
     this.lighthouse.draw(ctx, w);
@@ -1203,6 +1228,7 @@ class SeaGame {
     this.lamps.forEach(l => l.drawGlow(ctx, w));
     this.bottle.drawGlow(ctx);
     this.jellies.forEach(j => j.drawGlow(ctx, w));
+    ctx.save(); S.clipOutRocks(ctx); // sea light stays off the rocks
     if (this.plank > 0.01 && S.edgeY) { // the sea glows: soft blue-green light in the waves and along the shore
       for (let x = -200; x <= 1800; x += 38) {
         const tw = 0.5 + 0.5 * Math.sin(this.t * 1.6 + x * 0.05);
@@ -1220,6 +1246,7 @@ class SeaGame {
       drawGlow(ctx, 0, 0, 40, [235, 248, 255], q.a * q.a * 0.13);
       ctx.restore();
     }
+    ctx.restore();
     if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [230, 245, 255], this.touchGlow.a * 0.8);
     this.drawLighthouseProgress(ctx, w);
     this.drawHalos(ctx, w);
