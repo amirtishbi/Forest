@@ -81,6 +81,11 @@
   <div class="toast" id="toast"></div>
 
 <script>
+// The app manifest locks the installed app to landscape; this page is for recording, so ask for portrait.
+(function(){ function lock(){ try{ screen.orientation && screen.orientation.lock && screen.orientation.lock('portrait').catch(function(){}); }catch(e){} }
+  lock(); document.addEventListener('pointerdown', lock, {once:true}); })();
+</script>
+<script>
 // Lines whose file is already in assets/audio are hidden automatically,
 // so this page always shows only what is still missing.
 const FOREST_LINES = [
