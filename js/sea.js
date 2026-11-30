@@ -33,6 +33,12 @@ const NARRATION = { open: 1, transition: [10, 16, 22], mid: 23, last: 24 };
 const POOL = { x: 420, y: 858 };
 
 const HORIZON = 460, SHORE = 738;
+// seagull path: enters from the left, soars in long gentle swells, fades out before the right edge
+const GULL_X0 = -80, GULL_X1 = 1380;
+const gullY = x => 250 + 26 * Math.sin(x / 190) + 10 * Math.sin(x / 83 + 1);
+const smooth01 = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+const gullAway = x => smooth01(((x - GULL_X0) / (GULL_X1 - GULL_X0) - 0.62) / 0.38);
+const gullPathY = x => gullY(x) - 70 * gullAway(x);
 
 const SEA_PAL = [
   { skyTop: '#ee8577', skyMid: '#f8b27c', skyBot: '#ffe0a2', tint: [255, 240, 224] },
@@ -568,7 +574,7 @@ class SeaGame {
     this.gull = new Seagull(452, 548);
     this.jellies = [[520, 664, 0], [985, 616, 1], [1235, 680, 2]].map(([x, y, i]) => new Jelly(x, y, i));
     this.bottle = new Bottle();
-    this.plank = 0; this.fishes = []; this.nextFish = 12; this.flyer = { x: -300, on: true };
+    this.plank = 0; this.fishes = []; this.nextFish = 12; this.flyer = { on: false, x: 0, next: 5 };
     this.crab = new Crab(1290, 862);
     this.turtle = new Turtle();
     this.lighthouse = new Lighthouse();
@@ -1107,8 +1113,15 @@ class SeaGame {
     // a fish jumps now and then; a seagull glides past at sunset
     if (this.running && this.dreamAmt < 0.3 && this.t > this.nextFish) { this.nextFish = this.t + rand(16, 30); this.jumpFish(rand(560, 1250), rand(HORIZON + 60, SHORE - 60), true); }
     this.fishes = this.fishes.filter(f => { f.k += dt / 1.5; if (f.k >= 1 && !f.landed) { f.landed = true; this.particles.ring(f.x + f.dir * 130, f.y, [230, 245, 255], 6, 40, 1.8, 1.4); if (!f.quiet) this.audio.play('splash', 0, 0.45); } return f.k < 1.2; });
+    // the seagull: one slow soaring pass at a time; no new pass once dusk deepens,
+    // but a pass that has begun always finishes (it fades away at its end)
     const fl = this.flyer;
-    if (this.phaseF < 1.3) { fl.x += dt * 34; if (fl.x > 2000) fl.x = -900; } else if (fl.x > -300 && fl.x < 1900) fl.x += dt * 34;
+    if (!fl.on) { if (this.phaseF < 1.1 && this.t > fl.next) { fl.on = true; fl.x = GULL_X0; } }
+    else {
+      const slope = gullPathY(fl.x + 1) - gullPathY(fl.x); // + = gliding down, a bit faster; - = climbing, slower
+      fl.x += dt * 34 * (1 + clamp(slope * 2.5, -0.3, 0.3));
+      if (fl.x >= GULL_X1) { fl.on = false; fl.next = this.t + rand(14, 26); }
+    }
     this.particles.update(dt, w);
     if (this.phaseF < 0.9 && Math.random() < dt * 1.5) this.particles.mote(rand(200, 1400), rand(300, 700), [255, 228, 170]);
     if (this.dreamAmt < 0.5 && Math.random() < dt * 0.25 * (0.4 + this.choppy)) { // a sparkle on the water now and then
@@ -1129,9 +1142,11 @@ class SeaGame {
     ctx.globalCompositeOperation = 'source-over';
     S.drawSunMoon(ctx, w);
     S.drawClouds(ctx, w);
-    if (this.flyer.x > -300 && this.flyer.x < 1900) { // a seagull gliding slowly across the sunset
-      const fx = this.flyer.x, fy = 250 + Math.sin(fx / 160) * 22;
-      ctx.save(); ctx.globalAlpha = 1 - clamp((this.phaseF - 0.9) / 0.4); ctx.translate(fx, fy); ctx.scale(-1, 1); ctx.rotate(Math.sin(fx / 160) * 0.06);
+    if (this.flyer.on) { // a seagull soaring slowly across the sunset, then fading into the distance
+      const fx = this.flyer.x, away = gullAway(fx); // last stretch: climbs, shrinks, fades
+      const fy = gullPathY(fx), tilt = Math.atan(gullPathY(fx + 1) - fy) * 0.9; // nose follows the path
+      ctx.save(); ctx.globalAlpha = 1 - away; ctx.translate(fx, fy);
+      ctx.rotate(tilt + Math.sin(this.t * 0.55) * 0.035); ctx.scale(1 - 0.35 * away, 1 - 0.35 * away);
       SPR.draw(ctx, w, 'seagull-fly', 0, 0, 90, 46); ctx.restore();
     }
 
