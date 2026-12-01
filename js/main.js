@@ -598,12 +598,7 @@ class Game {
     return {
       t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp, treePush: this.treeX || 0,
       breathe: Math.sin(this.t * TAU / 8), // 4s inhale / 4s exhale
-      // characters get sleepier through the evening; their breathing slows and falls into step with the 4s/4s breath
-      tired: this.tired,
-      breath: (off, sleep) => {
-        const sync = Math.max(this.tired, sleep);
-        return lerp(0.012, 0.03, sync) * lerp(Math.sin(this.brPh + off), Math.sin(this.t * TAU / 8), sync);
-      },
+      ...liveView(this),
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
       tint, tc, col: (c, a = 1) => rgba(tc(c), a),
@@ -613,8 +608,7 @@ class Game {
 
   update(dt) {
     this.t += dt;
-    this.tired = clamp((this.phaseF - 0.55) / 1.7);
-    this.brPh += dt * TAU / lerp(3.4, 8, this.dreamAmt > 0.3 ? 1 : this.tired);
+    liveTick(this, dt);
     if (this.running) {
       this.totalT += dt; this.phaseT += dt; this.stateT += dt;
       this.updateFlow(dt);

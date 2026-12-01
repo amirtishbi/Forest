@@ -347,6 +347,14 @@ class Shell {
   }
 }
 
+/* living characters of the sea (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(LIVE, {
+  crab: { eyes: [[219, 176, 32, 31, 1.25], [409, 173, 31, 31, 1.25]], belly: 0.6 },
+  turtle: { eyes: [[149, 125, 31, 32, 1.55]], belly: 0.6 },
+  seastar: { eyes: [[244, 288, 28, 33, 1.25], [385, 290, 27, 31, 1.25]], belly: 0.55 },
+  seagull: { eyes: [[190, 134, 33, 33, 1.25]], belly: 0.66 },
+});
+
 class Crab {
   constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.sleepTarget = 0; this.walk = null; this.ph = 0; }
   get pos() { return { x: this.x, y: this.y - 40 }; }
@@ -368,10 +376,8 @@ class Crab {
     ctx.translate(this.x, this.y);
     ctx.fillStyle = w.col([120, 90, 60], 0.14);
     ctx.beginPath(); ctx.ellipse(0, 0, 40, 8, 0, 0, TAU); ctx.fill();
-    const breath = 1 + 0.02 * Math.sin(w.t * TAU / 8);
-    ctx.scale(breath, 1 / breath);
-    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'crab', 0, -30 - b, 96, 60); }
-    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'crab-sleep', 0, -30, 96, 60); }
+    const eyes = this.eyes || (this.eyes = new Eyes(0.4));
+    SPR.drawLivePair(ctx, w, 'crab', 'crab-sleep', 0, -30 - b, 96, 60, this.sleep, this.walk ? 0 : w.breath(0.5, this.sleep), eyes.at(w), 96, 60, 0, -30);
     ctx.restore();
   }
 }
@@ -410,8 +416,8 @@ class Turtle {
     ctx.translate(this.x, y);
     ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig);
     ctx.scale(-this.dir, 1); // the painting looks left
-    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'turtle', 0, -28, 150, 72); }
-    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'turtle-sleep', 0, -28, 150, 72); }
+    const eyes = this.eyes || (this.eyes = new Eyes(1.1));
+    SPR.drawLivePair(ctx, w, 'turtle', 'turtle-sleep', 0, -28, 150, 72, this.sleep, w.breath(1.7, this.sleep), eyes.at(w));
     ctx.restore();
   }
 }
@@ -479,10 +485,9 @@ class SeaStar {
     if (!inPool) { ctx.fillStyle = w.col([120, 90, 60], 0.14); ctx.beginPath(); ctx.ellipse(0, lift + 2, 38, 8, 0, 0, TAU); ctx.fill(); }
     ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig + (this.crawling ? Math.sin(this.cph) * 0.16 : 0));
     if (this.crawling) ctx.translate(0, -Math.abs(Math.sin(this.cph)) * 5);
-    const b = 1 + 0.025 * Math.sin(w.t * TAU / 8);
-    ctx.scale(b, b);
-    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'seastar', 0, -32, 84, 76); }
-    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'seastar-sleep', 0, -32, 84, 76); }
+    const eyes = this.eyes || (this.eyes = new Eyes(0));
+    const still = this.drag.moving || this.crawling;
+    SPR.drawLivePair(ctx, w, 'seastar', 'seastar-sleep', 0, -32, 84, 76, this.sleep, still ? 0 : w.breath(2.9, this.sleep), eyes.at(w));
     ctx.restore();
   }
 }
@@ -546,10 +551,11 @@ class Seagull {
   blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
   update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); }
   draw(ctx, w) {
-    const s = this.blinkT > 0 ? 1 : this.sleep;
+    const s = this.sleep;
+    const eyes = this.eyes || (this.eyes = new Eyes(0.8));
+    const lid = Math.max(eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0); // a tap = a slow blink
     ctx.save(); ctx.translate(this.x, this.y);
-    if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, 'seagull', 0, -24, 56, 50); }
-    if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, 'seagull-sleep', 0, -24, 56, 50); }
+    SPR.drawLivePair(ctx, w, 'seagull', 'seagull-sleep', 0, -24, 56, 50, s, w.breath(4.1, s), lid);
     ctx.restore();
   }
 }
@@ -1131,6 +1137,7 @@ class SeaGame {
     const pal = getPalette(this.phaseF), tint = pal.tint;
     const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
     return {
+      ...liveView(this),
       t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp,
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
@@ -1146,6 +1153,7 @@ class SeaGame {
 
   update(dt) {
     this.t += dt;
+    liveTick(this, dt);
     if (this.running) { this.totalT += dt; this.phaseT += dt; this.stateT += dt; this.updateFlow(dt); }
     this.audio.setPhaseF(this.phaseF);
     const wt = this.dreamTarget > 0 ? 0.15 : lerp(1.4, 0.45, this.calm) * (1 - 0.15 * this.phaseF);

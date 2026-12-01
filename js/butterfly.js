@@ -102,7 +102,14 @@ function wingBody(src) {
   return c;
 }
 /** draws the front-view butterfly with its wings open by `open` (0 folded … 1 spread); the body stays put */
-function drawWings(ctx, w, name, x, y, wd, open, alpha = 1) {
+/* living characters of the garden (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(LIVE, {
+  butterfly: { eyes: [[267, 177, 17, 20, 1.3], [372, 177, 18, 20, 1.3]], belly: 0.6 },
+  fairy: { eyes: [[227, 117, 11, 10, 1.3], [188, 164, 12, 10, 1.3]], belly: 0.62 },
+  snail: { eyes: [[34, 171, 8, 12, 1.35], [125, 175, 10, 12, 1.35], [34, 40, 16, 12, 1.25, [200, 186, 90]], [139, 39, 16, 14, 1.25, [200, 186, 90]]], belly: 0.7 },
+});
+
+function drawWings(ctx, w, name, x, y, wd, open, alpha = 1, lid = 0) {
   const im = SPR.img[name];
   if (!im || alpha <= 0.01) return;
   const src = w && w.tint && !SPR.selfLit[name] ? SPR.tinted(name, w.tint) : im;
@@ -116,6 +123,7 @@ function drawWings(ctx, w, name, x, y, wd, open, alpha = 1) {
   const W = im.width, H = im.height, b = wingBody(src);
   g.drawImage(src, W * (1 - s) / 2, 0, W * s, H);
   g.drawImage(b, (W - b.width) / 2, 0); // the fuzzy body never squeezes
+  if (lid > 0.02 && LIVE[name]) SPR.lids(g, src, LIVE[name].eyes, lid, w); // the body never squeezes, so the eyes stay put
   ctx.save(); ctx.globalAlpha *= alpha;
   ctx.drawImage(c, x - wd / 2, y - ht / 2, wd, ht);
   ctx.restore();
@@ -335,7 +343,10 @@ class Butterfly {
     // resting: the wings "breathe" slowly — alive, never wandering
     let target;
     if (this.breath !== null) target = 0.25 + 0.75 * this.breath;
-    else target = lerp(0.62 + 0.3 * Math.sin(w.t * TAU / 5), 0.12, this.sleep);
+    else { // the resting wings breathe slower as the evening gets sleepier
+      this.wph = (this.wph || 0) + dt * TAU / lerp(5, 8, w.tired || 0);
+      target = lerp(0.62 + 0.3 * Math.sin(this.wph), 0.12, this.sleep);
+    }
     if (this.wig > 0.05) target = 0.5 + 0.5 * Math.cos(w.t * 14);
     this.open += (target - this.open) * (1 - Math.exp(-dt * 4));
   }
@@ -347,7 +358,9 @@ class Butterfly {
     ctx.translate(this.x, this.y + bob);
     ctx.rotate(this.state === 'fly' ? this.dir * 0.12 + Math.sin(this.k * 20) * 0.05 : 0);
     const s = this.sleep;
-    if (s < 0.99) drawWings(ctx, w, 'butterfly', 0, 0, wd, this.open, 1 - s);
+    const eyes = this.eyes || (this.eyes = new Eyes(0.5));
+    const lid = this.state === 'fly' ? 0 : Math.max(eyes.at(w), s * 2);
+    if (s < 0.99) drawWings(ctx, w, 'butterfly', 0, 0, wd, this.open, 1 - s, lid);
     if (s > 0.01) drawWings(ctx, w, 'butterfly-sleep', 0, 0, wd, this.open, s);
     ctx.restore();
   }
@@ -364,8 +377,8 @@ class Sleeper {
     if (shadow) groundShadow(ctx, w, this.x, this.y - 2, this.wd * 0.4, 7);
     ctx.save(); ctx.translate(this.x, this.y);
     ctx.rotate(Math.sin(this.wig * 10) * 0.04 * this.wig);
-    if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, this.name, 0, -this.ht / 2, this.wd, this.ht); }
-    if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht); }
+    const eyes = this.eyes || (this.eyes = new Eyes((this.x * 0.013) % 2));
+    SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, w.breath(this.x * 0.01, s), eyes.at(w));
     ctx.restore();
   }
 }
@@ -1012,6 +1025,7 @@ class GardenGame {
     const pal = getPalette(this.phaseF), tint = pal.tint;
     const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
     return {
+      ...liveView(this),
       t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp,
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
@@ -1021,6 +1035,7 @@ class GardenGame {
 
   update(dt) {
     this.t += dt;
+    liveTick(this, dt);
     if (this.running) { this.totalT += dt; this.phaseT += dt; this.stateT += dt; this.updateFlow(dt); }
     this.audio.setPhaseF(this.phaseF);
     const wt = this.dreamTarget > 0 ? 0.15 : lerp(1.5, 0.4, this.calm) * (1 - 0.15 * this.phaseF);

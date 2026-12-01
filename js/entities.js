@@ -82,6 +82,42 @@ const LIVE = {
   owl: { eyes: [[133, 188, 61, 61], [333, 186, 61, 61]], belly: 0.68 },
 };
 
+/** draws eyelids on g (sprite pixels). map(ex, ey) → {x, y, sx, sy} places each eye after any body deformation.
+    Each eye: [x, y, rx, ry, size = 1.1, colour?] — without a colour the fur just above the eye slides down over it;
+    with a colour (eyes with nothing painted above them, e.g. on stalks, or a dark cap over a light face) it is a soft fill. */
+SPR.lids = function (g, src, eyes, lid, w, map) {
+  if (lid <= 0.02) return;
+  for (const [ex, ey, rx, ry, grow = 1.1, col] of eyes) {
+    const m = map ? map(ex, ey) : { x: ex, y: ey, sx: 1, sy: 1 };
+    const X = m.x, Y = m.y, RX = rx * m.sx * grow, RY = ry * m.sy * grow;
+    const edge = Y - RY + 2 * RY * Math.min(1, lid);
+    g.save();
+    g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, TAU); g.clip();
+    g.beginPath(); g.rect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2); g.clip();
+    if (col) {
+      const c = w && w.tc ? w.tc(col) : col;
+      const gr = g.createLinearGradient(0, Y - RY, 0, edge);
+      gr.addColorStop(0, rgba(c.map(v => v * 0.9))); gr.addColorStop(1, rgba(c));
+      g.fillStyle = gr; g.fillRect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2);
+    } else {
+      // the fur just above the eye slides down over it
+      g.drawImage(src, ex - rx * 1.4, ey - ry * 3.4, rx * 2.8, ry * 2.3, X - RX * 1.3, edge - RY * 2.15, RX * 2.6, RY * 2.15);
+    }
+    g.restore();
+    // a soft lash line on the lid's edge
+    const c = w && w.tc ? w.tc([70, 46, 38]) : [70, 46, 38];
+    g.strokeStyle = rgba(c, 0.85);
+    g.lineWidth = Math.max(2, ry * 0.16);
+    g.lineCap = 'round';
+    const half = RX * Math.sqrt(Math.max(0, 1 - ((edge - Y) / RY) ** 2)) * 0.95;
+    if (half > 1) {
+      g.beginPath(); g.moveTo(X - half, edge);
+      g.quadraticCurveTo(X, edge + RY * (lid > 0.85 ? 0.35 : 0.12), X + half, edge);
+      g.stroke();
+    }
+  }
+};
+
 /** like SPR.draw, but the body breathes (v ≈ ±0.03) and the eyes close by `lid` (0 open … 1 closed).
     Built on a small offscreen canvas in sprite pixels, then drawn once (clean with fades / globalAlpha). */
 SPR._live = {};
@@ -105,38 +141,44 @@ SPR.drawLive = function (ctx, w, name, cx, cy, wd, ht, v = 0, lid = 0) {
     const sx = sxAt((i + 0.5) / N);
     g.drawImage(src, 0, i * sh, iw, sh, mid - (iw * sx) / 2, ch - (ih - i * sh) * sy, iw * sx, sh * sy + 0.8);
   }
-  if (lid > 0.02) {
-    for (const [ex, ey, rx, ry, grow = 1.1] of spec.eyes) {
-      const sx = sxAt(ey / ih);
-      const X = mid + (ex - iw / 2) * sx, Y = ch - (ih - ey) * sy;
-      const RX = rx * sx * grow, RY = ry * sy * grow;
-      const edge = Y - RY + 2 * RY * Math.min(1, lid);
-      g.save();
-      g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, TAU); g.clip();
-      g.beginPath(); g.rect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2); g.clip();
-      // the fur just above the eye slides down over it
-      g.drawImage(src, ex - rx * 1.4, ey - ry * 3.4, rx * 2.8, ry * 2.3, X - RX * 1.3, edge - RY * 2.15, RX * 2.6, RY * 2.15);
-      g.restore();
-      // a soft lash line on the lid's edge
-      const c = w && w.tc ? w.tc([70, 46, 38]) : [70, 46, 38];
-      g.strokeStyle = rgba(c, 0.85);
-      g.lineWidth = Math.max(2, ry * 0.16);
-      g.lineCap = 'round';
-      const half = RX * Math.sqrt(Math.max(0, 1 - ((edge - Y) / RY) ** 2)) * 0.95;
-      if (half > 1) {
-        g.beginPath(); g.moveTo(X - half, edge);
-        g.quadraticCurveTo(X, edge + RY * (lid > 0.85 ? 0.35 : 0.12), X + half, edge);
-        g.stroke();
-      }
-    }
-  }
+  this.lids(g, src, spec.eyes, lid, w, (ex, ey) => {
+    const sx = sxAt(ey / ih);
+    return { x: mid + (ex - iw / 2) * sx, y: ch - (ih - ey) * sy, sx, sy };
+  });
   ctx.drawImage(off, cx - (cw * k) / 2, yb - ch * k, cw * k, ch * k);
   return true;
 };
 
+/** the usual awake ↔ asleep cross-fade, alive: the awake picture closes its eyes as sleep comes */
+SPR.drawLivePair = function (ctx, w, awake, asleep, cx, cy, wd, ht, sleep, v = 0, lid = 0, wd2, ht2, cx2, cy2) {
+  const a0 = ctx.globalAlpha;
+  if (sleep < 0.99) { ctx.globalAlpha = a0 * (1 - sleep); this.drawLive(ctx, w, awake, cx, cy, wd, ht, v, Math.max(lid, sleep * 2)); }
+  if (sleep > 0.01) { ctx.globalAlpha = a0 * sleep; this.drawLive(ctx, w, asleep, cx2 ?? cx, cy2 ?? cy, wd2 ?? wd, ht2 ?? ht, v); }
+  ctx.globalAlpha = a0;
+  return true;
+};
+
+/** shared evening rhythm for every world: call liveTick(game, dt) in update and spread liveView(game) into view() */
+function liveTick(g, dt) {
+  g.tired = clamp((g.phaseF - 0.55) / 1.7);
+  g.brPh = (g.brPh || 0) + dt * TAU / lerp(3.4, 8, g.dreamAmt > 0.3 ? 1 : g.tired);
+}
+function liveView(g) {
+  const tired = g.tired || 0;
+  return {
+    tired, // characters get sleepier through the evening…
+    breath: (off, sleep) => { // …their breathing slows and falls into step with the 4s/4s breath
+      const sync = Math.max(tired, sleep || 0);
+      return lerp(0.012, 0.03, sync) * lerp(Math.sin((g.brPh || 0) + off), Math.sin(g.t * TAU / 8), sync);
+    },
+  };
+}
+
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {
   constructor(seed = 0) { this.t = 0; this.next = 1.5 + seed * 1.3; this.b = -1; this.dur = 0.2; this.lid = 0; }
+  /** for characters whose update() has no dt/w: ticks from the frame time */
+  at(w, k = 1) { const dt = this._last == null ? 0 : clamp(w.t - this._last, 0, 0.1); this._last = w.t; return this.update(dt, (w.tired || 0) * k); }
   update(dt, tired) {
     this.t += dt;
     if (this.b < 0 && this.t > this.next) {

@@ -259,6 +259,16 @@ class SnowScene {
 /* ============================================================
    Entities
    ============================================================ */
+/* living characters of the snow (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(LIVE, {
+  bear: { eyes: [[208, 222, 22, 20, 1.45], [372, 218, 22, 22, 1.45]], belly: 0.7 },
+  penguin: { eyes: [[157, 108, 10, 12, 1.35], [280, 118, 12, 12, 1.35]], belly: 0.6 },
+  chick: { eyes: [[188, 169, 20, 22, 1.25, [244, 224, 208]], [357, 170, 21, 22, 1.25, [244, 224, 208]]], belly: 0.62 },
+  seal: { eyes: [[137, 155, 24, 25, 1.42], [257, 158, 27, 24, 1.42]], belly: 0.6 },
+  'snowman-head': { eyes: [[178, 367, 29, 27, 1.2], [403, 375, 31, 26, 1.2]], belly: 0.6 },
+  owl: { eyes: [[219, 176, 46, 42, 1.25], [405, 179, 47, 45, 1.25]], belly: 0.68 },
+});
+
 class Bear {
   constructor() { this.x = 1415; this.y = 812; this.sleep = 0; this.sleepTarget = 0; this.wig = 0; }
   get pos() { return { x: this.x - 10, y: this.y - (this.sleep > 0.5 ? 80 : 130) }; }
@@ -270,10 +280,9 @@ class Bear {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(Math.sin(this.wig * 10) * 0.04 * this.wig);
-    const b = 1 + 0.03 * breath;
-    ctx.scale(b, 2 - b);
-    if (this.sleep < 0.99) { ctx.globalAlpha = 1 - this.sleep; SPR.draw(ctx, w, 'bear', 0, -72, 140, 150); }
-    if (this.sleep > 0.01) { ctx.globalAlpha = this.sleep; SPR.draw(ctx, w, 'bear-sleep', 18, -55, 210, 112); }
+    const eyes = this.eyes || (this.eyes = new Eyes(0.2));
+    const v = 0.03 * (2 * (breath || 0) - 1); // the bear is the breathing teacher: always the breathing-exercise rhythm
+    SPR.drawLivePair(ctx, w, 'bear', 'bear-sleep', 0, -72, 140, 150, this.sleep, v, eyes.at(w), 210, 112, 18, -55);
     ctx.restore();
   }
 }
@@ -286,14 +295,17 @@ class Sleeper {
   blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
   update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2); }
   draw(ctx, w, shadow = true) {
-    const s = this.blinkT > 0 ? 1 : this.sleep;
+    const s = this.sleep;
     if (shadow) snowShadow(ctx, w, this.x, this.y - 2, this.wd * 0.38, 7);
     ctx.save(); ctx.translate(this.x, this.y);
     ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig + (this.lean || 0));
     ctx.scale(this.flip * (1 + (this.squeeze || 0)), 1 - (this.squeeze || 0));
     const sl = this.sleepName || this.name + '-sleep';
-    if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, this.name, 0, -this.ht / 2, this.wd, this.ht); }
-    if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, sl, 0, -this.ht / 2, this.wd, this.ht); }
+    const eyes = this.eyes || (this.eyes = new Eyes((this.x * 0.013) % 2));
+    // a tap = a slow blink; the owl is a night bird, only a little sleepy
+    const lid = Math.max(eyes.at(w, this.name === 'owl' ? 0.6 : 1), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
+    const still = this.state === 'walk' || this.squeeze;
+    SPR.drawLivePair(ctx, w, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
     ctx.restore();
   }
 }
@@ -976,6 +988,7 @@ class SnowGame {
     const pal = getPalette(this.phaseF), tint = pal.tint;
     const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
     return {
+      ...liveView(this),
       t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp,
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
@@ -985,6 +998,7 @@ class SnowGame {
 
   update(dt) {
     this.t += dt;
+    liveTick(this, dt);
     if (this.running) { this.totalT += dt; this.phaseT += dt; this.stateT += dt; this.updateFlow(dt); }
     this.audio.setPhaseF(this.phaseF);
     const wt = this.dreamTarget > 0 ? 0.15 : lerp(1.4, 0.45, this.calm) * (1 - 0.15 * this.phaseF);
@@ -1171,8 +1185,8 @@ class SnowGame {
     if (b[2].drag.done) {
       const s = this.snowman.sleep, hd = b[2];
       ctx.save(); ctx.translate(hd.x, hd.y);
-      if (s < 0.99) { ctx.globalAlpha = 1 - s; SPR.draw(ctx, w, 'snowman-head', 0, 0, hd.wd, hd.ht); }
-      if (s > 0.01) { ctx.globalAlpha = s; SPR.draw(ctx, w, 'snowman-head-sleep', 0, 0, hd.wd, hd.ht); }
+      const eyes = this.snowman.eyes || (this.snowman.eyes = new Eyes(1.6));
+      SPR.drawLivePair(ctx, w, 'snowman-head', 'snowman-head-sleep', 0, 0, hd.wd, hd.ht, s, 0, eyes.at(w)); // snow doesn't breathe — it only blinks
       ctx.restore();
     }
   }
