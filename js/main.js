@@ -380,7 +380,7 @@ class Game {
   updateFlow(dt) {
     switch (this.state) {
       case 'intro':
-        if (this.stateT >= CONFIG.introDelay && this.t >= this.narrUntil) this.setState('prompt');
+        if (this.stateT >= CONFIG.introDelay && this.openSaid && this.t >= this.narrUntil) this.setState('prompt'); // the hello comes first
         break;
       case 'prompt':
         this.activateTask();

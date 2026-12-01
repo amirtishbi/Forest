@@ -797,7 +797,7 @@ class SnowGame {
 
   updateFlow(dt) {
     switch (this.state) {
-      case 'intro': if (this.stateT >= CONFIG.introDelay && this.t >= this.narrUntil) this.setState('prompt'); break;
+      case 'intro': if (this.stateT >= CONFIG.introDelay && this.openSaid && this.t >= this.narrUntil) this.setState('prompt'); break; // the hello comes first
       case 'prompt': this.activateTask(); break;
       case 'active': {
         const task = this.curTask();

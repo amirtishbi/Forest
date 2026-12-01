@@ -565,7 +565,9 @@ class AudioManager {
     if (!buf) return 0;
     // a success sound that just started gets a moment before the voice comes in
     const justActed = now - this.lastActionAt < 1.5;
-    const delay = big ? 2.2 : mode === 'prompt' ? 0.3 : justActed ? 1.2 : 0.4;
+    let delay = big ? 2.2 : mode === 'prompt' ? 0.3 : justActed ? 1.2 : 0.4;
+    // never two voices at once: a line that comes while another still speaks waits for it, with a breath between
+    if (this.voiceEnd > now + delay - 0.7) delay = this.voiceEnd - now + 0.7;
     const s = c.createBufferSource();
     s.buffer = buf; s.connect(this.voice); s.start(now + delay);
     this.voiceEnd = now + delay + buf.duration;
