@@ -104,7 +104,7 @@ function wingBody(src) {
 /** draws the front-view butterfly with its wings open by `open` (0 folded … 1 spread); the body stays put */
 /* living characters of the garden (eyes in sprite pixels, see LIVE in entities.js) */
 Object.assign(LIVE, {
-  butterfly: { eyes: [[267, 177, 17, 20, 1.3], [372, 177, 18, 20, 1.3]], belly: 0.6 },
+  butterfly: { eyes: [[272, 167, 12, 12, 1.4], [361, 168, 12, 12, 1.4]], belly: 0.6 },
   fairy: { eyes: [[227, 117, 11, 10, 1.3], [188, 164, 12, 10, 1.3]], belly: 0.62 },
   snail: { eyes: [[34, 171, 8, 12, 1.35], [125, 175, 10, 12, 1.35], [34, 40, 16, 12, 1.25, [200, 186, 90]], [139, 39, 16, 14, 1.25, [200, 186, 90]]], belly: 0.7 },
 });

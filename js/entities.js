@@ -83,11 +83,12 @@ const LIVE = {
 };
 
 /** draws eyelids on g (sprite pixels). map(ex, ey) → {x, y, sx, sy} places each eye after any body deformation.
-    Each eye: [x, y, rx, ry, size = 1.1, colour?] — without a colour the fur just above the eye slides down over it;
-    with a colour (eyes with nothing painted above them, e.g. on stalks, or a dark cap over a light face) it is a soft fill. */
+    Each eye: [x, y, rx, ry, size = 1.1, colour?, from?] — without a colour the fur just above the eye slides down over it;
+    with a colour (eyes with nothing painted above them, e.g. on stalks, or a dark cap over a light face) it is a soft fill.
+    from = [x, y] in sprite pixels: take the lid's "skin" from there instead of just above the eye (e.g. a shadow sits above it). */
 SPR.lids = function (g, src, eyes, lid, w, map) {
   if (lid <= 0.02) return;
-  for (const [ex, ey, rx, ry, grow = 1.1, col] of eyes) {
+  for (const [ex, ey, rx, ry, grow = 1.1, col, from] of eyes) {
     const m = map ? map(ex, ey) : { x: ex, y: ey, sx: 1, sy: 1 };
     const X = m.x, Y = m.y, RX = rx * m.sx * grow, RY = ry * m.sy * grow;
     const edge = Y - RY + 2 * RY * Math.min(1, lid);
@@ -101,7 +102,8 @@ SPR.lids = function (g, src, eyes, lid, w, map) {
       g.fillStyle = gr; g.fillRect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2);
     } else {
       // the fur just above the eye slides down over it
-      g.drawImage(src, ex - rx * 1.4, ey - ry * 3.4, rx * 2.8, ry * 2.3, X - RX * 1.3, edge - RY * 2.15, RX * 2.6, RY * 2.15);
+      const fx = from ? from[0] : ex, fy = from ? from[1] + ry * 2.25 : ey; // same patch size, centred on `from`
+      g.drawImage(src, fx - rx * 1.4, fy - ry * 3.4, rx * 2.8, ry * 2.3, X - RX * 1.3, edge - RY * 2.15, RX * 2.6, RY * 2.15);
     }
     g.restore();
     // a soft lash line on the lid's edge
