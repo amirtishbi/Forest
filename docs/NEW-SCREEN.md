@@ -36,6 +36,14 @@
 תיאור סגנון קבוע — מוסיפים לכל תמונה:
 > Children's bedtime storybook illustration, soft gouache and watercolor painting, gentle rounded cute shapes, warm muted earthy colors, soft painted texture, calm and cozy, delicate soft edges, no harsh black outlines, single subject centered, isolated on a fully transparent background, no ground, no shadow, no frame, no text, no letters.
 
+**עדכון 1.12.2026 — שיטה חדשה לדמויות (בגלל ציורים שנראו חובבניים):**
+- `gpt-image-1.5` כבר לא זמין; משתמשים ב-`gpt-image-2` דרך `images/edits`, איכות `high`.
+- **תמיד מצרפים רפרנס:** `assets/img/hedgehog.webp` + `bird.webp` (כ-PNG), ומתחילים את התיאור ב: "Using the attached images as the exact style reference (same painter, same soft gouache and watercolor texture, same painted fur…)". בלי רפרנס כל דמות "בורחת" לסגנון אחר (מדבקה, פלסטיק, חימר).
+- להוסיף: "matte, painted on textured paper, no flat vector fills, no glossy or 3D plastic look, no sticker look".
+- המודל לא תומך ברקע שקוף: מבקשים רקע ירוק אחיד (#00FF00) וחותכים עם `tools/chroma_key.py <awake.png> <sleep.png> <out-awake.webp> <out-sleep.webp> <width> [aspect]` — חיתוך משותף לזוג, כך שהער והישן מיושרים בדיוק.
+- דמות קטנה במשחק (פרפרון ~150) צריכה ראש גדול ופנים ברורות — לבקש במפורש "big round head".
+- אחרי החלפת ציור: למדוד מחדש עיניים ב-`LIVE`. אם מעל העין יש צל (איש השלג — צל הכובע), להוסיף נקודת `from` (פרמטר 7) שממנה לוקחים את "העור" של העפעף.
+
 - דמויות: גרסה ערה, ואז **עריכה** של אותה תמונה לגרסה ישנה ("eyes gently closed… keep exactly the same character…"). לנקות "Zzz"/כתמים (רכיבים קטנים באלפא).
 - רקע: תמונה רחבה עם שמיים **שקופים** (השמיים נשארים חיים בקוד ומשנים צבע). משתקפת לצדדים אוטומטית.
 - מים: טקסטורה tileable שזורמת בתוך צורת הנחל.
