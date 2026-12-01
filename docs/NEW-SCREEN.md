@@ -72,3 +72,7 @@
 - **דמות מלווה אחת:** פרפרון עף רק כשהילד נוגע ביעד (`sendTo` → מעוף בקשת רכה, ~3 ש'), ובהמתנה הכנפיים רק "נושמות". זה הדפוס להמשך: התנועה של הדמות היא התגובה למשימה.
 - **נפנוף כנפיים מציור אחד:** `drawWings` מכווץ את הכנפיים לרוחב ומשאיר את הגוף במקום (פס אמצעי עם קצוות רכים), מורכב על קנבס נפרד כדי שלא יהיו תפרים בשקיפות.
 - רגע ה"וואו": פרפרי אור — העתק צבעוני של אותו ציור שנולד מתחת לאצבע בליטוף השמיים ועולה לאט (תקרה 34).
+
+## Narration order and overlap (1.12.2026)
+- `audio.narrate` never plays two voices at once: a line that arrives while another still speaks waits for it (+0.7 s). This is in the shared `js/audio.js`; nothing to do per world.
+- The opening line always comes before the first invitation: in `updateFlow`, the `'intro'` case must also require `this.openSaid` before `setState('prompt')`. Copy this into every new world.
