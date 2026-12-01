@@ -221,36 +221,81 @@ class SnowScene {
     const a = this.aur[clamp(i, 0, this.NB - 1)], b = this.aur[clamp(i + 1, 0, this.NB - 1)];
     return Math.min(1, lerp(a, b, ease(clamp(t))));
   }
-  drawAurora(ctx, w, mul) {
-    const im = SPR.img.aurora;
-    if (!im || mul <= 0.01) return;
-    // painted into its own half-size canvas (columns overlap without adding up), coloured, then added to the sky
-    const K = 0.5, OY = -40, CW = 2200, CH = 480;
-    if (!this._ac) { this._ac = document.createElement('canvas'); this._ac.width = CW * K; this._ac.height = CH * K; }
-    const c = this._ac, g = c.getContext('2d');
+  /** a vertical light ray: transparent top → violet → green → bright edge → quick fade (one column of the curtain) */
+  rayStrip() {
+    if (this._ray) return this._ray;
+    const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, 'rgba(150,90,230,0)');
+    gr.addColorStop(0.3, 'rgba(170,100,235,0.22)');
+    gr.addColorStop(0.62, 'rgba(80,225,175,0.55)');
+    gr.addColorStop(0.88, 'rgba(150,255,205,0.95)');
+    gr.addColorStop(0.95, 'rgba(225,255,240,1)');
+    gr.addColorStop(1, 'rgba(150,255,205,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+    return (this._ray = c);
+  }
+  /** the aurora: curtains of light rays that grow where the child strokes the sky, shimmer, follow the finger,
+      and burst into a travelling wave of colour when the sky is full. `quiet` (0..1) calms it around the star picture. */
+  drawAurora(ctx, w, mul, quiet = 0) {
+    if (mul <= 0.01) return;
+    const K = 0.5, OY = -40, CW = 2200, CH = 480, t = w.t;
+    if (!this._ac) {
+      this._ac = document.createElement('canvas'); this._ac.width = CW * K; this._ac.height = CH * K;
+      this._ab = document.createElement('canvas'); this._ab.width = CW / 8; this._ab.height = CH / 8; // tiny copy = soft halo
+    }
+    const c = this._ac, g = c.getContext('2d'), ray = this.rayStrip();
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     g.clearRect(0, 0, c.width, c.height);
     g.setTransform(K, 0, 0, K, -this.AX0 * K, -OY * K);
-    const COL = 6, iw = im.width;
-    for (const [y0, hh, sp, al, off, sc] of [[35, 200, -0.15, 0.5, 400, 1.1], [105, 260, 0.22, 1, 0, 0.8]]) {
+    const T = this.touch, W = this.wave; // finger + the big wave after the sky fills
+    const COL = 4;
+    // back curtain (higher, dimmer, slower), then the front curtain
+    for (const [base, H, sp, al, ph, lay] of [[205, 215, -0.13, 0.55, 2.1, 0], [300, 250, 0.2, 1, 0, 1]]) {
+      g.globalCompositeOperation = lay ? 'lighter' : 'source-over';
       for (let x = this.AX0; x < this.AX0 + CW; x += COL) {
-        const v = this.aurAt(x + COL / 2);
+        let v = this.aurAt(x + COL / 2);
         if (v < 0.01) continue;
-        const y = y0 + Math.sin(x * 0.0045 + w.t * sp) * 45 + Math.sin(x * 0.011 - w.t * 0.4) * 14;
-        const h = hh * (0.88 + 0.12 * Math.sin(x * 0.006 + w.t * 0.5));
-        let u = ((x - this.AX0) * sc + off) % (2 * iw); if (u > iw) u = 2 * iw - u; // ping-pong: no seam
-        g.globalAlpha = Math.min(1, v * al * (0.82 + 0.18 * Math.sin(w.t * 0.7 + x * 0.004)));
-        g.drawImage(im, clamp(u, 0, iw - 4), 0, 3, im.height, x, y, COL, h); // exact pixel columns: no overlap lines
+        v = Math.min(1, v);
+        // a calm, folded lower edge that drifts slowly
+        const y = base + Math.sin(x * 0.0042 + t * sp + ph) * 42 + Math.sin(x * 0.0115 - t * 0.33 + ph) * 15 + Math.sin(x * 0.027 + t * 0.21) * 5;
+        // rays: fine vertical streaks that slide along the curtain and shimmer
+        const r1 = 0.5 + 0.5 * Math.sin(x * 0.083 + t * 0.9 + ph), r2 = 0.5 + 0.5 * Math.sin(x * 0.031 - t * 0.55 + ph * 2);
+        const rays = 0.45 + 0.55 * r1 * r2;
+        let boost = 0;
+        if (T && T.a > 0.01) { const d = (x - T.x) / 170; boost += T.a * Math.exp(-d * d) * 0.9; }
+        if (W && W.k < 1) {
+          for (const dir of [1, -1]) { // two waves of light run outward from the middle
+            const wx = 800 + dir * W.k * 1300, d = (x - wx) / 210;
+            boost += Math.exp(-d * d) * 1.3 * Math.sin(Math.PI * W.k);
+          }
+        }
+        const fold = 0.75 + 0.25 * Math.sin(x * 0.0042 + t * sp + ph + 1.3); // brighter where the curtain folds toward us
+        let calm = 1;
+        if (quiet > 0) { const d = (x - 455) / 330; calm = 1 - quiet * (0.35 + 0.55 * Math.exp(-d * d * d * d)); }
+        const h = H * (0.35 + 0.65 * v) * (0.7 + 0.45 * rays) * (1 + boost * 0.35);
+        g.globalAlpha = Math.min(1, v * al * fold * (0.5 + 0.5 * rays + boost) * calm);
+        g.drawImage(ray, 0, 0, 4, 256, x, y - h, COL, h);
       }
     }
-    g.globalAlpha = 0.55; g.globalCompositeOperation = 'source-atop';
-    const gr = g.createLinearGradient(0, 0, 0, 420);
-    gr.addColorStop(0, 'rgb(170,110,230)'); gr.addColorStop(0.55, 'rgb(90,230,170)'); gr.addColorStop(1, 'rgb(120,255,190)');
-    g.fillStyle = gr; g.fillRect(this.AX0, OY, CW, CH);
+    // living colour: violet / pink / green bands drifting along the sky
+    g.setTransform(K, 0, 0, K, -this.AX0 * K, -OY * K);
+    g.globalCompositeOperation = 'source-atop';
+    const hx = this.AX0 - 900 + ((t * 40) % 900);
+    if (!this._hg) {
+      const hg = this._hg = g.createLinearGradient(0, 0, 900, 0);
+      hg.addColorStop(0, 'rgb(90,240,170)'); hg.addColorStop(0.35, 'rgb(120,200,255)'); hg.addColorStop(0.6, 'rgb(230,130,220)'); hg.addColorStop(1, 'rgb(90,240,170)');
+    }
+    g.fillStyle = this._hg; g.globalAlpha = 0.3 + (W && W.k < 1 ? 0.3 * Math.sin(Math.PI * W.k) : 0);
+    for (let x0 = hx; x0 < this.AX0 + CW; x0 += 900) { g.save(); g.translate(x0, 0); g.fillRect(0, OY, 900, CH); g.restore(); }
+    // halo: a tiny copy, stretched back up = cheap blur
+    const b = this._ab.getContext('2d');
+    b.globalCompositeOperation = 'copy'; b.drawImage(c, 0, 0, this._ab.width, this._ab.height);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, mul);
-    ctx.drawImage(c, this.AX0, OY, CW, CH);
-    ctx.globalAlpha = Math.min(1, mul) * 0.45; ctx.drawImage(c, this.AX0, OY, CW, CH); // a touch more glow
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, mul) * 0.7; ctx.drawImage(this._ab, this.AX0, OY, CW, CH);
+    ctx.globalAlpha = Math.min(1, mul); ctx.drawImage(c, this.AX0, OY, CW, CH);
+    ctx.globalAlpha = Math.min(1, mul) * 0.35; ctx.drawImage(c, this.AX0, OY, CW, CH);
     ctx.restore();
   }
   auroraLevel() { let s = 0; for (let i = 8; i < 36; i++) s += Math.min(1, this.aur[i]); return s / 28; }
@@ -414,7 +459,7 @@ class SnowGame {
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
     this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
     const A = this.audio, g = this;
-    this.scene.aur.fill(0);
+    this.scene.aur.fill(0); this.scene.wave = null; this.scene.touch = null; this.aurQuiet = 0;
     this.auroraOn = 0;
     this.bear = new Bear();
     this.mom = new Sleeper('penguin', 930, 790, 100, 140);
@@ -634,15 +679,31 @@ class SnowGame {
     };
   }
 
-  /* --- 4: the penguins huddle up, one at a time; then the seal lies down beside them --- */
+  /* --- 4: the penguins huddle up, one at a time; then the child taps the seal and it galumphs over to lie down beside them --- */
   taskHuddle() {
-    const g = this;
+    const g = this, SL = () => g.seal;
     const q = this.seq(() => g.huddle, p => p.state !== 'wait');
-    let sealGo = false, sealDone = false;
+    let sealReadyAt = -1, sealDone = false;
+    const sealTurn = () => g.huddle.every(p => p.home) && !SL().go;
     return {
       before: 11, after: 12,
-      focus: () => { const p = q.next(); return p ? [{ x: p.x, y: p.y - 50, r: 56, a: q.fade(), strong: true }] : []; },
+      focus: () => {
+        if (sealTurn()) {
+          if (sealReadyAt < 0) sealReadyAt = g.t + CONFIG.stepGap;
+          const a = clamp((g.t - sealReadyAt) / 1.5);
+          return a > 0 ? [{ x: SL().x, y: SL().y - 36, r: 70, a, strong: true }] : [];
+        }
+        const p = q.next(); return p ? [{ x: p.x, y: p.y - 50, r: 56, a: q.fade(), strong: true }] : [];
+      },
       down(pt) {
+        if (sealTurn()) {
+          if (sealReadyAt < 0 || g.t < sealReadyAt || dist(pt.x, pt.y, SL().x, SL().y - 36) > 95) return false;
+          SL().go = { k: 0, x0: SL().x, y0: SL().y, x1: 588, y1: 718 };
+          SL().flip = -1; SL().wig = 0.6;
+          g.audio.play('hop', 5);
+          g.particles.sparkles(SL().x, SL().y - 40, 8, [230, 236, 255]);
+          return true;
+        }
         const p = q.next();
         if (!p || !p.hit(pt.x, pt.y)) return false;
         p.go();
@@ -650,14 +711,24 @@ class SnowGame {
         g.particles.sparkles(p.x, p.y - 50, 8, [255, 240, 220]);
         return true;
       },
-      onUpdate() {
-        if (!sealGo && g.huddle.every(p => p.home)) {
-          sealGo = true;
-          setTimeout(() => { g.seal.sleepTarget = 1; g.audio.play('burrow'); g.particles.sparkles(g.seal.x, g.seal.y - 40, 8, [230, 236, 255]); sealDone = true; }, 1500);
+      onUpdate(dt = 0) {
+        const S = SL(), m = S.go;
+        if (m && !m.arrived) {
+          m.k = Math.min(1, m.k + dt / 3.2);
+          const e = ease(m.k), ph = m.k * Math.PI * 7;
+          S.x = lerp(m.x0, m.x1, e); S.y = lerp(m.y0, m.y1, e) - Math.abs(Math.sin(ph)) * 7 * (1 - m.k);
+          S.squeeze = Math.sin(ph) * 0.07 * (1 - m.k); S.state = 'walk';
+          if (m.k >= 1) {
+            m.arrived = true; S.squeeze = 0; S.state = null; S.y = m.y1;
+            S.sleepTarget = 1; g.audio.play('burrow');
+            g.particles.ring(S.x, S.y - 6, [235, 240, 255], 12, 60, 2, 1.6);
+            g.particles.sparkles(S.x, S.y - 40, 10, [230, 236, 255]);
+            setTimeout(() => { sealDone = true; }, 1200);
+          }
         }
       },
       get done() { return sealDone; },
-      force() { g.huddle.forEach(p => p.force()); sealGo = sealDone = true; g.seal.sleepTarget = 1; g.seal.sleep = 1; },
+      force() { g.huddle.forEach(p => p.force()); sealDone = true; Object.assign(g.seal, { x: 588, y: 718, flip: -1, go: { arrived: true }, sleepTarget: 1, sleep: 1 }); },
     };
   }
 
@@ -747,21 +818,24 @@ class SnowGame {
       down(p) {
         if (!inSky(p)) return false;
         held = true; last = p; paint(p, 0.12);
-        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        g.touchGlow = { x: p.x, y: p.y, a: 1 }; S.touch = { x: p.x, a: 1 };
         return true;
       },
       move(p) {
         if (!held || !inSky(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
         paint(p, d / 520); fx += d;
-        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        g.touchGlow = { x: p.x, y: p.y, a: 1 }; S.touch = { x: p.x, a: 1 };
         if (fx > 60) { fx = 0; g.particles.sparkles(p.x, p.y, 2, [150, 255, 200], 26); }
         if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
         last = p;
       },
       up() { held = false; },
       onUpdate() {
-        if (!fill && S.auroraLevel() > 0.8) { fill = true; g.audio.strokeEnd(); g.audio.play('aurora'); }
+        if (!fill && S.auroraLevel() > 0.8) {
+          fill = true; held = false; g.audio.strokeEnd(); g.audio.play('aurora');
+          S.wave = { k: 0 }; // the WOW: two waves of colour run across the whole sky
+        }
         if (fill) for (let i = 0; i < S.NB; i++) S.aur[i] += (1 - S.aur[i]) * 0.01;
       },
       get spent() { return fill; },
@@ -816,13 +890,13 @@ class SnowGame {
       case 'prompt': this.activateTask(); break;
       case 'active': {
         const task = this.curTask();
-        if (task && task.onUpdate) task.onUpdate();
+        if (task && task.onUpdate) task.onUpdate(dt);
         if (task && task.done) { this.setState('pause'); if (task.after) this.narrate(task.after); }
         break;
       }
       case 'pause': {
         const task = this.curTask();
-        if (task && task.onUpdate) task.onUpdate();
+        if (task && task.onUpdate) task.onUpdate(dt);
         if (this.stateT >= (task.breathe ? 1 : CONFIG.pauseAfterAction) && this.t >= this.narrUntil) {
           this.taskIdx++;
           this.setState(this.taskIdx < this.tasks[this.phase].length ? 'prompt' : 'waitPhase');
@@ -1051,6 +1125,18 @@ class SnowGame {
     if (M.held && !M.gone) M.light = Math.min(1, M.light + dt / CONFIG.holdSec);
     else if (!M.gone) M.light = Math.max(0, M.light - dt / 1.5); // finger lifted: the ring and the glow fade away
     if (M.gone) M.k = Math.min(1, M.k + dt / 7);
+    // aurora: the finger's glow fades; the big wave runs out and sprinkles light dust over the snow
+    if (S.touch) S.touch.a *= Math.exp(-dt * 1.6);
+    if (S.wave && S.wave.k < 1) {
+      S.wave.k = Math.min(1, S.wave.k + dt / 5);
+      if (Math.random() < dt * 9) for (const dir of [1, -1]) {
+        const wx = 800 + dir * S.wave.k * 1300;
+        if (wx > -50 && wx < 1650) this.particles.sparkles(wx + rand(-60, 60), rand(200, 320), 2, [170, 255, 215], 50);
+      }
+    }
+    // once the star picture begins, the aurora calms down around it (so the stars stay clear)
+    const starsOn = this.phase === 2 && this.taskIdx >= 2 || this.phase > 2;
+    this.aurQuiet = (this.aurQuiet || 0) + ((starsOn ? 1 : 0) - (this.aurQuiet || 0)) * (1 - Math.exp(-dt * 0.8));
     // the aurora stays as a soft night light in the dream
     this.auroraMul = this.dreamAmt > 0.01 ? lerp(1, 0.5, this.dreamAmt) : 1;
     this.bubbles.forEach(b => {
@@ -1085,14 +1171,17 @@ class SnowGame {
     S.drawSky(ctx, w);
     ctx.globalCompositeOperation = 'lighter';
     S.drawBgStars(ctx, w);
-    this.drawConstellation(ctx, w);
-    this.stars.forEach(s => s.draw(ctx, w));
     for (const s of this.shooting) {
       const x = s.x + 260 * s.k, y = s.y + 110 * s.k, a = Math.sin(Math.PI * s.k);
       for (let i = 0; i < 10; i++) drawGlow(ctx, x - i * 14, y - i * 6, 10 - i * 0.7, [230, 236, 255], a * 0.6 * (1 - i / 10));
     }
     ctx.globalCompositeOperation = 'source-over';
-    S.drawAurora(ctx, w, this.auroraMul * clamp((this.phaseF - 1.6) / 0.6));
+    S.drawAurora(ctx, w, this.auroraMul * clamp((this.phaseF - 1.6) / 0.6), this.aurQuiet || 0);
+    // the star picture is drawn over the aurora, so the aurora never hides it
+    ctx.globalCompositeOperation = 'lighter';
+    this.drawConstellation(ctx, w);
+    this.stars.forEach(s => s.draw(ctx, w));
+    ctx.globalCompositeOperation = 'source-over';
     S.drawSun(ctx, w);
     this.drawMoon(ctx, w);
     S.drawClouds(ctx, w);
