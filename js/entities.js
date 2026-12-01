@@ -73,6 +73,91 @@ const SPR = {
   },
 };
 
+/* ---------- living characters: breathing + eyelids (drawn from the painting itself) ---------- */
+// eyes in sprite pixels [x, y, rx, ry, lid size]; belly = where the body swells most (0 top … 1 bottom)
+const LIVE = {
+  hedgehog: { eyes: [[386, 232, 15, 15]], belly: 0.62 },
+  bunny: { eyes: [[119, 267, 21, 22, 1.3]], belly: 0.78 },
+  bird: { eyes: [[382, 155, 19, 20, 1.42]], belly: 0.62 },
+  owl: { eyes: [[133, 188, 61, 61], [333, 186, 61, 61]], belly: 0.68 },
+};
+
+/** like SPR.draw, but the body breathes (v ≈ ±0.03) and the eyes close by `lid` (0 open … 1 closed).
+    Built on a small offscreen canvas in sprite pixels, then drawn once (clean with fades / globalAlpha). */
+SPR._live = {};
+SPR.drawLive = function (ctx, w, name, cx, cy, wd, ht, v = 0, lid = 0) {
+  const im = this.img[name];
+  if (!im) return false;
+  const spec = LIVE[name] || { eyes: [], belly: 0.65 };
+  const iw = im.width, ih = im.height;
+  const k = Math.min(wd / iw, ht / ih), yb = cy + ht / 2;
+  const src = w && w.tint && !this.selfLit[name] ? this.tinted(name, w.tint) : im;
+  if (Math.abs(v) < 0.0005 && lid <= 0.02) { ctx.drawImage(src, cx - (iw * k) / 2, yb - ih * k, iw * k, ih * k); return true; }
+  const cw = Math.ceil(iw * 1.12), ch = Math.ceil(ih * 1.06);
+  let off = this._live[name];
+  if (!off) { off = this._live[name] = document.createElement('canvas'); off.width = cw; off.height = ch; }
+  const g = off.getContext('2d');
+  g.clearRect(0, 0, cw, ch);
+  const sy = 1 + v * 0.55; // the chest rises a little, feet stay on the ground
+  const sxAt = t => 1 + v * (0.35 + 0.9 * Math.exp(-(((t - spec.belly) / 0.24) ** 2)));
+  const N = 18, sh = ih / N, mid = cw / 2;
+  for (let i = 0; i < N; i++) {
+    const sx = sxAt((i + 0.5) / N);
+    g.drawImage(src, 0, i * sh, iw, sh, mid - (iw * sx) / 2, ch - (ih - i * sh) * sy, iw * sx, sh * sy + 0.8);
+  }
+  if (lid > 0.02) {
+    for (const [ex, ey, rx, ry, grow = 1.1] of spec.eyes) {
+      const sx = sxAt(ey / ih);
+      const X = mid + (ex - iw / 2) * sx, Y = ch - (ih - ey) * sy;
+      const RX = rx * sx * grow, RY = ry * sy * grow;
+      const edge = Y - RY + 2 * RY * Math.min(1, lid);
+      g.save();
+      g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, TAU); g.clip();
+      g.beginPath(); g.rect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2); g.clip();
+      // the fur just above the eye slides down over it
+      g.drawImage(src, ex - rx * 1.4, ey - ry * 3.4, rx * 2.8, ry * 2.3, X - RX * 1.3, edge - RY * 2.15, RX * 2.6, RY * 2.15);
+      g.restore();
+      // a soft lash line on the lid's edge
+      const c = w && w.tc ? w.tc([70, 46, 38]) : [70, 46, 38];
+      g.strokeStyle = rgba(c, 0.85);
+      g.lineWidth = Math.max(2, ry * 0.16);
+      g.lineCap = 'round';
+      const half = RX * Math.sqrt(Math.max(0, 1 - ((edge - Y) / RY) ** 2)) * 0.95;
+      if (half > 1) {
+        g.beginPath(); g.moveTo(X - half, edge);
+        g.quadraticCurveTo(X, edge + RY * (lid > 0.85 ? 0.35 : 0.12), X + half, edge);
+        g.stroke();
+      }
+    }
+  }
+  ctx.drawImage(off, cx - (cw * k) / 2, yb - ch * k, cw * k, ch * k);
+  return true;
+};
+
+/** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
+class Eyes {
+  constructor(seed = 0) { this.t = 0; this.next = 1.5 + seed * 1.3; this.b = -1; this.dur = 0.2; this.lid = 0; }
+  update(dt, tired) {
+    this.t += dt;
+    if (this.b < 0 && this.t > this.next) {
+      this.b = 0;
+      const long = tired > 0.55 && Math.random() < 0.35; // a slow, sleepy blink now and then
+      this.dur = long ? rand(1.4, 2.2) : lerp(0.18, 0.65, tired);
+      this.next = this.t + this.dur + rand(2.6, 5) * (1 + tired * 0.9);
+    }
+    let blink = 0;
+    if (this.b >= 0) {
+      this.b += dt;
+      const p = this.b / this.dur;
+      blink = p < 0.4 ? ease(p / 0.4) : p < 0.6 ? 1 : 1 - ease((p - 0.6) / 0.4);
+      if (p >= 1) this.b = -1;
+    }
+    const heavy = 0.42 * ease(clamp(tired)); // lids hang half-closed by night
+    this.lid = Math.max(heavy, blink);
+    return this.lid;
+  }
+}
+
 function drawEye(ctx, w, x, y, r, sleep) {
   if (sleep > 0.5) {
     ctx.strokeStyle = w.col([50, 30, 25]);
@@ -246,7 +331,7 @@ class Nest {
 
 class Bird {
   constructor(x, y, tx, ty, onArrive) {
-    this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0;
+    this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0; this.eyes = new Eyes(0.3);
     this.drag = new Draggable(x, y, tx, ty, {
       snap: 170, hitR: 64,
       onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; if (onArrive) onArrive(forced); },
@@ -259,12 +344,15 @@ class Bird {
     if (this.inNest) this.nestT += dt;
     const s = (this.inNest && this.nestT > 2.5) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.2));
+    this.eyes.update(dt, w.tired);
   }
   draw(ctx, w) {
     const d = this.drag, moving = d.moving;
     const bob = moving ? Math.sin(this.flap * 0.5) * 3 : 0;
     const br = 1 + 0.045 * w.breathe * this.sleep;
-    if (SPR.draw(ctx, w, this.sleep > 0.5 ? 'bird-sleep' : 'bird', d.x, d.y + bob, 90 * br, 70 * br)) return;
+    const v = moving ? 0 : w.breath(1.1, this.sleep);
+    const lid = Math.max(this.eyes.lid, this.sleep * 2);
+    if (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, d.y + bob, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, d.y + bob, 90, 70, v, lid)) return;
     ctx.save();
     ctx.translate(d.x, d.y + bob);
     ctx.scale(br, br);
@@ -364,15 +452,17 @@ class Berry {
    Phase 2 — Twilight
    ============================================================ */
 class Hedgehog {
-  constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.cozy = false; }
+  constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.cozy = false; this.eyes = new Eyes(0); }
   get pos() { return { x: this.x, y: this.y }; }
   update(dt, w) {
     const s = this.cozy || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1));
+    this.eyes.update(dt, w.tired);
   }
   draw(ctx, w) {
     const br = 1 + 0.04 * w.breathe * Math.max(this.sleep, 0.3);
-    if (SPR.draw(ctx, w, this.sleep > 0.5 ? 'hedgehog-sleep' : 'hedgehog', this.x, this.y - 25, 130 * br, 80 * br)) return;
+    const v = w.breath(0, this.sleep), lid = Math.max(this.eyes.lid, this.sleep * 2);
+    if (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'hedgehog-sleep', this.x, this.y - 25, 130, 80, v) : SPR.drawLive(ctx, w, 'hedgehog', this.x, this.y - 25, 130, 80, v, lid)) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(br, br);
@@ -445,7 +535,7 @@ class Bunny {
   constructor(x, y, burrow) {
     this.x = x; this.y = y; this.burrow = burrow;
     this.step = 0; this.hop = null; this.lift = 0;
-    this.inBurrow = false; this.burrowT = 0; this.sleep = 0; this.scale = 1;
+    this.inBurrow = false; this.burrowT = 0; this.sleep = 0; this.scale = 1; this.eyes = new Eyes(0.7);
   }
   get pos() { return this.inBurrow ? { x: this.burrow.x, y: this.burrow.y - 4 } : { x: this.x, y: this.y - 30 }; }
   get hopping() { return !!this.hop; }
@@ -468,10 +558,12 @@ class Bunny {
     if (this.inBurrow) this.burrowT += dt;
     const s = (this.inBurrow && this.burrowT > 1.2) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.1));
+    this.eyes.update(dt, w.tired);
   }
   draw(ctx, w) {
     if (this.inBurrow) return this.drawBurrow(ctx, w);
-    if (SPR.draw(ctx, w, 'bunny', this.x, this.y - 40 - this.lift, 90, 100)) return;
+    const v = this.hop ? 0 : w.breath(2.3, 0);
+    if (SPR.drawLive(ctx, w, 'bunny', this.x, this.y - 40 - this.lift, 90, 100, v, this.eyes.lid)) return;
     ctx.fillStyle = 'rgba(0,0,0,0.15)';
     ctx.beginPath(); ctx.ellipse(this.x, this.y + 2, 28 * (1 - this.lift / 90), 7, 0, 0, TAU); ctx.fill();
     ctx.save();
@@ -502,7 +594,7 @@ class Bunny {
   drawBurrow(ctx, w) {
     const { x, y } = this.burrow;
     const br = 1 + 0.05 * w.breathe * this.sleep;
-    if (!SPR.draw(ctx, w, 'bunny-sleep', x, y - 10, 60, 50)) {
+    if (!SPR.drawLive(ctx, w, 'bunny-sleep', x, y - 10, 60, 50, w.breath(2.3, 1))) {
       ctx.save();
       ctx.translate(x, y + 2); ctx.scale(br * 0.85, br * 0.85);
       ctx.fillStyle = w.col([200, 184, 170]);
@@ -617,7 +709,7 @@ class FireflyBush {
 }
 
 class Owl {
-  constructor(x, y) { this.x = x; this.y = y; this.lid = 0; this.blinkT = -1; this.sleep = 0; }
+  constructor(x, y) { this.x = x; this.y = y; this.lid = 0; this.blinkT = -1; this.sleep = 0; this.eyes = new Eyes(1.4); }
   get pos() { return { x: this.x, y: this.y - 10 }; }
   hit(px, py) { return dist(px, py, this.x, this.y) < 52; }
   blink() { if (this.blinkT < 0) { this.blinkT = 0; return true; } return false; }
@@ -631,6 +723,7 @@ class Owl {
     if (w.dream) target = 1;
     this.lid += (target - this.lid) * (1 - Math.exp(-dt * 3));
     this.sleep += ((w.dream ? 1 : 0) - this.sleep) * (1 - Math.exp(-dt * 1));
+    this.eyes.update(dt, w.tired * 0.7); // the owl is a night bird: only a little sleepy
   }
   draw(ctx, w) {
     const vis = clamp((w.phaseF - 0.7) / 0.8);
@@ -640,7 +733,8 @@ class Owl {
     ctx.strokeStyle = w.col([70, 50, 40]); ctx.lineWidth = 9; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(this.x - 60, this.y + 34); ctx.lineTo(this.x + 55, this.y + 30); ctx.stroke();
     const br = 1 + 0.035 * w.breathe * this.sleep;
-    if (SPR.draw(ctx, w, this.lid > 0.6 ? 'owl-sleep' : 'owl', this.x, this.y, 75 * br, 85 * br)) { ctx.restore(); return; }
+    const v = w.breath(3.4, this.sleep), lid = Math.max(this.eyes.lid, this.lid * 1.6);
+    if (lid > 0.97 ? SPR.drawLive(ctx, w, 'owl-sleep', this.x, this.y, 75, 85, v) : SPR.drawLive(ctx, w, 'owl', this.x, this.y, 75, 85, v, lid)) { ctx.restore(); return; }
     ctx.translate(this.x, this.y); ctx.scale(br, br);
     ctx.fillStyle = w.col([122, 100, 82]);
     ctx.beginPath(); ctx.ellipse(0, 0, 26, 34, 0, 0, TAU); ctx.fill();

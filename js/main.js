@@ -81,7 +81,7 @@ class Game {
 
   /* ---------------- world ---------------- */
   build() {
-    this.phase = 0; this.phaseF = 0; this.phaseT = 0;
+    this.phase = 0; this.phaseF = 0; this.phaseT = 0; this.tired = 0; this.brPh = this.brPh || 0;
     this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
     this.haloA = 0; this.calm = 0; this.windAmp = 1;
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
@@ -598,6 +598,12 @@ class Game {
     return {
       t: this.t, pal, phaseF: this.phaseF, wind: this.windAmp, treePush: this.treeX || 0,
       breathe: Math.sin(this.t * TAU / 8), // 4s inhale / 4s exhale
+      // characters get sleepier through the evening; their breathing slows and falls into step with the 4s/4s breath
+      tired: this.tired,
+      breath: (off, sleep) => {
+        const sync = Math.max(this.tired, sleep);
+        return lerp(0.012, 0.03, sync) * lerp(Math.sin(this.brPh + off), Math.sin(this.t * TAU / 8), sync);
+      },
       dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
       sunSink: clamp(this.phase === 0 ? this.phaseT / 110 : 1),
       tint, tc, col: (c, a = 1) => rgba(tc(c), a),
@@ -607,6 +613,8 @@ class Game {
 
   update(dt) {
     this.t += dt;
+    this.tired = clamp((this.phaseF - 0.55) / 1.7);
+    this.brPh += dt * TAU / lerp(3.4, 8, this.dreamAmt > 0.3 ? 1 : this.tired);
     if (this.running) {
       this.totalT += dt; this.phaseT += dt; this.stateT += dt;
       this.updateFlow(dt);
