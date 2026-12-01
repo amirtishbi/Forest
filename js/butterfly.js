@@ -182,9 +182,10 @@ class GardenScene {
   }
 
   drawSun(ctx, w) {
-    if (w.phaseF >= 1.2) return;
+    if (w.phaseF >= 1.2) { this.sun.a = 0; return; }
     const a = 1 - clamp(w.phaseF / 1.15);
     const sx = this.sun.x, sy = 400 + 70 * w.sunSink + 200 * clamp(w.phaseF);
+    this.sun.y = sy; this.sun.a = a;
     ctx.globalCompositeOperation = 'lighter';
     drawGlow(ctx, sx, sy, 480, [255, 196, 140], 0.45 * a);
     drawGlow(ctx, sx, sy, 170, [255, 230, 180], 0.7 * a);
@@ -1003,7 +1004,8 @@ class GardenGame {
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
-    this.update(dt); this.render();
+    this.update(dt);
+    if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
   view() {
@@ -1163,7 +1165,25 @@ class GardenGame {
     const g = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
     g.addColorStop(0, 'rgba(2,3,14,0)'); g.addColorStop(1, `rgba(2,3,14,${va})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    return true;
   }
+  /** light sources for the WebGL light pass (js/lighting.js) */
+  lightParams() {
+    const S = this.scene, f = this.phaseF, mk = clamp((f - 1.4) / 1.2), M = this.moonflower;
+    return Lighting.collect(this, {
+      sun: S.sun.a > 0.01 ? { x: S.sun.x, y: S.sun.y, a: S.sun.a } : null,
+      thr: [0.9, 0.6], bloom: [0.25, 0.7],
+      moon: { x: 1250, y: 150, a: mk },
+      extra: add => {
+        this.lamps.forEach(l => add(l.px, l.py, 280, [255, 195, 120], 0.7 * l.lit));
+        const glow = Math.max(ease(M.k), M.light * 0.5);
+        if (M.head) add(M.head.x, M.head.y, 420, [180, 205, 255], 0.8 * glow);
+        add(this.house.x + 62, this.house.y - 106, 260, [255, 190, 110], 0.7 * clamp(f - 1.2) * (1 - 0.5 * this.dreamAmt));
+        for (let i = 0; i < this.lights.length; i += 4) { const L = this.lights[i]; add(L.x, L.y, 180, L.col, 0.35 * clamp(L.t / 0.8) * clamp((L.life - L.t) / 3)); }
+      },
+    });
+  }
+
 
   drawDandelion(ctx, w) {
     const D = this.dandelion;
@@ -1328,6 +1348,7 @@ class GardenGame {
   const audio = new AudioManager();
   const game = new GardenGame(canvas, audio);
   window.__game = game;
+  if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
 
   const startScreen = document.getElementById('start');
   const startBtn = document.getElementById('startBtn');

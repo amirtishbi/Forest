@@ -968,7 +968,8 @@ class SnowGame {
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
-    this.update(dt); this.render();
+    this.update(dt);
+    if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
   view() {
@@ -1143,7 +1144,23 @@ class SnowGame {
     const g = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
     g.addColorStop(0, 'rgba(2,3,14,0)'); g.addColorStop(1, `rgba(2,3,14,${va})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    return true;
   }
+  /** light sources for the WebGL light pass (js/lighting.js) */
+  lightParams() {
+    const S = this.scene, f = this.phaseF, mk = clamp((f - 1.4) / 1.2), M = this.moonCloud;
+    return Lighting.collect(this, {
+      sun: S.sun.a > 0.01 ? { x: S.sun.x, y: S.sun.y, a: S.sun.a } : null,
+      thr: [0.97, 0.9], bloom: [0.15, 0.4], rays: 0.12, cool: 0.35, sunK: 0.3,
+      moon: { ...this.moonPos, a: mk * (0.3 + 0.7 * Math.max(ease(M.k), M.light * 0.6)) },
+      extra: add => {
+        this.lanterns.forEach(l => add(l.px, l.py, 240, [255, 175, 100], 0.45 * l.lit));
+        const al = S.auroraLevel() * this.auroraMul * clamp((f - 1.6) / 0.6);
+        if (al > 0.01) add(800, 700, 1100, [120, 230, 200], 0.18 * al); // aurora light on the snow
+      },
+    });
+  }
+
 
   drawSnowman(ctx, w) {
     const b = this.balls;
@@ -1291,6 +1308,7 @@ class SnowGame {
   const audio = new AudioManager();
   const game = new SnowGame(canvas, audio);
   window.__game = game;
+  if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
 
   const startScreen = document.getElementById('start');
   const startBtn = document.getElementById('startBtn');

@@ -1123,7 +1123,8 @@ class SeaGame {
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
-    this.update(dt); this.render();
+    this.update(dt);
+    if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
   view() {
@@ -1307,7 +1308,25 @@ class SeaGame {
     const g = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
     g.addColorStop(0, 'rgba(2,3,14,0)'); g.addColorStop(1, `rgba(2,3,14,${va})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    return true;
   }
+  /** light sources for the WebGL light pass (js/lighting.js) */
+  lightParams() {
+    const S = this.scene, f = this.phaseF;
+    return Lighting.collect(this, {
+      sun: S.sun.a > 0.01 ? { x: S.sun.x, y: S.sun.y, a: S.sun.a } : null,
+      moon: S.moon,
+      extra: (add, t) => {
+        const lh = this.lighthouse;
+        add(lh.lamp.x, lh.lamp.y, 520, [255, 200, 120], 1.1 * lh.light * (0.92 + 0.08 * Math.sin(t * 1.3)));
+        this.lamps.forEach(l => add(l.px, l.py + 30, 320, [255, 190, 110], 1.1 * l.lit));
+        this.jellies.forEach(j => add(j.gx, j.gy, 200, [140, 190, 255], 0.5 * j.k));
+        const b = this.bottle; add(b.cx, b.cy - 18, 220, [255, 220, 150], 0.7 * b.glow);
+        if (this.plank > 0.02) add(800, 760, 900, [100, 255, 215], 0.35 * this.plank);
+      },
+    });
+  }
+
 
   /** while the child holds the lighthouse: a ring of light fills around the lamp */
   drawLighthouseProgress(ctx, w) {
@@ -1392,6 +1411,7 @@ class SeaGame {
   const audio = new AudioManager();
   const game = new SeaGame(canvas, audio);
   window.__game = game;
+  if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
 
   const startScreen = document.getElementById('start');
   const startBtn = document.getElementById('startBtn');

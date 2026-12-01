@@ -75,7 +75,7 @@ precision mediump float;
 varying vec2 uv;
 uniform sampler2D scene, bloom, rays;
 uniform vec2 res;
-uniform float night, sunset, dream, bloomAmt, scale;
+uniform float night, sunset, dream, bloomAmt, scale, cool, sunK;
 uniform int n;
 uniform vec4 L[${LIGHT_MAX}];   // x, y (px, top-left), radius (px), intensity
 uniform vec3 C[${LIGHT_MAX}];   // colour
@@ -99,7 +99,8 @@ void main() {
   vec3 ambSun = vec3(1.0, 0.95, 0.88);
   vec3 ambNight = vec3(0.50, 0.58, 0.86);
   vec3 amb = mix(ambSun, vec3(0.86, 0.82, 0.98), 1.0 - sunset); // dusk: violet
-  amb = mix(amb, ambNight, night);
+  amb = mix(vec3(1.0), amb, sunK);
+  amb = mix(amb, ambNight, night * cool);
   amb = mix(amb, ambNight * 0.86, dream);
   // the light sources light up the painting (multiply) and add a little haze (add)
   vec3 lit = c * (amb + lm * 1.15) + lm * 0.06 * (0.4 + night);
@@ -117,7 +118,7 @@ void main() {
   lit = mix(lit, sc, 0.22);
 
   // saturation: richer at sunset, softer in deep night
-  float sat = 1.0 + 0.14 * sunset - 0.12 * night;
+  float sat = 1.0 + 0.14 * sunset * sunK - 0.12 * night * cool;
   lit = mix(vec3(luma(lit)), lit, sat);
 
   // bloom + rays
@@ -230,14 +231,14 @@ class Lighting {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.src);
 
     // bloom: bright → blur ×2 (wider the second time)
-    this._pass(this.P.bright, this.A, this.sceneTex, u => gl.uniform1f(u.thr, lerp(0.88, 0.48, p.night)));
+    this._pass(this.P.bright, this.A, this.sceneTex, u => gl.uniform1f(u.thr, lerp(p.thr ? p.thr[0] : 0.88, p.thr ? p.thr[1] : 0.48, p.night)));
     const bl = (from, to, dx, dy) => this._pass(this.P.blur, to, from.t, u => gl.uniform2f(u.dir, dx / from.w, dy / from.h));
     bl(this.A, this.B, 1, 0); bl(this.B, this.A, 0, 1);
     // rays from the sun, on the once-blurred bright sky
     const sun = p.sun;
     this._pass(this.P.rays, this.R, this.A.t, u => {
       gl.uniform2f(u.sun, sun ? sun.x / this.w : 0.5, sun ? 1 - sun.y / this.h : 0.5);
-      gl.uniform1f(u.amt, sun ? sun.a * 0.5 : 0);
+      gl.uniform1f(u.amt, sun ? sun.a * (p.rays === undefined ? 0.5 : p.rays) : 0);
     });
     bl(this.A, this.B, 2.5, 0); bl(this.B, this.A, 0, 2.5);
 
@@ -258,7 +259,9 @@ class Lighting {
     gl.uniform1f(c.u.night, p.night);
     gl.uniform1f(c.u.sunset, p.sunset);
     gl.uniform1f(c.u.dream, p.dream);
-    gl.uniform1f(c.u.bloomAmt, lerp(0.28, 0.95, p.night));
+    gl.uniform1f(c.u.bloomAmt, lerp(p.bloom ? p.bloom[0] : 0.28, p.bloom ? p.bloom[1] : 0.95, p.night));
+    gl.uniform1f(c.u.cool, p.cool === undefined ? 1 : p.cool);
+    gl.uniform1f(c.u.sunK, p.sunK === undefined ? 1 : p.sunK);
     gl.uniform1i(c.u.n, n);
     gl.uniform4fv(c.u.L, this.Lbuf);
     gl.uniform3fv(c.u.C, this.Cbuf);
@@ -267,3 +270,26 @@ class Lighting {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }
+
+/** shared light list for any world. g = the game (dpr, s, ox, oy, phaseF, dreamAmt, haloA, curTask, touchGlow);
+ *  o = { sun: {x,y,a}|null, moon: {x,y,a}|null, extra(add) } in world coordinates;
+ *  optional per-world tuning: thr [day, night] bloom threshold, bloom [day, night] amount, rays,
+ *  cool (how much night darkens/cools, 0–1), sunK (how much the sunset warms the scene, 0–1) */
+Lighting.collect = function (g, o) {
+  const k = g.dpr * g.s, ox = g.dpr * g.ox, oy = g.dpr * g.oy;
+  const P = (x, y) => [ox + x * k, oy + y * k];
+  const L = [];
+  const add = (x, y, r, rgb, i) => { if (i > 0.01 && L.length < LIGHT_MAX) { const [px, py] = P(x, y); L.push({ x: px, y: py, r: r * k, rgb, i }); } };
+  const f = g.phaseF, sun = o.sun, moon = o.moon;
+  if (sun && sun.a > 0.01) add(sun.x, sun.y, 1100, [255, 170, 110], 0.22 * sun.a * (o.sunK === undefined ? 1 : o.sunK));
+  if (moon && moon.a > 0.01) add(moon.x, moon.y, 1100, [150, 175, 255], 0.42 * moon.a);
+  if (o.extra) o.extra(add, g.t);
+  const task = g.curTask && g.curTask();
+  if (task && g.haloA > 0.02 && !(g.dreamTarget > 0)) for (const pt of task.focus()) if (!pt.weak) add(pt.x, pt.y, 240, [255, 230, 180], 0.35 * g.haloA * (pt.a === undefined ? 1 : pt.a));
+  if (g.touchGlow && g.touchGlow.a > 0.02) add(g.touchGlow.x, g.touchGlow.y, 260, [255, 236, 200], 0.6 * g.touchGlow.a);
+  return {
+    night: clamp((f - 1.1) / 1.2), sunset: 1 - clamp(f / 1.3), dream: g.dreamAmt || 0,
+    sun: sun && sun.a > 0.01 ? { x: P(sun.x, sun.y)[0], y: P(sun.x, sun.y)[1], a: sun.a } : null,
+    lights: L, thr: o.thr, bloom: o.bloom, rays: o.rays, cool: o.cool, sunK: o.sunK,
+  };
+};
