@@ -586,7 +586,7 @@ class Game {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    this.render();
+    if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
 
@@ -738,6 +738,35 @@ class Game {
     g.addColorStop(1, `rgba(2,3,14,${va})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    return true;
+  }
+
+  /** light sources for the WebGL light pass (js/lighting.js), in canvas pixels */
+  lightParams() {
+    const k = this.dpr * this.s, ox = this.dpr * this.ox, oy = this.dpr * this.oy, w = this._w;
+    const P = (x, y) => [ox + x * k, oy + y * k];
+    const L = [];
+    const add = (x, y, r, rgb, i) => { if (i > 0.01) { const [px, py] = P(x, y); L.push({ x: px, y: py, r: r * k, rgb, i }); } };
+    const f = this.phaseF;
+    const sunA = 1 - clamp(f / 1.1);
+    const sp = this.scene.sun;
+    if (sunA > 0.01 && sp) add(sp.x, sp.y, 1100, [255, 170, 110], 0.22 * sunA);
+    const mk = clamp((f - 1.25) / 1.55);
+    const my = lerp(720, 140, ease(mk));
+    add(1430, my, 1100, [150, 175, 255], 0.42 * mk);
+    this.lanterns.forEach(l => add(l.px, l.py + 40, 420, [255, 160, 75], 1.25 * l.lit * (0.92 + 0.08 * Math.sin(this.t * 2.3 + l.ph))));
+    add(this.mushroom.x, this.mushroom.y - 18, 230 + 120 * this.mushroom.pulse, [90, 255, 215], 0.5 * clamp((f - 1.5) / 1) + 0.9 * this.mushroom.pulse);
+    if (!this.fireBush.released) add(this.fireBush.x, this.fireBush.y, 220, [190, 255, 130], 0.5 * clamp((f - 1.6) / 0.6));
+    const ff = this.fireflies.list;
+    for (let i = 0; i < ff.length && L.length < 13; i += 3) if (ff[i].born > 0) add(ff[i].x, ff[i].y, 150, [200, 255, 130], 0.35);
+    const task = this.curTask();
+    if (task && this.haloA > 0.02 && this.dreamTarget === 0) for (const pt of task.focus()) if (!pt.weak && L.length < 15) add(pt.x, pt.y, 240, [255, 230, 180], 0.35 * this.haloA * (pt.a === undefined ? 1 : pt.a));
+    if (this.touchGlow && this.touchGlow.a > 0.02) add(this.touchGlow.x, this.touchGlow.y, 260, [255, 236, 200], 0.6 * this.touchGlow.a);
+    return {
+      night: clamp((f - 1.1) / 1.2), sunset: 1 - clamp(f / 1.3), dream: this.dreamAmt,
+      sun: sunA > 0.01 && sp ? { x: P(sp.x, sp.y)[0], y: P(sp.x, sp.y)[1], a: sunA } : null,
+      lights: L,
+    };
   }
 
   drawHalos(ctx, w) {
@@ -818,6 +847,7 @@ class Game {
   const audio = new AudioManager();
   const game = new Game(canvas, audio);
   window.__game = game; // handy for testing in the console
+  if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
 
   // everything (pictures + sounds) loads BEFORE the game can start, so nothing changes mid-game
   const startScreen = document.getElementById('start');
