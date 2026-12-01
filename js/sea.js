@@ -728,7 +728,7 @@ class SeaGame {
         if (!b || !b.hit(p.x, p.y)) return false;
         b.sail();
         const n = g.boats.filter(x => x.state !== 'sea').length;
-        g.audio.play('hop', n - 1);
+        g.audio.play('seq-boats', n - 1);
         g.particles.sparkles(b.x, b.y - b.h * 0.4, 8, [255, 236, 190]);
         if (n === 2 && !saidMid) { saidMid = true; setTimeout(() => g.narrate(8, 'prompt'), 2500); }
         return true;
@@ -752,7 +752,7 @@ class SeaGame {
         if (!s || !s.hit(p.x, p.y)) return false;
         s.close();
         const n = g.shells.filter(x => x.closed).length;
-        g.audio.play('shell'); g.audio.play('hop', n - 1);
+        g.audio.play('seq-shells', n - 1); // one sound per shell, growing into a little tune
         g.particles.sparkles(s.x, s.y - 20, 8, [255, 220, 230]);
         // the crab keeps the child company: it scuttles over to every shell that closes
         if (n < g.shells.length) g.crab.walkTo(s.x + 45, s.y + 26);
@@ -821,7 +821,7 @@ class SeaGame {
       const s = q.next();
       if (s && s.hit(p.x, p.y)) {
         s.on = true;
-        g.audio.play('star', g.stars.filter(x => x.on).length - 1);
+        g.audio.play('seq-stars', g.stars.filter(x => x.on).length - 1);
         g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
       }
     };
@@ -892,7 +892,7 @@ class SeaGame {
         const l = q.next();
         if (!l || !l.hit(p.x, p.y)) return false;
         l.on = true;
-        g.audio.play('lantern', g.lamps.filter(x => x.on).length - 1);
+        g.audio.play('seq-lamps', g.lamps.filter(x => x.on).length - 1);
         g.particles.sparkles(l.px, l.py, 10, [255, 200, 120]);
         return true;
       },

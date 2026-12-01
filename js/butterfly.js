@@ -551,7 +551,7 @@ class GardenGame {
         busy = true; f.wig = 0.6;
         g.particles.sparkles(f.head.x, f.head.y, 6, [255, 236, 200], 30);
         g.sendTo(f, () => {
-          g.audio.play('sip', n); n++;
+          g.audio.play('seq-sip', n); n++;
           g.particles.sparkles(f.head.x, f.head.y - 6, 10, [255, 220, 150], 34);
           g.bfly.wig = 0.6;
           setTimeout(() => { f._fed = true; busy = false; }, 900);
@@ -637,7 +637,7 @@ class GardenGame {
         g.sendTo(f, () => {
           g.bfly.wig = 1;
           f.closeTarget = 1;
-          g.audio.play('close', n); n++;
+          g.audio.play('seq-close', n); n++;
           g.particles.sparkles(f.head.x, f.head.y, 12, [240, 220, 255], 40);
           setTimeout(() => { f._closing = false; busy = false; }, 1400);
         });
@@ -663,7 +663,7 @@ class GardenGame {
         busy = true;
         g.sendTo(l, () => {
           l.on = true; g.bfly.wig = 0.8;
-          g.audio.play('lantern', g.lamps.filter(x => x.on).length - 1);
+          g.audio.play('seq-lamps', g.lamps.filter(x => x.on).length - 1);
           g.particles.sparkles(l.px, l.py, 10, [255, 214, 150]);
           setTimeout(() => { busy = false; }, 700);
         }, 70);
@@ -799,7 +799,7 @@ class GardenGame {
       const s = q.next();
       if (s && s.hit(p.x, p.y)) {
         s.on = true;
-        g.audio.play('star', g.stars.filter(x => x.on).length - 1);
+        g.audio.play('seq-stars', g.stars.filter(x => x.on).length - 1);
         g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
       }
     };

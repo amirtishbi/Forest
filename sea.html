@@ -55,6 +55,8 @@
         'stroke-melody', 'boat', 'shell', 'beacon-fill', 'beacon-on', 'turtle', 'plankton', 'drag', 'splash', 'pool', 'sparkle', 'lantern'],
       // files are pre-normalized (no per-file gains); tune = pitch fit of the shared sounds to this world's music key
       tune: { 'stroke-melody': 1.189, calm: 1 },
+      // each row of identical items has its own growing set of notes (sfx/seq-<set>-N.mp3)
+      seq: { boats: 3, shells: 5, lamps: 3, stars: 5 },
       streamGain: 0.05, noDrip: true, noCrickets: true, narrCount: 24,
     };
   </script>

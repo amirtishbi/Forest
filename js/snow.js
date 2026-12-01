@@ -416,10 +416,10 @@ class SnowGame {
       new Ball('snowball-mid', 640, 850, 262, 664, 180, 112, 1),
       new Ball('snowman-head', 730, 846, 262, 574, 94, 98, 2),
     ];
-    this.balls.forEach(b => { b.onArrive = f => { if (!f) { A.play('snowball'); g.particles.sparkles(b.x, b.y - 10, 10, [235, 242, 255]); g.particles.ring(b.x, b.y + b.ht / 2 - 8, [235, 240, 255], 10, 50, 2, 1.6); } }; });
+    this.balls.forEach(b => { b.onArrive = f => { if (!f) { A.play('seq-snowballs', (g._ballN = (g._ballN || 0) + 1) - 1); g.particles.sparkles(b.x, b.y - 10, 10, [235, 242, 255]); g.particles.ring(b.x, b.y + b.ht / 2 - 8, [235, 240, 255], 10, 50, 2, 1.6); } }; });
     this.huddle = [[560, 612, 600, 652, 0], [700, 600, 650, 640, 1], [1020, 612, 700, 654, 2], [1120, 630, 750, 642, 3], [1230, 612, 800, 656, 4]]
       .map(([x, y, tx, ty, i]) => new Waddler(x, y, tx, ty, i));
-    this.huddle.forEach(p => { p.onHome = q => { q.flip = q.i % 2 ? 1 : -1; A.play('huddle', q.i); g.particles.sparkles(q.x, q.y - 60, 6, [255, 240, 220], 30); }; });
+    this.huddle.forEach(p => { p.onHome = q => { q.flip = q.i % 2 ? 1 : -1; A.play('seq-penguins', (g._homeN = (g._homeN || 0) + 1) - 1); g.particles.sparkles(q.x, q.y - 60, 6, [255, 240, 220], 30); }; });
     this.scarf = new Scarf();
     this.scarf.onArrive = f => { this.chick.sleepTarget = 0.6; if (!f) { A.play('calm'); this.particles.sparkles(1012 + this.hugDx, 812, 10, [190, 240, 210]); } };
     this.lanterns = [[1092, 812, 0], [1192, 792, 1], [1288, 772, 2]].map(([x, y, i]) => new IceLantern(x, y, i));
@@ -657,7 +657,7 @@ class SnowGame {
         const l = q.next();
         if (!l || !l.hit(p.x, p.y)) return false;
         l.on = true;
-        g.audio.play('lantern', g.lanterns.filter(x => x.on).length - 1);
+        g.audio.play('seq-lanterns', g.lanterns.filter(x => x.on).length - 1);
         g.particles.sparkles(l.px, l.py, 10, [255, 210, 140]);
         return true;
       },
@@ -764,7 +764,7 @@ class SnowGame {
       const s = q.next();
       if (s && s.hit(p.x, p.y)) {
         s.on = true;
-        g.audio.play('star', g.stars.filter(x => x.on).length - 1);
+        g.audio.play('seq-stars', g.stars.filter(x => x.on).length - 1);
         g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
       }
     };

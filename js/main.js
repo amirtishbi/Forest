@@ -94,7 +94,7 @@ class Game {
     this.bird = new Bird(545, 597, 985, 234, f => { if (!f) { A.play('nest'); this.particles.sparkles(985, 240, 14); } });
     this.basket = new Basket(700, 805);
     this.berryBush = new BerryBush(390, 735);
-    const berryDone = i => f => { if (!f) { A.play('berry', i); this.particles.sparkles(700, 790, 8, [255, 170, 190]); } };
+    const berryDone = i => f => { if (!f) { A.play('seq-berries', i); this.particles.sparkles(700, 790, 8, [255, 170, 190]); } };
     this.berries = [
       new Berry(358, 706, 683, 790, berryDone(0)),
       new Berry(398, 684, 700, 784, berryDone(1)),
@@ -162,7 +162,7 @@ class Game {
       down(p) {
         const f = q.next();
         if (!f || !f.hit(p.x, p.y)) return false;
-        f.tap(); g.audio.play('fold', g.flowers.filter(x => x.tapped).length - 1);
+        f.tap(); g.audio.play('seq-flowers', g.flowers.filter(x => x.tapped).length - 1);
         g.particles.petals(f.hx, f.hy, [255, 196, 70]);
         g.particles.sparkles(f.hx, f.hy, 6);
         return true;
@@ -218,7 +218,7 @@ class Game {
           g.bunny.hopTo(n.x, n.y + (last ? 6 : -4), last, l => {
             if (l) { g.audio.play('burrow'); g.particles.sparkles(n.x, n.y - 10, 10, [230, 220, 255]); }
           });
-          g.audio.play('hop', g.bunny.step);
+          g.audio.play('seq-bunny', g.bunny.step);
           return true;
         }
         return false;
@@ -238,7 +238,7 @@ class Game {
         const l = q.next();
         if (!l || !l.hit(p.x, p.y)) return false;
         l.on = true;
-        g.audio.play('lantern', g.lanterns.filter(x => x.on).length - 1);
+        g.audio.play('seq-lanterns', g.lanterns.filter(x => x.on).length - 1);
         g.particles.sparkles(l.px, l.py, 10, [255, 200, 120]);
         return true;
       },
@@ -329,7 +329,7 @@ class Game {
       const s = q.next();
       if (s && s.hit(p.x, p.y)) {
         s.on = true;
-        g.audio.play('star', g.stars.filter(x => x.on).length - 1);
+        g.audio.play('seq-stars', g.stars.filter(x => x.on).length - 1);
         g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
       }
     };

@@ -34,9 +34,14 @@ const PENTA_HI = [NOTE.G5, NOTE.A5, NOTE.B5, NOTE.D6, NOTE.E6];
    { audio: 'sea/audio/', sfx: [...], sfxGain: {...}, streamGain, noDrip, noCrickets } */
 const WORLD = window.WORLD || {};
 const AUDIO_BASE = WORLD.audio || 'assets/audio/';
-const SFX_FILES = WORLD.sfx || ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'lantern',
+/* step sets: a row of identical items (flowers, stones, penguins, stars…) each gets its own
+   little set of notes that grows with every item — sfx/seq-<set>-1.mp3 … seq-<set>-N.mp3.
+   WORLD.seq = { flowers: 4, stars: 5, … }; play('seq-flowers', i) picks step i (the last one repeats). */
+const SEQ = WORLD.seq || {};
+const SEQ_FILES = Object.entries(SEQ).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => `seq-${k}-${j + 1}`));
+const SFX_FILES = (WORLD.sfx || ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'lantern',
   'calm', 'sparkle', 'star', 'glow', 'drop', 'hoot', 'stroke-melody', 'sigh', 'bubble',
-  'pick', 'dream', 'whisper', 'chime-soft', 'chime-transition', 'breeze', 'stream'];
+  'pick', 'dream', 'whisper', 'chime-soft', 'chime-transition', 'breeze', 'stream']).concat(SEQ_FILES);
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
 const STEP_RATE = [1, 1.122, 1.26, 1.335, 1.498];
 // sounds replaced by a soft chime (pitch steps along the pentatonic scale)
@@ -637,6 +642,10 @@ class AudioManager {
     if (!this.ready || this.silent) return;
     const st = this.stats;
     if (kind === 'surprise' && (this.taskOn || this.voiceOn())) { st.skipped++; return; }
+    if (name.startsWith('seq-')) { // a growing set: step i of the row (already in tune — no pitch steps)
+      const n = SEQ[name.slice(4)] || 1;
+      name = `${name}-${Math.min(Math.max(0, i), n - 1) + 1}`; i = 0;
+    }
     // animal calls (chirp, hoot, hop, sigh…) broke the calm flow → soft chimes instead
     let rate = 0;
     if (name in SFX_SWAP) {

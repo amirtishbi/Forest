@@ -55,6 +55,8 @@
         'stroke-melody', 'sparkle', 'lantern', 'beacon-fill', 'beacon-on', 'drag', 'flutter', 'bloom', 'sip', 'close', 'glow', 'seeds'],
       // files are pre-normalized (no per-file gains); tune = pitch fit of the shared sounds to this world's music key
       tune: { 'stroke-melody': 1, calm: 0.841 },
+      // each row of identical items has its own growing set of notes (sfx/seq-<set>-N.mp3)
+      seq: { sip: 3, close: 5, lamps: 3, stars: 5 },
       streamGain: 0.05, noDrip: true, noCrickets: true, narrCount: 24,
     };
   </script>
