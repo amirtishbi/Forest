@@ -20,7 +20,7 @@ const CONFIG = {
   lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
   lockFadeSec: 8,               // crossfade from the world into the room
   breathIn: 4, breathOut: 6,    // the waves: in 4s (up the sand), out 6s (back to sea)
-  restCycles: 2,                // "breathe with the sea" rest: two full waves
+  restCycles: 1,                // "breathe with the sea" rest: one full wave after the line ends (the light starts with the line)
   holdSec: 3,                   // press-and-hold to light the lighthouse
 };
 
@@ -711,12 +711,12 @@ class SeaGame {
     const g = this;
     const L = (CONFIG.breathIn + CONFIG.breathOut) * CONFIG.restCycles;
     return {
-      before: 4,
+      before: 4, activeWithLine: true,
       focus: () => [],
       hint() {},
       down() { return false; },
-      get done() { return g.state === 'active' && g.t - g.activeAt > L; },
-      force() { g.activeAt = -1e9; },
+      get done() { return g.state === 'active' && g.t > g.narrUntil - 1.2 + L; },
+      force() { g.activeAt = -1e9; g.narrUntil = 0; },
       breathe: true,
     };
   }
@@ -961,7 +961,7 @@ class SeaGame {
   }
   activateTask() {
     const t = this.curTask();
-    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); return; }
+    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); if (t.activeWithLine) this.setState('active'); return; }
     if (this.t >= this.narrUntil) this.setState('active');
   }
   start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
