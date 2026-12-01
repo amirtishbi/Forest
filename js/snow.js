@@ -419,7 +419,8 @@ class SnowGame {
     this.bear = new Bear();
     this.mom = new Sleeper('penguin', 930, 790, 100, 140);
     this.chick = new Sleeper('chick', 1160, 812, 72, 84);
-    this.chickDrag = new Draggable(1160, 812, 1012, 792, { hitR: 70, snap: 160, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    // drag the chick at least half the way and it waddles the rest to mom (two misses → one touch is enough)
+    this.chickDrag = new Draggable(1160, 812, 1012, 792, { hitR: 70, snap: 160, travel: { speed: 60 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
     this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
@@ -546,15 +547,16 @@ class SnowGame {
   dragTask(item, target, before, after, sound) {
     const g = this;
     let cur = null;
-    return {
+    const T = {
       before, after,
       focus: () => {
         const d = item();
-        if (d.done) return [];
+        if (d.done || d.travelling) return [];
         const pts = [];
-        if (d !== cur) pts.push({ x: d.x, y: d.y - 20, r: 56 });
+        if (d !== cur) pts.push({ x: d.x, y: d.y - 20, r: 56, strong: d.tapMode });
         const t = target();
-        pts.push({ x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
+        // tap mode: the place still shows, but softly — and the hand shows a tap, not a drag
+        pts.push(d.tapMode ? { x: t.x, y: t.y, r: t.r, a: 0.5 } : { x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
         return pts;
       },
       down(p) {
@@ -564,10 +566,11 @@ class SnowGame {
         return true;
       },
       move(p) { if (cur) cur.move(p.x, p.y); },
-      up() { if (cur) cur.up(); cur = null; },
+      up() { if (cur) { cur.up(); if (cur.tapMode && !cur.tapHinted) { cur.tapHinted = true; T._acted = false; } } cur = null; },
       get done() { return item().done; },
       force() { item().force(); },
     };
+    return T;
   }
   taskChick() {
     const g = this, t = this.dragTask(() => this.chickDrag, () => ({ x: 1012, y: 792, r: 60 }), 5, 6, 'drag');
@@ -1032,6 +1035,11 @@ class SnowGame {
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
     this.chickDrag.update(dt); this.updateHug(dt);
     this.chick.x = this.chickDrag.x + this.hugDx; this.chick.y = this.chickDrag.y + 40;
+    if (this.chickDrag.travelling) { // a little waddle: rock side to side with a tiny hop on every step
+      const ph = this.t * 9;
+      this.chick.lean = Math.sin(ph) * 0.12;
+      this.chick.y -= Math.abs(Math.sin(ph)) * 4;
+    } else if (this.hugT < 0) this.chick.lean = 0;
     this.scarf.drag.tx = 1012 + this.hugDx; this.scarf.drag.ty = 818;
     this.balls.forEach(b => b.drag.update(dt));
     this.snowman.sleep += (this.snowman.sleepTarget - this.snowman.sleep) * (1 - Math.exp(-dt * 0.6));

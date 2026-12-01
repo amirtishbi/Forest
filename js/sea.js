@@ -464,22 +464,19 @@ class Lighthouse {
 class SeaStar {
   constructor() {
     this.sleep = 0; this.sleepTarget = 0; this.wig = 0;
-    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, onArrive: f => this.onArrive && this.onArrive(f) });
+    // drag it at least half the way and it crawls the rest by itself (two misses → one touch is enough)
+    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, travel: { speed: 105 }, onArrive: f => this.onArrive && this.onArrive(f) });
+    this.cph = 0;
   }
   get x() { return this.drag.x; } get y() { return this.drag.y; }
   get pos() { return { x: this.x, y: this.y - 50 }; }
+  get crawling() { return this.drag.travelling; }
   hit(px, py) { return dist(px, py, this.x, this.y - 30) < 60; }
-  crawl() { this.crawling = true; this.drag.state = 'crawl'; this.cph = 0; }
   update(dt) {
-    if (this.crawling) { // slow, steady crawl with waving arms
-      const d = this.drag, dx = d.tx - d.x, dy = d.ty - d.y, L = Math.hypot(dx, dy), v = 105 * dt;
-      this.cph += dt * 5;
-      if (L <= v) { this.crawling = false; d.x = d.tx; d.y = d.ty; d.state = 'done'; if (d.onArrive) d.onArrive(false); }
-      else { d.x += dx / L * v; d.y += dy / L * v; }
-    }
+    if (this.crawling) this.cph += dt * 5; // slow, steady crawl with waving arms
     this.drag.update(dt); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
   draw(ctx, w) {
-    const lift = this.drag.moving ? 10 : 0, inPool = this.drag.done;
+    const lift = this.drag.moving && !this.crawling ? 10 : 0, inPool = this.drag.done;
     ctx.save();
     ctx.translate(this.x, this.y - lift);
     if (!inPool) { ctx.fillStyle = w.col([120, 90, 60], 0.14); ctx.beginPath(); ctx.ellipse(0, lift + 2, 38, 8, 0, 0, TAU); ctx.fill(); }
@@ -846,15 +843,16 @@ class SeaGame {
   dragTask(item, target, before, after, sound) {
     const g = this;
     let cur = null;
-    return {
+    const T = {
       before, after,
       focus: () => {
         const d = item();
-        if (d.done) return [];
+        if (d.done || d.travelling) return [];
         const pts = [];
-        if (d !== cur) pts.push({ x: d.x, y: d.y - 30, r: 56 });
+        if (d !== cur) pts.push({ x: d.x, y: d.y - 30, r: 56, strong: d.tapMode });
         const t = target();
-        pts.push({ x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
+        // tap mode: the place still shows, but softly — and the hand shows a tap, not a drag
+        pts.push(d.tapMode ? { x: t.x, y: t.y, r: t.r, a: 0.5 } : { x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
         return pts;
       },
       down(p) {
@@ -864,27 +862,15 @@ class SeaGame {
         return true;
       },
       move(p) { if (cur) cur.move(p.x, p.y); },
-      up() { if (cur) cur.up(); cur = null; },
+      up() { if (cur) { cur.up(); if (cur.tapMode && !cur.tapHinted) { cur.tapHinted = true; T._acted = false; } } cur = null; },
       get done() { return item().done; },
       force() { item().force(); },
     };
+    return T;
   }
-  /* the sea star crawls to the pool by itself after one touch — it moves together with the child */
-  taskSeastar() {
-    const g = this, S = this.seastar;
-    return {
-      before: 5, after: 6,
-      focus: () => (S.crawling || S.drag.done ? [] : [{ x: S.x, y: S.y - 30, r: 56, strong: true }]),
-      down(p) {
-        if (S.crawling || S.drag.done || !S.hit(p.x, p.y)) return false;
-        S.crawl(); g.audio.play('drag');
-        g.particles.sparkles(S.x, S.y - 30, 6, [255, 210, 200], 25);
-        return true;
-      },
-      get done() { return S.drag.done; },
-      force() { S.crawling = false; S.drag.force(); },
-    };
-  }
+  /* the sea star: drag it at least halfway to the pool, then it crawls on by itself;
+     after two misses one touch is enough (shared Draggable travel) */
+  taskSeastar() { return this.dragTask(() => this.seastar.drag, () => ({ x: POOL.x, y: POOL.y - 20, r: 60 }), 5, 6, 'drag'); }
   taskBlanket() { return this.dragTask(() => this.blanket.drag, () => ({ x: POOL.x, y: POOL.y - 20, r: 58 }), 14, 15, 'drag'); }
 
   /* --- pier lamps, one at a time --- */

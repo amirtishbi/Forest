@@ -227,7 +227,11 @@ function leafPath(ctx, L, W) {
   ctx.quadraticCurveTo(0, W, -L, 0);
 }
 
-/* ---------- drag helper: magnetic snap + auto-glide ---------- */
+/* ---------- drag helper: magnetic snap + auto-glide ----------
+   opt.travel = { speed, arc } → an animal that finishes the trip by itself:
+   the child drags it at least half the way, lets go, and it walks / flies / crawls
+   the rest in its own way. Two misses (let go before halfway) → tap mode:
+   one touch on the animal and it makes the whole trip on its own. */
 class Draggable {
   constructor(x, y, tx, ty, opt = {}) {
     this.hx = x; this.hy = y;
@@ -236,13 +240,19 @@ class Draggable {
     this.snap = opt.snap || 150;
     this.hitR = opt.hitR || 60;
     this.onArrive = opt.onArrive;
-    this.state = 'idle'; // idle | drag | glide | return | done
+    this.travel = opt.travel || null;
+    this.fails = 0; this.tk = 0;
+    this.state = 'idle'; // idle | drag | glide | travel | return | done
     this.px = x; this.py = y; this.offx = 0; this.offy = 0;
   }
   get done() { return this.state === 'done'; }
-  get moving() { return this.state === 'drag' || this.state === 'glide' || this.state === 'return'; }
-  hit(px, py) { return this.state !== 'done' && this.state !== 'glide' && dist(px, py, this.x, this.y) < this.hitR; }
+  get moving() { return this.state === 'drag' || this.state === 'glide' || this.state === 'return' || this.state === 'travel'; }
+  get travelling() { return this.state === 'travel'; }
+  /** after two misses one touch is enough */
+  get tapMode() { return !!this.travel && this.fails >= 2; }
+  hit(px, py) { return this.state !== 'done' && this.state !== 'glide' && this.state !== 'travel' && dist(px, py, this.x, this.y) < this.hitR; }
   down(px, py) {
+    if (this.tapMode) { this.startTravel(); return; }
     this.state = 'drag';
     this.offx = this.x - px; this.offy = this.y - py;
     this.px = this.x; this.py = this.y;
@@ -255,8 +265,19 @@ class Draggable {
     if (this.state !== 'drag') return;
     const total = dist(this.hx, this.hy, this.tx, this.ty);
     const remain = dist(this.x, this.y, this.tx, this.ty);
+    if (this.travel) { // at least half the way (by the finger, not the magnet) → the animal goes on by itself
+      if (dist(this.px, this.py, this.tx, this.ty) <= total * 0.5) this.startTravel();
+      else { this.state = 'return'; this.fails++; }
+      return;
+    }
     // generous: near the target OR at least halfway there → glide home to target
     this.state = remain < this.snap * 1.15 || remain < total * 0.5 ? 'glide' : 'return';
+  }
+  startTravel() {
+    this.state = 'travel'; this.tk = 0;
+    this.fx = this.x; this.fy = this.y;
+    this.tdur = Math.max(1.4, dist(this.x, this.y, this.tx, this.ty) / this.travel.speed);
+    this.tdir = this.tx >= this.x ? 1 : -1;
   }
   update(dt) {
     if (this.state === 'drag') {
@@ -268,6 +289,15 @@ class Draggable {
       }
       const k = 1 - Math.exp(-dt * 8); // a little floaty, never twitchy
       this.x += (gx - this.x) * k; this.y += (gy - this.y) * k;
+    } else if (this.state === 'travel') {
+      this.tk = Math.min(1, this.tk + dt / this.tdur);
+      const k = this.travel.arc ? ease(this.tk) : smoothWalk(this.tk);
+      this.x = lerp(this.fx, this.tx, k);
+      this.y = lerp(this.fy, this.ty, k) - (this.travel.arc || 0) * Math.sin(Math.PI * k);
+      if (this.tk >= 1) {
+        this.x = this.tx; this.y = this.ty; this.state = 'done';
+        if (this.onArrive) this.onArrive(false);
+      }
     } else if (this.state === 'glide') {
       const k = 1 - Math.exp(-dt * 1.7);
       this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k;
@@ -286,6 +316,14 @@ class Draggable {
     this.x = this.tx; this.y = this.ty; this.state = 'done';
     if (this.onArrive) this.onArrive(true);
   }
+}
+/** walking pace: a soft start and stop, steady in the middle */
+function smoothWalk(t) {
+  const a = 0.18; // ease-in / ease-out share
+  const v = 1 / (1 - a); // top speed so the area is 1
+  if (t < a) return 0.5 * v * t * t / a;
+  if (t > 1 - a) { const u = 1 - t; return 1 - 0.5 * v * u * u / a; }
+  return 0.5 * v * a + v * (t - a);
 }
 
 /* ============================================================
@@ -375,14 +413,14 @@ class Bird {
   constructor(x, y, tx, ty, onArrive) {
     this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0; this.eyes = new Eyes(0.3);
     this.drag = new Draggable(x, y, tx, ty, {
-      snap: 170, hitR: 64,
+      snap: 170, hitR: 64, travel: { speed: 230, arc: 80 }, // flies the rest of the way, in a soft arc
       onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; if (onArrive) onArrive(forced); },
     });
   }
   get pos() { return { x: this.drag.x, y: this.drag.y }; }
   update(dt, w) {
     this.drag.update(dt);
-    if (this.drag.moving) this.flap += dt * 16;
+    if (this.drag.moving) this.flap += dt * (this.drag.travelling ? 22 : 16);
     if (this.inNest) this.nestT += dt;
     const s = (this.inNest && this.nestT > 2.5) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.2));
@@ -394,6 +432,16 @@ class Bird {
     const br = 1 + 0.045 * w.breathe * this.sleep;
     const v = moving ? 0 : w.breath(1.1, this.sleep);
     const lid = Math.max(this.eyes.lid, this.sleep * 2);
+    if (d.travelling && SPR.has('bird')) { // flying: wing beats = a quick soft squash, the body leans into the flight
+      const beat = Math.sin(this.flap);
+      ctx.save();
+      ctx.translate(d.x, d.y + bob);
+      ctx.rotate(d.tdir * (-0.12 + 0.22 * d.tk)); // nose up as it rises, down as it lands
+      ctx.scale(1 + 0.05 * beat, 1 - 0.09 * beat);
+      SPR.drawLive(ctx, w, 'bird', 0, 0, 90, 70, 0, lid);
+      ctx.restore();
+      return;
+    }
     if (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, d.y + bob, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, d.y + bob, 90, 70, v, lid)) return;
     ctx.save();
     ctx.translate(d.x, d.y + bob);

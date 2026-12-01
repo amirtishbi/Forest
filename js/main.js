@@ -176,13 +176,15 @@ class Game {
     const g = this;
     let cur = null;
     const q = this.seq(items, d => d.done);
-    return {
+    const T = {
       focus: () => {
         const d = cur || q.next();
         if (!d) return [];
         const pts = [];
-        if (d !== cur) pts.push({ x: d.x, y: d.y, r: 52, a: q.fade() });
-        targets().forEach(t => pts.push({ x: t.x, y: t.y, r: t.r, weak: !cur, a: cur ? 1 : q.fade() }));
+        if (d.travelling) return [];
+        if (d !== cur) pts.push({ x: d.x, y: d.y, r: 52, a: q.fade(), strong: d.tapMode });
+        // tap mode: the place still shows, but softly — and the hand shows a tap, not a drag
+        targets().forEach(t => pts.push(d.tapMode ? { x: t.x, y: t.y, r: t.r, a: 0.5 } : { x: t.x, y: t.y, r: t.r, weak: !cur, a: cur ? 1 : q.fade() }));
         return pts;
       },
       down(p) {
@@ -193,10 +195,11 @@ class Game {
         return true;
       },
       move(p) { if (cur) cur.move(p.x, p.y); },
-      up() { if (cur) cur.up(); cur = null; },
+      up() { if (cur) { cur.up(); if (cur.tapMode && !cur.tapHinted) { cur.tapHinted = true; T._acted = false; } } cur = null; },
       get done() { return items().every(d => d.done); },
       force() { items().forEach(d => d.force()); },
     };
+    return T;
   }
   taskBird() { return Object.assign(this.dragTask(() => [this.bird.drag], () => [{ x: 985, y: 258, r: 60 }]), { before: 4 }); }
   taskBerries() { return Object.assign(this.dragTask(() => this.berries.map(b => b.drag), () => [{ x: 700, y: 795, r: 60 }]), { before: 5 }); }
