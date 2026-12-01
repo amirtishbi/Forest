@@ -280,7 +280,7 @@ class AudioManager {
         this._ramp(g.gain, gain, now, 4);
         return g;
       };
-      this.breezeFile = loop(this.sfxBuf.breeze, 0.05 + 0.2 * this.windV);
+      this.breezeFile = WORLD.breezeGain === 0 ? null : loop(this.sfxBuf.breeze, 0.05 + 0.2 * this.windV); // 0 = no wind
       this.streamFile = WORLD.streamGain === 0 ? null : loop(this.sfxBuf.stream, WORLD.streamGain || 0.045); // barely there: a hint of water, never over anything
       this._ramp(this.procAmb.gain, 0.0001, now, 4);
       setTimeout(() => { try { this.procAmb.disconnect(); } catch (e) {} }, 4500); // fully off, not just silent
