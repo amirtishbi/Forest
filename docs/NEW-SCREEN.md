@@ -19,6 +19,15 @@
 14. **הכול נטען לפני שמתחילים.** כפתור "התחל" נעול עם מד טעינה עד שכל הציורים והצלילים ירדו; בלחיצה מפענחים את הצלילים ורק אז המשחק רץ — שום דבר לא מתחלף באמצע. קובץ חדש = לרשום ב-`sprites.json` / `SFX_FILES` כדי שייכלל בטעינה.
 15. **ליטוף המסך אף פעם לא המשימה הראשונה בעולם.** קודם לפחות משימה אחת של נגיעה/גרירה, ורק אחריה ליטוף. (ים: כוכב הים → גלים → נשימה; שלג: אפרוח → שלג → נשימה.)
 
+## חוקת הסאונד (1.12.2026) — המנוע אוכף את רובה
+- **שלוש שכבות נפרדות:** קריינות (הכי חזקה; בזמן משפט המוזיקה והרוח יורדות, צליל פעולה בחצי עוצמה, הפתעות שותקות) › צליל (תגובה למגע, פעמונים/נבל) › מוזיקה (שמיכה קבועה, לא מגיבה לילד) › רוח/מים.
+- **צליל פעולה אחד בכל רגע** — צליל חדש מדעיך את הקודם; **אותו צליל לא חוזר לפני שהסתיים** (`play` דואג לבד).
+- **ליטוף = מנגינת ליטוף** (`audio.strokeTouch(amount)` בכל תנועה, `audio.strokeEnd()` בסיום + צליל סיום אחד). לא "ווש", לא פעמונים חוזרים. `sfx/stroke-melody.mp3` ב-D; `WORLD.tune` מתאים גובה לסולם המוזיקה של העולם (וגם ל-`calm`, ב-Dm/F).
+- **לחיצה ממושכת:** צליל אחד בלחיצה, `audio.fadeCurrent()` כשמרפים מוקדם, צליל סיום אחד.
+- **הפתעות** (נגיעה בחיה/ענף/כוכב נופל): `play(name, i, gain, 'surprise')` — שותקות בזמן משימה או קריינות. `setState` מעדכן `audio.taskOn`.
+- **פעמון לפני קריינות רק במעבר שלב** (`'big'`); בשאר המקומות הקול עצמו הוא הסימן.
+- בדיקה: `audio.stats` (plays / overlaps / skipped / duringVoice) בסוף משחק אוטומטי.
+
 ## ציורים (OpenAI, `gpt-image-1.5`, רקע שקוף, איכות medium)
 תיאור סגנון קבוע — מוסיפים לכל תמונה:
 > Children's bedtime storybook illustration, soft gouache and watercolor painting, gentle rounded cute shapes, warm muted earthy colors, soft painted texture, calm and cozy, delicate soft edges, no harsh black outlines, single subject centered, isolated on a fully transparent background, no ground, no shadow, no frame, no text, no letters.
@@ -32,7 +41,8 @@
 ## צלילים (ElevenLabs)
 - אפקטים: `sound-generation`, 1–4 שניות, לכל תיאור להוסיף "quiet, no background". לופים (רקע/רוח/נחל) עם `loop: true`.
 - מוזיקה: Eleven Music, יצירה אחת של 60 שניות, הופכים ללופ עם crossfade של 3 שניות. לבדוק סולם ולהתאים.
-- כל קובץ מנורמל לעוצמה אחידה; עוצמה לכל אפקט ב-`SFX_GAIN` (נמדד, בלי לחתוך שיאים).
+- **כל קובץ מנורמל מראש** עם `tools/normalize.py <world>/audio` (פעולה ‎-26 dB‎, רכים ‎-31‎, תקרה ‎-3‎). אין `sfxGain` בעולמות.
+- אפקטים צלילתיים בלבד: "soft, tonal, gentle attack, no noise, no whoosh". מוזיקה: "soft piano / strings / warm pad, no bells, no celesta, no xylophone".
 - מפתח API ייעודי עם תקרת קרדיטים נמוכה; למחוק בסוף.
 
 ## קריינות
@@ -50,7 +60,7 @@
 - `index.html` — מסך "איפה נרדמים הערב?" עם כרטיס לכל עולם (תמונה ב-`icons/worlds/<עולם>.webp`).
 - כל עולם = דף משלו (גם `snow.html` — השלג, הקוד ב-`js/snow.js`, נכסים ב-`snow/img` ו-`snow/audio`): `forest.html` (היער, הקוד ב-`js/scene.js` + `js/main.js`, נכסים ב-`assets/`), `sea.html` (הים, כל הקוד ב-`js/sea.js`, נכסים ב-`sea/img` ו-`sea/audio`).
 - המשותף: `js/particles.js`, `js/audio.js`, `js/entities.js` (SPR, SkyStar, DreamBubble).
-- עולם חדש מגדיר לפני `audio.js` את `window.WORLD` — תיקיית צלילים, רשימת אפקטים, עוצמות, `streamGain` (הלופ שברקע נקרא `stream`), `noDrip`/`noCrickets`.
+- עולם חדש מגדיר לפני `audio.js` את `window.WORLD` — תיקיית צלילים, רשימת אפקטים, `tune`, `streamGain` (0 = בלי מים) (הלופ שברקע נקרא `stream`), `noDrip`/`noCrickets`.
 - לכל דף עולם כפתור "› עולמות" בחזרה לבחירה.
 - דף ההקלטה: `record.html` = השלג (ברירת מחדל), `record.html?world=sea` = הים, `record.html?world=forest` = היער. עולם חדש = להוסיף אותו ל-`WORLDS` בדף.
 - להוסיף כל קובץ חדש ל-`CORE` ב-`sw.js` ולהעלות את הגרסה.

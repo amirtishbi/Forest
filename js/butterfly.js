@@ -595,13 +595,10 @@ class GardenGame {
           sinceFx = 0;
           g.particles.sparkles(p.x, p.y, 3, [255, 232, 170], 30);
           for (let i = 0; i < 2; i++) g.particles.add({ x: p.x + rand(-16, 16), y: p.y + rand(-10, 10), vx: dx * 0.5 + rand(-12, 12), vy: rand(-22, -6), max: rand(1.6, 2.4), size: rand(2, 3.5), rgb: [255, 230, 160], type: 'spark', drag: 0.97, grav: -4 });
-          if (g.t - (this._strokeAt || 0) > 1.6) {
-            this._strokeAt = g.t; g.audio.play('stroke');
-            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
-          }
         }
+        g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
-        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
+        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
@@ -727,10 +724,10 @@ class GardenGame {
       down(p) {
         if (M().open || dist(p.x, p.y, M().head.x, M().head.y) > 130) return false;
         M().held = true;
-        if (g.t - (this._fillAt || -9) > 3.5) { this._fillAt = g.t; g.audio.play('beacon-fill'); }
+        g.audio.play('beacon-fill');
         return true;
       },
-      up() { M().held = false; },
+      up() { M().held = false; if (!M().open) g.audio.fadeCurrent(); },
       get done() { return inside; },
       force() { M().open = true; M().light = 1; M().k = 1; inside = true; g.bfly.state = 'perch'; g.bfly.show = 1; g.bfly.perchAt(M()); g.bfly.small = 0.8; g.bfly.sleepTarget = 0.5; },
       onUpdate() {
@@ -763,7 +760,6 @@ class GardenGame {
         if (!inSky(p)) return false;
         held = true; last = p; g.spawnLight(p.x, p.y);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
-        if (g.t - (this._snd || -9) > 3) { this._snd = g.t; g.audio.play('glow'); }
         return true;
       },
       move(p) {
@@ -772,14 +768,13 @@ class GardenGame {
         g.lightAcc += d; fx += d;
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 70) { fx = 0; g.spawnLight(p.x, p.y); g.particles.sparkles(p.x, p.y, 2, [210, 220, 255], 24); }
-        if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
-        if (g.t - (this._snd || -9) > 4) { this._snd = g.t; g.audio.play('glow', 0, 0.7); }
+        if (!full) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
         last = p;
       },
       up() { held = false; },
       onUpdate() {
         if (!full && g.lightAcc >= CONFIG.lightNeed) {
-          full = true; g.audio.play('glow');
+          full = true; g.audio.strokeEnd(); g.audio.play('glow');
           // a last little flight of light rises from the moon flower
           for (let i = 0; i < 8; i++) setTimeout(() => g.spawnLight(g.moonflower.head.x + rand(-60, 60), g.moonflower.head.y - rand(0, 60)), i * 260);
         }
@@ -822,7 +817,7 @@ class GardenGame {
   curTask() { return this.phase < 3 ? this.tasks[this.phase][this.taskIdx] : null; }
 
   /* ---------------- flow ---------------- */
-  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; }
+  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; if (this.audio) this.audio.taskOn = s === 'prompt' || s === 'active'; }
   narrate(n, mode = 'soft') {
     const v = this.audio.narrate(n, mode);
     if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
@@ -960,7 +955,7 @@ class GardenGame {
     if (Math.pow((p.x - POND.x) / POND.rx, 2) + Math.pow((p.y - POND.y) / POND.ry, 2) < 1 && this.t - (this._pondAt || -9) > 3) {
       this._pondAt = this.t; this.scene.ripples.push({ x: p.x, y: p.y, k: 0, big: 1 }); this.particles.sparkles(p.x, p.y, 5, [255, 250, 230], 20); return;
     }
-    if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('chime-soft', 4, 0.4); return; }
+    if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('chime-soft', 4, 0.4, 'surprise'); return; }
     this.puff(p, false);
   }
   onMove(p) {
@@ -979,17 +974,17 @@ class GardenGame {
   onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
   puff(p, sound) {
     this.particles.sparkles(p.x, p.y, 4, [255, 240, 210], 25);
-    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper', 0, 1, 'surprise'); }
   }
   blowDandelion() {
     const D = this.dandelion; D.blown = 1;
-    this.audio.play('seeds', 0, 0.8);
+    this.audio.play('seeds', 0, 0.8, 'surprise');
     for (let i = 0; i < 14; i++) this.scene.seeds.push({ x: D.x + rand(-20, 20), y: D.y - 130 + rand(-20, 20), s: rand(0.4, 0.7), ph: rand(0, TAU), tmp: true });
     if (this.scene.seeds.length > 40) this.scene.seeds.splice(7, this.scene.seeds.length - 40);
   }
   shakeWillow() {
     this.willowShake = 1;
-    this.audio.play('chime-soft', 1, 0.4);
+    this.audio.play('chime-soft', 1, 0.4, 'surprise');
     for (let i = 0; i < 14; i++) this.particles.add({ x: 150 + rand(-120, 120), y: 470 + rand(-60, 80), vx: rand(5, 25), vy: rand(10, 40), max: rand(2, 3.2), size: rand(3, 6), rgb: [255, 200, 220], type: 'spark', drag: 0.99, grav: 20 });
   }
   shoot() { this.shooting.push({ x: rand(200, 1300), y: rand(40, 200), k: 0 }); }

@@ -689,13 +689,10 @@ class SeaGame {
           sinceFx = 0;
           g.particles.ring(p.x, p.y + 6, [225, 245, 255], 8, 55, 1.8, 1.8, 0.8);
           g.particles.sparkles(p.x, p.y, 3, [225, 240, 255], 30);
-          if (g.t - (this._strokeAt || 0) > 1.6) {
-            this._strokeAt = g.t; g.audio.play('stroke');
-            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
-          }
         }
+        g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
-        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
+        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
@@ -799,10 +796,10 @@ class SeaGame {
       down(p) {
         if (L().on || !L().hit(p.x, p.y)) return false;
         L().held = true;
-        if (g.t - (this._fillAt || -9) > 3.5) { this._fillAt = g.t; g.audio.play('beacon-fill'); }
+        g.audio.play('beacon-fill');
         return true;
       },
-      up() { L().held = false; },
+      up() { L().held = false; if (!L().on) g.audio.fadeCurrent(); },
       get done() { return L().on; },
       force() { L().force(); },
       onUpdate() {
@@ -915,8 +912,11 @@ class SeaGame {
       }
       g.particles.ring(p.x, p.y, [120, 255, 220], 6, 45, 2.4, 1.6, 0.8);
     };
+    let ended = false;
     const bump = v => {
       g.plank = Math.min(1, g.plank + v);
+      // the sea is full of light: the lullaby lets go, one glowing sound, and it's done
+      if (g.plank >= 1 && !ended) { ended = true; g.audio.strokeEnd(); g.audio.play('plankton'); }
       if (g.plank > 0.55) g.jellies.forEach((j, i) => { if (!j.up) setTimeout(() => { j.up = true; }, i * 1600); });
     };
     return {
@@ -926,7 +926,6 @@ class SeaGame {
         if (!inSea(p)) return false;
         held = true; last = p; glowAt(p, 12); bump(0.1);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
-        if (g.t - (this._snd || -9) > 2.5) { this._snd = g.t; g.audio.play('plankton'); }
         return true;
       },
       move(p) {
@@ -935,7 +934,7 @@ class SeaGame {
         fx += d; bump(d / 3800);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 45) { fx = 0; glowAt(p, 3); }
-        if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
+        if (!ended) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sea-stroke plays the lullaby too
         last = p;
       },
       up() { held = false; },
@@ -948,7 +947,7 @@ class SeaGame {
   curTask() { return this.phase < 3 ? this.tasks[this.phase][this.taskIdx] : null; }
 
   /* ---------------- flow ---------------- */
-  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; }
+  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; if (this.audio) this.audio.taskOn = s === 'prompt' || s === 'active'; }
   narrate(n, mode = 'soft') {
     const v = this.audio.narrate(n, mode);
     if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
@@ -1077,14 +1076,14 @@ class SeaGame {
     if (cur && cur.move && (cur.spent || cur.done)) return;
     if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.bottle.hit(p.x, p.y) && this.bottle.glow < 0.3) {
-      this.bottle.glow = 1; this.audio.play('sparkle', 0, 0.7);
+      this.bottle.glow = 1; this.audio.play('sparkle', 0, 0.7, 'surprise');
       this.particles.sparkles(this.bottle.cx, this.bottle.cy - 20, 10, [255, 230, 170]); return;
     }
     if (this.gull.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.gull.blink()) this.particles.sparkles(this.gull.x, this.gull.y - 30, 4, [255, 245, 225], 20); return; }
     if (this.seastar.hit(p.x, p.y) && this.seastar.drag.done) { this.seastar.wig = 1; this.particles.sparkles(this.seastar.x, this.seastar.y - 30, 5, [255, 210, 200], 25); return; }
     if (p.y > HORIZON + 30 && p.y < SHORE - 30 && this.t - (this._fishAt || -9) > 6 && Math.random() < 0.5) { this._fishAt = this.t; this.jumpFish(p.x, p.y); }
     if (this.turtle.hit(p.x, p.y) && this.t - (this._turtleAt || -9) > 2.5) { // a little hello from the turtle
-      this._turtleAt = this.t; this.turtle.wig = 1; this.audio.play('turtle', 0, 0.8);
+      this._turtleAt = this.t; this.turtle.wig = 1; this.audio.play('turtle', 0, 0.8, 'surprise');
       this.particles.ring(this.turtle.x, this.turtle.y, [225, 245, 255], 10, 45, 2, 1.6); return;
     }
     this.ripple(p, false);
@@ -1107,7 +1106,7 @@ class SeaGame {
     const water = p.y > HORIZON && p.y < SHORE + 20;
     if (water) { this.particles.ring(p.x, p.y, [215, 235, 255], 6, 40, 2.2, 1.4, 0.7); this.particles.ring(p.x, p.y, [215, 235, 255], 2, 26, 2.6, 1, 0.5); }
     this.particles.sparkles(p.x, p.y, 4, water ? [215, 235, 255] : [255, 240, 210], 25);
-    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper', 0, 1, 'surprise'); }
   }
 
   /* ---------------- loop ---------------- */
@@ -1190,7 +1189,7 @@ class SeaGame {
     if (this.dreamAmt > 0.5) this.plank += (0.55 - this.plank) * (1 - Math.exp(-dt * 0.2));
     // a fish jumps now and then; a seagull glides past at sunset
     if (this.running && this.dreamAmt < 0.3 && this.t > this.nextFish) { this.nextFish = this.t + rand(16, 30); this.jumpFish(rand(560, 1250), rand(HORIZON + 60, SHORE - 60), true); }
-    this.fishes = this.fishes.filter(f => { f.k += dt / 1.5; if (f.k >= 1 && !f.landed) { f.landed = true; this.particles.ring(f.x + f.dir * 130, f.y, [230, 245, 255], 6, 40, 1.8, 1.4); if (!f.quiet) this.audio.play('splash', 0, 0.45); } return f.k < 1.2; });
+    this.fishes = this.fishes.filter(f => { f.k += dt / 1.5; if (f.k >= 1 && !f.landed) { f.landed = true; this.particles.ring(f.x + f.dir * 130, f.y, [230, 245, 255], 6, 40, 1.8, 1.4); if (!f.quiet) this.audio.play('splash', 0, 0.45, 'surprise'); } return f.k < 1.2; });
     // the seagull: one slow soaring pass at a time; no new pass once dusk deepens,
     // but a pass that has begun always finishes (it fades away at its end)
     const fl = this.flyer;

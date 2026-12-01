@@ -504,13 +504,10 @@ class SnowGame {
           g.particles.sparkles(p.x, p.y, 4, [235, 245, 255], 34);
           // a few soft flakes swirl off the fingertip and drift down slowly
           for (let i = 0; i < 2; i++) g.particles.add({ x: p.x + rand(-20, 20), y: p.y + rand(-10, 10), vx: (p.x - last.x) * 0.6 + rand(-15, 15), vy: rand(-15, 10), max: rand(1.6, 2.4), size: rand(2, 3.5), rgb: [245, 248, 255], type: 'spark', drag: 0.97, grav: 25 });
-          if (g.t - (this._strokeAt || 0) > 1.6) {
-            this._strokeAt = g.t; g.audio.play('stroke');
-            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
-          }
         }
+        g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
-        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
+        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
@@ -696,10 +693,10 @@ class SnowGame {
       down(p) {
         if (M().gone || dist(p.x, p.y, C().x, C().y) > 140) return false;
         M().held = true;
-        if (g.t - (this._fillAt || -9) > 3.5) { this._fillAt = g.t; g.audio.play('beacon-fill'); }
+        g.audio.play('beacon-fill');
         return true;
       },
-      up() { M().held = false; },
+      up() { M().held = false; if (!M().gone) g.audio.fadeCurrent(); },
       get done() { return M().gone; },
       force() { M().gone = true; M().light = 1; M().k = 1; },
       onUpdate() {
@@ -736,7 +733,6 @@ class SnowGame {
         if (!inSky(p)) return false;
         held = true; last = p; paint(p, 0.12);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
-        if (g.t - (this._snd || -9) > 3) { this._snd = g.t; g.audio.play('aurora'); }
         return true;
       },
       move(p) {
@@ -745,13 +741,12 @@ class SnowGame {
         paint(p, d / 520); fx += d;
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 60) { fx = 0; g.particles.sparkles(p.x, p.y, 2, [150, 255, 200], 26); }
-        if (g.t - (this._note || -9) > 1.4) { this._note = g.t; g.audio.play('leafchime', (this._ni = ((this._ni || 0) + 1) % 5)); }
-        if (g.t - (this._snd || -9) > 4) { this._snd = g.t; g.audio.play('aurora', 0, 0.7); }
+        if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
         last = p;
       },
       up() { held = false; },
       onUpdate() {
-        if (!fill && S.auroraLevel() > 0.8) { fill = true; g.audio.play('aurora'); }
+        if (!fill && S.auroraLevel() > 0.8) { fill = true; g.audio.strokeEnd(); g.audio.play('aurora'); }
         if (fill) for (let i = 0; i < S.NB; i++) S.aur[i] += (1 - S.aur[i]) * 0.01;
       },
       get spent() { return fill; },
@@ -787,7 +782,7 @@ class SnowGame {
   curTask() { return this.phase < 3 ? this.tasks[this.phase][this.taskIdx] : null; }
 
   /* ---------------- flow ---------------- */
-  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; }
+  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; if (this.audio) this.audio.taskOn = s === 'prompt' || s === 'active'; }
   narrate(n, mode = 'soft') {
     const v = this.audio.narrate(n, mode);
     if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
@@ -922,11 +917,11 @@ class SnowGame {
     // little surprises
     if (dist(p.x, p.y, this.branchPos.x, this.branchPos.y) < 120 && this.branchShake < 0.2) { this.shakeBranch(); return; }
     if (this.owl.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.owl.blink()) this.particles.sparkles(this.owl.x, this.owl.y - 40, 4, [255, 245, 225], 20); return; }
-    if (dist(p.x, p.y, this.fox.x, this.fox.y - 30) < 50 && this.fox.wig < 0.2) { this.fox.wig = 1; this.audio.play('flake', 0, 0.6); this.particles.sparkles(this.fox.x, this.fox.y - 40, 6, [255, 236, 210], 25); return; }
-    if (this.hare.on && dist(p.x, p.y, this.hare.x, this.hare.y - 30) < 60) { this.hare.stop = 3; this.audio.play('flake', 1, 0.6); this.particles.sparkles(this.hare.x, this.hare.y - 40, 6, [255, 240, 230], 25); return; }
-    if (this.bear.hit(p.x, p.y) && this.t - (this._bearAt || -9) > 2.5) { this._bearAt = this.t; this.bear.wig = 1; this.audio.play('huddle', 2, 0.6); this.particles.sparkles(this.bear.x, this.bear.y - 120, 6, [255, 244, 230], 30); return; }
+    if (dist(p.x, p.y, this.fox.x, this.fox.y - 30) < 50 && this.fox.wig < 0.2) { this.fox.wig = 1; this.audio.play('flake', 0, 0.6, 'surprise'); this.particles.sparkles(this.fox.x, this.fox.y - 40, 6, [255, 236, 210], 25); return; }
+    if (this.hare.on && dist(p.x, p.y, this.hare.x, this.hare.y - 30) < 60) { this.hare.stop = 3; this.audio.play('flake', 1, 0.6, 'surprise'); this.particles.sparkles(this.hare.x, this.hare.y - 40, 6, [255, 240, 230], 25); return; }
+    if (this.bear.hit(p.x, p.y) && this.t - (this._bearAt || -9) > 2.5) { this._bearAt = this.t; this.bear.wig = 1; this.audio.play('huddle', 2, 0.6, 'surprise'); this.particles.sparkles(this.bear.x, this.bear.y - 120, 6, [255, 244, 230], 30); return; }
     if (this.chickDrag.done && dist(p.x, p.y, this.chickDrag.x, this.chickDrag.y - 20) < 45) { this.chick.wig = 1; this.particles.sparkles(this.chickDrag.x, this.chickDrag.y - 40, 5, [255, 236, 210], 25); return; }
-    if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('flake', 2, 0.6); return; }
+    if (p.y < HORIZON - 40 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('flake', 2, 0.6, 'surprise'); return; }
     this.puff(p, false);
   }
   onMove(p) {
@@ -947,11 +942,11 @@ class SnowGame {
     const ground = p.y > HORIZON;
     if (ground) for (let i = 0; i < 6; i++) this.particles.add({ x: p.x + rand(-12, 12), y: p.y, vx: rand(-30, 30), vy: rand(-60, -20), max: rand(0.8, 1.4), size: rand(4, 8), rgb: [240, 245, 255], type: 'spark', drag: 0.95, grav: 90 });
     this.particles.sparkles(p.x, p.y, 4, [235, 242, 255], 25);
-    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper', 0, 1, 'surprise'); }
   }
   shakeBranch() {
     this.branchShake = 1;
-    this.audio.play('branch', 0, 0.9);
+    this.audio.play('branch', 0, 0.9, 'surprise');
     const bp = this.branchPos;
     for (let i = 0; i < 26; i++) this.particles.add({ x: bp.x + rand(-130, 140), y: bp.y + rand(-10, 40), vx: rand(-10, 25), vy: rand(10, 60), max: rand(1.6, 2.8), size: rand(4, 9), rgb: [245, 248, 255], type: 'spark', drag: 0.99, grav: 60 });
   }

@@ -35,7 +35,7 @@ const PENTA_HI = [NOTE.G5, NOTE.A5, NOTE.B5, NOTE.D6, NOTE.E6];
 const WORLD = window.WORLD || {};
 const AUDIO_BASE = WORLD.audio || 'assets/audio/';
 const SFX_FILES = WORLD.sfx || ['fold', 'chirp', 'nest', 'berry', 'leaf', 'hop', 'burrow', 'lantern',
-  'calm', 'sparkle', 'star', 'glow', 'drop', 'hoot', 'stroke', 'sigh', 'bubble',
+  'calm', 'sparkle', 'star', 'glow', 'drop', 'hoot', 'stroke-melody', 'sigh', 'bubble',
   'pick', 'dream', 'whisper', 'chime-soft', 'chime-transition', 'breeze', 'stream'];
 // gentle pentatonic pitch steps for effects that repeat in a row (1, 2, 3 …)
 const STEP_RATE = [1, 1.122, 1.26, 1.335, 1.498];
@@ -52,7 +52,17 @@ const SFX_SWAP = {
 const AMB_FILE_LEVEL = [0.06, 0.15, 0.3, 0.25];
 /* Mix order (loudest → softest): narration › the child's action sounds › music › ambience.
    Per-file gains bring every effect to the same perceived loudness (measured, peak-safe). */
-const SFX_GAIN = WORLD.sfxGain || {"berry": 4.57, "bubble": 2.21, "burrow": 1.74, "calm": 3.09, "chime-soft": 2.24, "chime-transition": 1.08, "chirp": 1.08, "dream": 1.57, "drop": 1.57, "fold": 4.9, "glow": 1.33, "hoot": 1.17, "hop": 2.37, "lantern": 3.16, "leaf": 0.8, "nest": 2.69, "pick": 1.2, "sigh": 0.27, "sparkle": 1.19, "star": 1.26, "stroke": 1.06, "whisper": 0.86};
+/* Three separate layers, never mixed up:
+     VOICE  — narration: loudest; while it speaks music + ambience dip, action sounds play at half
+              level and surprises stay silent.
+     MUSIC  — the steady "blanket": never reacts to the child.
+     SOUND  — the child's action sounds (+ cues): one at a time, never repeated before it ends.
+   Every effect file is pre-normalized to its target loudness (tools: normalize.py),
+   so per-file gains are 1 unless a world has a documented reason. */
+const SFX_GAIN = WORLD.sfxGain || {};
+// pitch fit of the shared sounds to each world's music key (stroke-melody is in D, calm in D minor / F)
+const TUNE = WORLD.tune || {};
+// "surprise" sounds (free taps on hidden details) only sound when no task and no voice are running
 
 class AudioManager {
   constructor() {
@@ -78,7 +88,15 @@ class AudioManager {
     this.windV = 1;
     this.silent = false;
     this.timer = null;
+    this.taskOn = false;   // set by the world while a task is being offered / played
+    this.voiceEnd = 0;     // ctx time when the current narration line ends
+    this.cur = null;       // the one action sound playing now { src, g, name, end }
+    this.lastPlay = {};    // name|i → ctx time it last started (no repeat before it ends)
+    this.lastActionAt = -9;
+    this.stats = { maxAction: 0, overlaps: 0, duringVoice: 0, plays: 0, skipped: 0 }; // dev audit
   }
+
+  voiceOn() { return !!this.ctx && this.ctx.currentTime < this.voiceEnd; }
 
   /* ---------- setup (must be called from a user gesture) ---------- */
   init() {
@@ -89,9 +107,10 @@ class AudioManager {
 
     this.master = c.createGain();
     this.master.gain.value = 0.0001;
+    // a gentle peak limiter only — it no longer "breathes" on the music when sounds pile up
     const comp = (this.comp = c.createDynamicsCompressor());
-    comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-    comp.attack.value = 0.02; comp.release.value = 0.4;
+    comp.threshold.value = -4; comp.knee.value = 2; comp.ratio.value = 20;
+    comp.attack.value = 0.003; comp.release.value = 0.25;
     this.master.connect(comp);
     comp.connect(c.destination);
 
@@ -257,7 +276,7 @@ class AudioManager {
         return g;
       };
       this.breezeFile = loop(this.sfxBuf.breeze, 0.05 + 0.2 * this.windV);
-      this.streamFile = loop(this.sfxBuf.stream, WORLD.streamGain || 0.045); // barely there: a hint of water, never over anything
+      this.streamFile = WORLD.streamGain === 0 ? null : loop(this.sfxBuf.stream, WORLD.streamGain || 0.045); // barely there: a hint of water, never over anything
       this._ramp(this.procAmb.gain, 0.0001, now, 4);
       setTimeout(() => { try { this.procAmb.disconnect(); } catch (e) {} }, 4500); // fully off, not just silent
       this.recordedBeds = true;
@@ -359,7 +378,7 @@ class AudioManager {
       }
     }
     if (!WORLD.noDrip && now > this.nextDrip) { // a soft drip from the stream now and then
-      if (this.sfxBuf.drop) this.play('drop', 0, 0.12); else this._drop(now + 0.05, 0.012);
+      if (this.sfxBuf.drop) this.play('drop', 0, 0.12, 'surprise'); else this._drop(now + 0.05, 0.012);
       this.nextDrip = now + rand(5, 11);
     }
     const crick = clamp((this.phaseF - 1.6) / 0.8) * (1 - clamp((this.phaseF - 2.7) / 0.4));
@@ -530,32 +549,34 @@ class AudioManager {
     const big = mode === 'big';
     const buf = this.narr[n];
     if (mode === 'prompt' && !buf) return 0;
-    if (mode === 'prompt') {
-      // voice only
-    } else if (big) {
-      if (this.sfxBuf['chime-transition']) this.play('chime-transition');
+    // the only "listen" bell is the phase-change chime; everywhere else the voice itself is the cue
+    if (big) {
+      if (this.sfxBuf['chime-transition']) this.play('chime-transition', 0, 1, 'cue');
       else {
         [NOTE.G5, NOTE.D5, NOTE.B4, NOTE.G4].forEach((f, i) => this._bell(f, now + 0.4 + i * 0.6, 0.08, 4.5));
         this._breathSwell(now + 1);
       }
-    } else if (this.sfxBuf['chime-soft']) {
-      this.play('chime-soft');
-    } else {
-      this._bell(NOTE.D5, now + 0.1, 0.045, 4);
-      this._bell(NOTE.G4, now + 0.6, 0.035, 4.5);
     }
-    const delay = big ? 2.2 : mode === 'prompt' ? 0.3 : 0.9;
-    let hold = big ? 16 : 6;
-    if (buf) {
-      const s = c.createBufferSource();
-      s.buffer = buf; s.connect(this.voice); s.start(now + delay);
-      hold = Math.max(hold, delay + buf.duration + 1.5);
-    }
+    if (!buf) return 0;
+    // a success sound that just started gets a moment before the voice comes in
+    const justActed = now - this.lastActionAt < 1.5;
+    const delay = big ? 2.2 : mode === 'prompt' ? 0.3 : justActed ? 1.2 : 0.4;
+    const s = c.createBufferSource();
+    s.buffer = buf; s.connect(this.voice); s.start(now + delay);
+    this.voiceEnd = now + delay + buf.duration;
+    const hold = Math.max(big ? 16 : 0, delay + buf.duration + 1.2);
+    // voice priority: music dips, ambience dips, a sound still ringing steps back
     this.duck.gain.cancelScheduledValues(now);
     this.duck.gain.setValueAtTime(Math.max(0.0001, this.duck.gain.value), now);
-    this.duck.gain.setTargetAtTime(buf ? 0.55 : 0.75, now, 0.6); // gentle dip under the voice
+    this.duck.gain.setTargetAtTime(0.5, now + delay - 0.3, 0.4);
     this.duck.gain.setTargetAtTime(1, now + hold, 1.5);
-    return buf ? delay + buf.duration : 0;
+    this.amb.gain.cancelScheduledValues(now);
+    this.amb.gain.setTargetAtTime(0.45, now + delay - 0.3, 0.4);
+    this.amb.gain.setTargetAtTime(0.9, now + hold, 1.5);
+    if (this.cur && this.cur.end > now + delay && this.cur.name !== 'chime-transition') {
+      this.cur.g.gain.setTargetAtTime(this.cur.level * 0.4, now + delay - 0.2, 0.3);
+    }
+    return delay + buf.duration;
   }
 
   fadeToSilence(sec = 80) {
@@ -607,8 +628,15 @@ class AudioManager {
 
   /* ---------- sound effects ---------- */
 
-  play(name, i = 0, gain = 1) {
+  /**
+   * kind: 'action' (default) — the child's own touch: one at a time, half level under the voice
+   *       'cue'      — system cue (phase chime): plays as is
+   *       'surprise' — a hidden detail the child found: silent during a task or the voice
+   */
+  play(name, i = 0, gain = 1, kind = 'action') {
     if (!this.ready || this.silent) return;
+    const st = this.stats;
+    if (kind === 'surprise' && (this.taskOn || this.voiceOn())) { st.skipped++; return; }
     // animal calls (chirp, hoot, hop, sigh…) broke the calm flow → soft chimes instead
     let rate = 0;
     if (name in SFX_SWAP) {
@@ -624,8 +652,29 @@ class AudioManager {
       if (name === 'star' || name === 'lantern' || name === 'fold' || name === 'dream') s.playbackRate.value = STEP_RATE[i % 5];
       else if (name === 'berry' || name === 'hop') s.playbackRate.value = rand(0.94, 1.06);
       if (rate) s.playbackRate.value = rate;
+      if (TUNE[name]) s.playbackRate.value *= TUNE[name];
+      const len = buf.duration / s.playbackRate.value;
+      // never the same sound again before it has finished
+      const key = name + '|' + (i % 5);
+      if (kind !== 'cue' && t - (this.lastPlay[key] ?? -99) < len * 0.9) { st.skipped++; return; }
+      this.lastPlay[key] = t;
+      if (kind !== 'cue' && this.voiceOn()) { gain *= 0.5; st.duringVoice++; }
+      // one action sound at a time: the one still ringing fades out softly
+      const prev = this.cur;
+      if (kind !== 'cue' && prev && prev.end > t && prev.name !== 'chime-transition') {
+        st.overlaps++;
+        prev.g.gain.cancelScheduledValues(t);
+        prev.g.gain.setValueAtTime(Math.max(0.0001, prev.g.gain.value), t);
+        prev.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        try { prev.src.stop(t + 0.35); } catch (e) {}
+      }
+      st.plays++;
       const g = this.ctx.createGain();
       g.gain.value = (SFX_GAIN[name] || 1) * gain;
+      if (kind !== 'cue') {
+        this.cur = { src: s, g, name, end: t + len, level: g.gain.value };
+        this.lastActionAt = t;
+      }
       if (name === 'chime-transition') {
         // the phase-change chime felt harsh: quieter, darker (lowpass) and swelling in softly
         const lp = this.ctx.createBiquadFilter();
@@ -738,5 +787,59 @@ class AudioManager {
         this._bell(MELODY[0][(Math.random() * 6) | 0] * 2, t, 0.012, 1.2);
         break;
     }
+  }
+
+  /** the finger let go early: the sound that belonged to that press lets go too */
+  fadeCurrent(sec = 0.6) {
+    const c = this.cur;
+    if (!c || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (c.end <= now) return;
+    c.g.gain.cancelScheduledValues(now);
+    c.g.gain.setValueAtTime(Math.max(0.0001, c.g.gain.value), now);
+    c.g.gain.exponentialRampToValueAtTime(0.0001, now + sec);
+    try { c.src.stop(now + sec + 0.05); } catch (e) {}
+    c.end = now;
+    this.lastPlay[c.name + '|0'] = -99; // pressing again may start it fresh
+  }
+
+  /* ---------- the stroking melody ----------
+     While the finger strokes, a soft lullaby (sfx/stroke-melody.mp3, a seamless loop) rises;
+     when the finger rests it fades, and it picks up where it left off on the next stroke —
+     the touch "plays" the melody. strokeEnd() lets it go for good when the task is done. */
+  strokeTouch(amount = 1) {
+    if (!this.ready || this.silent) return;
+    const buf = this.sfxBuf['stroke-melody'];
+    if (!buf) return;
+    const c = this.ctx, now = c.currentTime;
+    if (!this.melody) {
+      const s = c.createBufferSource(); s.buffer = buf; s.loop = true;
+      s.playbackRate.value = TUNE['stroke-melody'] || 1;
+      const g = c.createGain(); g.gain.value = 0.0001;
+      s.connect(g); g.connect(this.sfx); s.start(now);
+      this.melody = { s, g };
+      // the melody is THE sound of the stroke: anything still ringing steps aside
+      if (this.cur && this.cur.end > now) {
+        this.cur.g.gain.setTargetAtTime(0.0001, now, 0.15);
+        this.cur.end = now;
+      }
+    }
+    const lvl = (SFX_GAIN['stroke-melody'] || 1) * clamp(amount, 0.4, 1) * (this.voiceOn() ? 0.5 : 1);
+    const g = this.melody.g.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.setTargetAtTime(lvl, now, 0.12);        // rises with the touch
+    g.setTargetAtTime(0.0001, now + 0.45, 0.4); // and settles if the finger rests
+    this.lastActionAt = now;
+  }
+
+  strokeEnd(sec = 1.4) {
+    if (!this.melody || !this.ctx) return;
+    const now = this.ctx.currentTime, { s, g } = this.melody;
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + sec);
+    try { s.stop(now + sec + 0.1); } catch (e) {}
+    this.melody = null;
   }
 }

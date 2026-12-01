@@ -293,13 +293,10 @@ class Game {
           sinceFx = 0;
           g.particles.sparkles(p.x, p.y, 3, [220, 230, 255], 30);
           if (Math.random() < 0.7) g.particles.leaf(p.x + rand(-30, 30), p.y + rand(0, 25), g._w.tc(mixRgb([110, 150, 70], [200, 150, 70], Math.random() * 0.4)));
-          if (g.t - (this._strokeAt || 0) > 1.6) { // a soft breath of wind + one quiet note
-            this._strokeAt = g.t; g.audio.play('stroke');
-            g.audio.play('leafchime', this._note = ((this._note || 0) + 1) % 5);
-          }
         }
+        g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
-        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.play('calm'); }
+        if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
@@ -356,6 +353,7 @@ class Game {
   /* ---------------- flow ---------------- */
   setState(s) {
     this.state = s; this.stateT = 0;
+    if (this.audio) this.audio.taskOn = s === 'prompt' || s === 'active';
     if (s === 'active') this.activeAt = this.t;
   }
 
@@ -547,14 +545,14 @@ class Game {
 
   tryEaster(p) {
     if (this.phaseF < 1.9) return false;
-    if (this.owl.hit(p.x, p.y)) { if (this.owl.blink()) this.audio.play('hoot'); return true; }
+    if (this.owl.hit(p.x, p.y)) { if (this.owl.blink()) this.audio.play('hoot', 0, 1, 'surprise'); return true; }
     if (this.mushroom.hit(p.x, p.y)) {
-      this.mushroom.tap(); this.audio.play('glow');
+      this.mushroom.tap(); this.audio.play('glow', 0, 1, 'surprise');
       this.particles.ring(this.mushroom.x, this.mushroom.y - 16, [120, 255, 220], 12, 50, 2.4, 2.5);
       return true;
     }
     if (this.streamStone.hit(p.x, p.y)) {
-      this.audio.play('drop');
+      this.audio.play('drop', 0, 1, 'surprise');
       const s = this.streamStone;
       this.particles.ring(s.x, s.y, [180, 210, 255], 8, 40, 1.8, 1.6);
       this.particles.ring(s.x, s.y, [180, 210, 255], 4, 30, 2.2, 1.2);
@@ -567,7 +565,7 @@ class Game {
     this.particles.ring(p.x, p.y, [200, 215, 255], 6, 45, 2.6, 1.4, 0.7);
     this.particles.ring(p.x, p.y, [200, 215, 255], 2, 28, 3, 1, 0.5);
     this.particles.sparkles(p.x, p.y, 5, [210, 220, 255], 25);
-    if (this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper'); }
+    if (this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper', 0, 1, 'surprise'); }
   }
 
   /* ---------------- loop ---------------- */
