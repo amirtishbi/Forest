@@ -97,6 +97,12 @@ class SeaScene {
       const y = lerp(HORIZON + 30, SHORE - 40, r());
       return { x: -100 + r() * 1800, y, s: 0.35 + 0.65 * (y - HORIZON) / (SHORE - HORIZON), ph: r() * TAU, gone: 0 };
     });
+    // rows of real, rolling waves on the restless sea (they flatten where the child strokes)
+    this.rows = [0.1, 0.22, 0.35, 0.48, 0.61, 0.74, 0.87].map((k, i) => ({
+      y: lerp(HORIZON + 16, SHORE - 46, k), s: 0.3 + 0.75 * k, ph: r() * TAU, sp: (i % 2 ? -1 : 1) * (5 + 6 * k),
+    }));
+    this.FLAT_X0 = -500; this.FLAT_BIN = 40;
+    this.flat = this.rows.map(() => new Float32Array(70)); // 0 = restless … 1 = stroked smooth
     this.sun = { x: 820, y: 360 };
     // outlines of the painted rocks in beach.webp (image px) — the water is never drawn over them
     const ROCKS = [
@@ -239,6 +245,73 @@ class SeaScene {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  flatAt(i, x) {
+    const f = this.flat[i], u = (x - this.FLAT_X0) / this.FLAT_BIN, j = Math.floor(u);
+    if (j < 0 || j >= f.length - 1) return f[clamp(j, 0, f.length - 1)];
+    return lerp(f[j], f[j + 1], u - j);
+  }
+
+  /** how much of the visible sea has been stroked smooth (0…1) */
+  smoothShare() {
+    let sum = 0, n = 0;
+    for (const f of this.flat) for (let j = 0; j < f.length; j++) {
+      const x = this.FLAT_X0 + j * this.FLAT_BIN;
+      if (x < 40 || x > 1560) continue;
+      sum += f[j]; n++;
+    }
+    return n ? sum / n : 1;
+  }
+
+  /** the finger smooths the waves around it */
+  smoothAt(px, py, amt) {
+    this.rows.forEach((row, i) => {
+      const dy = Math.abs(row.y - py) / (95 + 85 * row.s);
+      if (dy >= 1) return;
+      const f = this.flat[i];
+      for (let j = 0; j < f.length; j++) {
+        const dx = Math.abs(this.FLAT_X0 + j * this.FLAT_BIN - px) / 150;
+        if (dx >= 1) continue;
+        f[j] = Math.min(1, f[j] + amt * (1 - dx) * (1 - dy));
+      }
+    });
+  }
+
+  /** rolling waves with white foam caps — clearly "naughty" at first, flat and glassy once stroked */
+  drawWaveRows(ctx, w, choppy) {
+    if (choppy < 0.02) return;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const STEP = 14, X0 = -300, X1 = 1900;
+    this.rows.forEach((row, i) => {
+      const A = 15 * row.s, len = 120 + 110 * row.s, off = w.t * row.sp + row.ph * 60;
+      // waves come in sets: bigger here, smaller there, slowly shifting
+      const amp = x => choppy * (1 - this.flatAt(i, x)) * A * (0.5 + 0.5 * Math.sin(x / 260 + row.ph * 3 + w.t * 0.15) ** 2 + 0.25 * Math.sin(x / 97 + row.ph));
+      const ph = x => (x - off) / len * TAU + Math.sin(w.t * 0.8 + row.ph) * 0.6;
+      // a swell: sharp peaks, long soft troughs
+      const crestY = x => { const v = 0.5 + 0.5 * Math.sin(ph(x)); return row.y + Math.sin(w.t * 1.2 + row.ph + x * 0.004) * 2 - amp(x) * Math.pow(v, 2.2) * 1.6; };
+      // the shaded face of each wave
+      ctx.beginPath();
+      ctx.moveTo(X0, row.y + 10 * row.s);
+      for (let x = X0; x <= X1; x += STEP) ctx.lineTo(x, crestY(x));
+      ctx.lineTo(X1, row.y + 10 * row.s); ctx.closePath();
+      const g = ctx.createLinearGradient(0, row.y - A * 1.6, 0, row.y + 10 * row.s);
+      g.addColorStop(0, rgba(w.tc([70, 150, 170]), 0.5 * choppy)); g.addColorStop(1, rgba(w.tc([70, 150, 170]), 0));
+      ctx.fillStyle = g; ctx.fill();
+      // white foam on the peaks only
+      for (const [lw, a] of [[7 * row.s + 3, 0.18], [3 * row.s + 1.4, 0.65]]) {
+        ctx.lineWidth = lw;
+        let open = false;
+        ctx.beginPath();
+        for (let x = X0; x <= X1; x += STEP / 2) {
+          const v = 0.5 + 0.5 * Math.sin(ph(x)), on = v > 0.62 && amp(x) > A * 0.12;
+          if (on) { const y = crestY(x); if (!open) { ctx.moveTo(x, y); open = true; } else ctx.lineTo(x, y); }
+          else open = false;
+        }
+        ctx.strokeStyle = w.col([255, 252, 244], a * choppy);
+        ctx.stroke();
+      }
+    });
+  }
+
   /** little foam crests — many while the sea is restless, fading as it calms */
   drawCrests(ctx, w, choppy, glow) {
     if (choppy < 0.02) return;
@@ -258,7 +331,7 @@ class SeaScene {
 
   /** the breathing wave that comes up the sand (in) and slides back (out) */
   drawShoreWave(ctx, w, wave, choppy) {
-    const edge = x => SHORE - 18 + 46 * wave + Math.sin(x / 90 + w.t * 0.6) * 5 + Math.sin(x / 37 - w.t * 0.9) * 2 * (1 + choppy);
+    const edge = x => SHORE - 18 + 46 * wave + Math.sin(x / 90 + w.t * 0.6) * 5 + Math.sin(x / 37 - w.t * 0.9) * (2 + 7 * choppy);
     const pat = this._waterPattern(ctx, w);
     ctx.save();
     ctx.beginPath();
@@ -675,11 +748,12 @@ class SeaGame {
         const speed = d / (Math.max(1, p.time - last.time) / 1000);
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
         acc += d * slow; sinceFx += d;
-        g.calm = clamp(acc / NEED);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         // a smooth, glassy sheen is left on the water where the hand passed
         g._sheenD = (g._sheenD || 0) + d;
         if (g._sheenD > 40) { g._sheenD = 0; g.sheen.push({ x: p.x, y: p.y, a: 1 }); }
+        // the waves under the finger flatten into smooth water
+        g.scene.smoothAt(p.x, p.y, 0.045 * Math.min(d, 60) / 10 * slow);
         // the crests near the finger melt into smooth water
         for (const c of g.scene.crests) {
           const x = ((c.x + g.t * 8 * c.s + 400) % 2400) - 400;
@@ -693,13 +767,15 @@ class SeaGame {
           g.particles.ring(p.x, p.y + 6, [225, 245, 255], 8, 55, 1.8, 1.8, 0.8);
           g.particles.sparkles(p.x, p.y, 3, [225, 240, 255], 30);
         }
+        // done when most of the sea is smooth — what the child sees is what counts
+        g.calm = Math.max(clamp(acc / (NEED * 3)), clamp(g.scene.smoothShare() / 0.7));
         g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = NEED; g.scene.crests.forEach(c => { c.gone = 1; }); },
+      force() { g.calm = 1; acc = NEED; g.scene.crests.forEach(c => { c.gone = 1; }); g.scene.flat.forEach(f => f.fill(1)); },
     };
   }
 
@@ -1136,6 +1212,8 @@ class SeaGame {
     this.particles.ring(x - dir * 65, y, [230, 245, 255], 6, 40, 1.8, 1.4);
   }
   get choppy() { return (1 - this.calm) * (this.dreamAmt > 0.5 ? 0 : 1); }
+  /** how much of the wave rows is still up: local strokes do most of it, the rest settles as the task ends */
+  get waveRest() { return (this.calmShow === undefined ? 1 : this.calmShow) * (this.dreamAmt > 0.5 ? 0 : 1); }
 
   update(dt) {
     this.t += dt;
@@ -1159,6 +1237,9 @@ class SeaGame {
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     this.wave = waveAt(this.t);
+    // once the stroking is done the last waves lie down over ~2.5s
+    const cTarget = this.calm >= 1 ? 0 : 1;
+    this.calmShow = this.calmShow === undefined ? 1 : this.calmShow + (cTarget - this.calmShow) * (1 - Math.exp(-dt * 1.3));
     // the sound of the sea breathes with the waves
     const sf = this.audio.streamFile;
     if (sf && this.t - (this._bedAt || 0) > 0.2) {
@@ -1167,7 +1248,7 @@ class SeaGame {
       sf.gain.setTargetAtTime(base * (0.45 + 0.75 * this.wave) * (0.8 + 0.4 * this.choppy), this.audio.ctx.currentTime, 0.4);
     }
     const w = (this._w = this.view());
-    const rock = 0.35 + 0.65 * this.choppy;
+    const rock = 0.35 + 1.6 * this.choppy;
     this.boats.forEach(b => b.update(dt, w, rock));
     this.shells.forEach(s => s.update(dt));
     this.crab.update(dt, w);
@@ -1236,7 +1317,7 @@ class SeaGame {
       drawGlow(ctx, s.x - wob * 0.6, ry + 8, 14 * s.lit, [235, 240, 255], 0.3 * s.lit);
     }
     ctx.globalCompositeOperation = 'source-over';
-    S.drawCrests(ctx, w, this.choppy * (1 - clamp(this.phaseF - 0.5)) + 0.0);
+    S.drawWaveRows(ctx, w, this.waveRest * (1 - clamp(this.phaseF - 0.5)));
     ctx.restore();
 
     SPR.draw(ctx, w, 'pier', 245, 640 - 102, 440, 205);
