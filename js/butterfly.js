@@ -1055,6 +1055,7 @@ class GardenGame {
     const S = this.scene;
     const task = this.curTask();
     const resting = task && task.breathe && (this.state === 'active' || this.state === 'pause');
+    this.breathJoin = resting; this.breathLead = 2 * this.breath - 1; // the fairy and the snail breathe with the wings
     this.bfly.breath = resting ? this.breath : null;
     // on every out-breath a little puff of golden dust leaves the wings
     const out = this._prevBreath !== undefined && this.breath < this._prevBreath;

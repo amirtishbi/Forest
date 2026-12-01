@@ -349,7 +349,7 @@ class Sleeper {
     const eyes = this.eyes || (this.eyes = new Eyes((this.x * 0.013) % 2));
     // a tap = a slow blink; the owl is a night bird, only a little sleepy
     const lid = Math.max(eyes.at(w, this.name === 'owl' ? 0.6 : 1), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
-    const still = this.state === 'walk' || this.squeeze;
+    const still = this.state === 'walk' || (this.squeeze || 0) > 0.002; // (the hug's sine leaves a tiny squeeze behind — that's not 'still')
     SPR.drawLivePair(ctx, w, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
     ctx.restore();
   }
@@ -1097,11 +1097,17 @@ class SnowGame {
     // the bear's breathing rest: a puff of steam on every out-breath
     const task = this.curTask();
     const resting = task && task.breathe && (this.state === 'active' || this.state === 'pause');
+    this.breathJoin = resting; this.breathLead = 2 * this.breath - 1; // everyone awake breathes with the little bear
     const out = this._prevBreath !== undefined && this.breath < this._prevBreath;
     if (resting && out && this.t - (this._steamAt || -9) > 0.35) {
       this._steamAt = this.t;
       const n = this.bear.sleep > 0.5 ? { x: this.bear.x - 70, y: this.bear.y - 50 } : this.bear.nose;
       this.particles.add({ x: n.x + rand(-4, 4), y: n.y, vx: rand(-22, -8), vy: rand(-16, -8), max: rand(2.2, 3.2), size: rand(10, 16), rgb: [250, 252, 255], type: 'spark', drag: 0.985, a: 0.35 });
+      // mother and chick breathe out with him — a smaller puff from each beak
+      for (const [c, dx, dy, k] of [[this.mom, 5, -112, 0.8], [this.chick, 0, -40, 0.6]]) {
+        if (c.sleep > 0.5) continue;
+        this.particles.add({ x: c.x + dx + rand(-3, 3), y: c.y + dy, vx: rand(-7, 7), vy: rand(-14, -7), max: rand(2, 2.8), size: rand(9, 13) * k, rgb: [250, 252, 255], type: 'spark', drag: 0.985, a: 0.3 });
+      }
     }
     this._prevBreath = this.breath;
 

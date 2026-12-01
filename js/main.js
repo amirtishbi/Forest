@@ -628,6 +628,9 @@ class Game {
     if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
+    // the long breathing light between stages (4s in / 4s out): the animals breathe with it
+    this.breathJoin = this.cueT >= 0 && this.cueLen >= 16 && this.cueT < this.cueLen - 1.5;
+    this.breathLead = this.breathJoin ? -Math.cos((this.cueT / 8) * TAU) : null;
     if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
     if (this.lastLineAt && this.t >= this.lastLineAt) { this.lastLineAt = 0; this.narrate(NARRATION.last); }
     // after the last line: straight into the locked good-night room (music keeps playing)

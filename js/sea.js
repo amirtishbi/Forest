@@ -1237,6 +1237,11 @@ class SeaGame {
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     this.wave = waveAt(this.t);
+    { // "breathe with the sea": the turtle, the crab, the sea star and the gull breathe with the waves
+      const task = this.curTask();
+      this.breathJoin = !!(task && task.breathe && (this.state === 'active' || this.state === 'pause'));
+      this.breathLead = 2 * this.wave - 1;
+    }
     // once the stroking is done the last waves lie down over ~2.5s
     const cTarget = this.calm >= 1 ? 0 : 1;
     this.calmShow = this.calmShow === undefined ? 1 : this.calmShow + (cTarget - this.calmShow) * (1 - Math.exp(-dt * 1.3));
