@@ -1,9 +1,9 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-v53';
+const CACHE = 'goodnight-v54';
 const CORE = [
-  './', './index.html', './forest.html', './sea.html', './snow.html', './butterfly.html', './style.css', './manifest.json',
-  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/butterfly.js', './js/nightlock.js',
-  './icons/worlds/forest.webp', './icons/worlds/sea.webp', './icons/worlds/snow.webp', './icons/worlds/butterfly.webp', './menu/audio/music.mp3', './menu/audio/narration-1.mp3', './menu/audio/narration-2.mp3', './menu/audio/narration-3.mp3',
+  './', './index.html', './forest.html', './sea.html', './snow.html', './butterfly.html', './mountain.html', './style.css', './manifest.json',
+  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/butterfly.js', './js/mountain.js', './js/nightlock.js',
+  './icons/worlds/forest.webp', './icons/worlds/sea.webp', './icons/worlds/snow.webp', './icons/worlds/butterfly.webp', './icons/worlds/mountain.webp', './menu/audio/music.mp3', './menu/audio/narration-1.mp3', './menu/audio/narration-2.mp3', './menu/audio/narration-3.mp3',
   './menu/room-wall.webp', './menu/room-window.webp', './menu/room-lamp.webp', './menu/room-shelf.webp', './menu/room-spines.webp',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

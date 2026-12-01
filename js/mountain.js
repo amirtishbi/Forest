@@ -1,0 +1,1374 @@
+'use strict';
+/* ============================================================
+   לילה טוב להר — Goodnight Mountain · world 5 on the same engine
+   One big, steady mountain; the seasons pass over it through the
+   evening: spring → summer (sunset) → autumn (dusk) → winter (night).
+   (uses particles.js, audio.js, entities.js helpers: SPR,
+   Draggable, SkyStar, DreamBubble, drawGlow …)
+   Virtual world 1600 × 900.
+   ============================================================ */
+
+const CONFIG = {
+  W: 1600, H: 900,
+  pauseAfterAction: 4,
+  handAgainAfter: 20,
+  stepGap: 2.5,
+  introDelay: 1.5,
+  transitionSec: [12, 12, 22],
+  dreamLastLineAfter: 30,       // narration 24 (after the long dream-entry line 23)
+  nightlightMinutes: 20,
+  lockAfterLastLine: 3,
+  lockFadeSec: 8,
+  breathIn: 4, breathOut: 6,    // be a mountain: in 4s, out 6s
+  restCycles: 1,                // rest: one full breath after the line ends (the cue starts with the line)
+  holdSec: 3.5,                 // press-and-hold the mountain while the clouds pass
+  meltSec: 4,
+};
+
+/* 24 narration points (mountain/audio/narration-N.mp3)
+    1 פתיחה             2 לפני השלג          3 אחרי השלג + לפני הניצנים   4 עוד ניצן      5 אחרי הניצנים
+    6 לפני הלטאה (קיץ)   7 אחרי הלטאה          8 נשימה — להיות הר
+    9 מעבר לסתיו + ליטוף הרוח               10 אחרי הרוח
+   11 לפני הבלוטים       12 אחרי הבלוטים       13 לפני שמיכת העלים          14 אחרי השמיכה
+   15 לפני העננים        16 אחרי העננים        17 גם אצלנו עובר ענן
+   18 מעבר לחורף + הדוב  19 אחרי הדוב          20 לפני השלג (ליטוף)        21 אחרי השלג
+   22 לפני הכוכבים
+   23 כניסה לחלום        24 סיום */
+const NARRATION = { open: 1, transition: [9, 18, 23], last: 24 };
+
+const HORIZON = 470;     // taps above this count as "sky"
+const BG = { x0: -50, w: 1700, y0: -60 }; // the painted mountain (1536 × 1024) in world units
+const BK = BG.w / 1536;
+const PEAK = { x: 808, y: 136 };
+const IX = x => BG.x0 + x * BK, IY = y => BG.y0 + y * BK;
+// the little stream down the left slope (painted in the picture), in world units
+const STREAM = [[722, 248], [700, 268], [690, 292], [662, 322], [642, 350], [620, 380], [584, 402], [556, 424],
+  [520, 446], [480, 470], [432, 500], [400, 522], [372, 546], [346, 570]].map(([x, y]) => ({ x: IX(x), y: IY(y) }));
+
+const PAL = [
+  { skyTop: '#9c8cc8', skyMid: '#f3b18c', skyBot: '#ffe2b0', tint: [255, 246, 232] },
+  { skyTop: '#33296a', skyMid: '#8a5c96', skyBot: '#e7a08a', tint: [204, 170, 196] },
+  { skyTop: '#060b2a', skyMid: '#111c4e', skyBot: '#2c3e7c', tint: [126, 140, 202] },
+  { skyTop: '#03071c', skyMid: '#0a1440', skyBot: '#1c2a5e', tint: [102, 114, 176] },
+].map(p => { const o = {}; for (const k in p) o[k] = Array.isArray(p[k]) ? p[k] : hexRgb(p[k]); return o; });
+function getPalette(f) {
+  f = clamp(f, 0, 3);
+  const i = Math.min(2, Math.floor(f)), t = f - i, A = PAL[i], B = PAL[i + 1], o = {};
+  for (const k in A) o[k] = mixRgb(A[k], B[k], t);
+  return o;
+}
+SPR.depth.mountain = 1.5; SPR.depth['mountain-autumn'] = 1.5; SPR.depth['mountain-winter'] = 1.3;
+SPR.depth.tree = 1.5; SPR.depth['tree-autumn'] = 1.5; SPR.depth.cave = 1.4; SPR.depth.rock = 1.4;
+
+function breathAt(t) { // 0 (out) … 1 (in)
+  const L = CONFIG.breathIn + CONFIG.breathOut, c = ((t % L) + L) % L;
+  return c < CONFIG.breathIn ? ease(c / CONFIG.breathIn) : 1 - ease((c - CONFIG.breathIn) / CONFIG.breathOut);
+}
+
+function drawHand(ctx, x, y, s = 1, a = 1, press = 0) {
+  if (a <= 0.01) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s * (press ? 0.92 : 1), s * (press ? 0.92 : 1));
+  ctx.rotate(-0.25);
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(255,250,240,0.95)';
+  ctx.strokeStyle = 'rgba(120,90,80,0.55)';
+  ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
+  const rr = (x0, y0, w0, h0, r) => { ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + w0, y0, x0 + w0, y0 + h0, r); ctx.arcTo(x0 + w0, y0 + h0, x0, y0 + h0, r); ctx.arcTo(x0, y0 + h0, x0, y0, r); ctx.arcTo(x0, y0, x0 + w0, y0, r); ctx.closePath(); };
+  ctx.beginPath(); rr(-7, 0, 14, 36, 7); rr(-8, 24, 40, 34, 12); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-10, 40, 7, 12, -0.5, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, 30); ctx.lineTo(6, 38); ctx.moveTo(16, 30); ctx.lineTo(16, 38); ctx.moveTo(25, 31); ctx.lineTo(25, 38);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function groundShadow(ctx, w, x, y, rx, ry = 8, a = 0.16) {
+  ctx.fillStyle = w.col([90, 80, 60], a);
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
+}
+
+/* dream symbols of this world */
+DreamBubble.prototype._acorn = function (ctx, w) { ctx.rotate(Math.sin(w.t * 0.7) * 0.2); SPR.draw(ctx, null, 'acorn', 0, 0, 22, 30); };
+DreamBubble.prototype._flower = function (ctx, w) { ctx.rotate(Math.sin(w.t * 0.6) * 0.15); SPR.draw(ctx, null, 'flower', 0, 2, 32, 36); };
+DreamBubble.prototype._leaf = function (ctx, w) { ctx.translate(Math.sin(w.t * 0.8) * 3, 0); ctx.rotate(-0.4 + Math.sin(w.t * 0.7) * 0.25); SPR.draw(ctx, null, 'leaf', 0, 0, 28, 32); };
+
+/* ============================================================
+   Scene — sky, sun/moon, the mountain through the seasons
+   ============================================================ */
+class MountainScene {
+  constructor() {
+    const r = seeded(20261201);
+    this.bgStars = Array.from({ length: 170 }, () => ({ x: -500 + r() * 2600, y: -300 + r() * 700, s: 0.6 + r() * 1.6, ph: r() * TAU }));
+    this.clouds = [
+      { x: 80, y: 150, s: 0.9, v: 6, k: 0 }, { x: 560, y: 70, s: 0.7, v: 5, k: 1 },
+      { x: 1350, y: 120, s: 0.85, v: 7, k: 0 }, { x: 1900, y: 210, s: 0.7, v: 6, k: 1 },
+    ];
+    this.sun = { x: 1265, y: 250, a: 1 };
+    // winter, bin by bin: the snow settles where the child strokes the sky
+    this.NB = 40; this.SX0 = -100; this.SBW = 1800 / 40;
+    this.snowT = new Float32Array(this.NB); this.snow = new Float32Array(this.NB);
+    this.flakes = Array.from({ length: 120 }, () => ({ x: r() * 2000 - 200, y: r() * 1000 - 100, s: 0.3 + r() * 0.9, ph: r() * TAU }));
+    this.shimmer = [];
+  }
+
+  drawSky(ctx, w) {
+    const p = w.pal;
+    const g = ctx.createLinearGradient(0, -250, 0, 520);
+    g.addColorStop(0, rgba(p.skyTop)); g.addColorStop(0.55, rgba(p.skyMid)); g.addColorStop(1, rgba(p.skyBot));
+    ctx.fillStyle = g;
+    ctx.fillRect(-1500, -3000, 4600, 4200);
+  }
+  drawBgStars(ctx, w) {
+    const vis = clamp((w.phaseF - 1.1) / 1.3) * (1 - 0.6 * w.overcast);
+    if (vis <= 0) return;
+    for (const s of this.bgStars) {
+      const tw = 0.6 + 0.4 * Math.sin(w.t * (0.6 + s.s * 0.4) + s.ph);
+      drawGlow(ctx, s.x, s.y, 3 + s.s * 2.5, [220, 228, 255], vis * tw * 0.8);
+    }
+  }
+  drawClouds(ctx, w) {
+    const a = 0.85 * (1 - clamp((w.phaseF - 0.9) / 1.6)) + 0.1;
+    ctx.save(); ctx.globalAlpha = a;
+    for (const c of this.clouds) {
+      const x = ((c.x + w.t * c.v + 700) % 2900) - 700;
+      const y = c.y + Math.sin(w.t * 0.15 + c.x) * 4;
+      const wd = (c.k ? 320 : 290) * c.s;
+      SPR.draw(ctx, w, c.k ? 'cloud-2' : 'cloud-1', x, y, wd, wd * 0.6);
+    }
+    ctx.restore();
+  }
+  drawSun(ctx, w) {
+    if (w.phaseF >= 1.2) { this.sun.a = 0; return; }
+    const a = 1 - clamp(w.phaseF / 1.15);
+    const sx = this.sun.x, sy = 230 + 90 * w.sunSink + 220 * clamp(w.phaseF);
+    this.sun.y = sy; this.sun.a = a;
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, sx, sy, 480, [255, 190, 150], 0.45 * a);
+    drawGlow(ctx, sx, sy, 170, [255, 228, 190], 0.7 * a);
+    ctx.globalCompositeOperation = 'source-over';
+    const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 56);
+    g.addColorStop(0, `rgba(255,248,226,${a})`); g.addColorStop(1, `rgba(255,190,150,${a})`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, sy, 52, 0, TAU); ctx.fill();
+  }
+
+  /** one season layer of the painting, mirrored to the sides for wide screens */
+  layer(ctx, im, a) {
+    if (!im || a <= 0.005) return;
+    const dh = im.height * (BG.w / im.width);
+    ctx.save(); ctx.globalAlpha *= Math.min(1, a);
+    ctx.drawImage(im, BG.x0, BG.y0, BG.w, dh);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side < 0 ? BG.x0 : BG.x0 + BG.w * 2, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(im, 0, BG.y0, BG.w, dh);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  snowAt(x) {
+    const f = (x - this.SX0) / this.SBW - 0.5, i = Math.floor(f), t = f - i;
+    const a = this.snow[clamp(i, 0, this.NB - 1)], b = this.snow[clamp(i + 1, 0, this.NB - 1)];
+    return clamp(lerp(a, b, ease(clamp(t))));
+  }
+  snowLevel() { let s = 0; for (let i = 4; i < 36; i++) s += this.snow[i]; return s / 32; }
+  img(w, name) { return SPR.has(name) ? (w.tint ? SPR.tinted(name, w.tint) : SPR.img[name]) : null; }
+
+  /** a soft snow cap on the peak (spring): the winter painting through a round, feathered mask */
+  cap(w) {
+    const src = this.img(w, 'mountain-winter');
+    if (!src) return null;
+    const q = w.tint.map(c => Math.round(c / 12)).join(',');
+    if (this._cap && this._capKey === q) return this._cap;
+    const c = this._cap || (this._cap = document.createElement('canvas'));
+    c.width = src.width; c.height = Math.round(src.height * 0.5);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    const gr = g.createRadialGradient(775, 150, 40, 775, 210, 230);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
+    this._capKey = q;
+    return c;
+  }
+
+  drawLand(ctx, w, autumn, capA) {
+    const spring = this.img(w, 'mountain'), fall = this.img(w, 'mountain-autumn'), winter = this.img(w, 'mountain-winter');
+    if (autumn < 0.995) this.layer(ctx, spring, 1);
+    if (autumn > 0.005) this.layer(ctx, fall, autumn);
+    // spring: the last snow on the peak (melts at the child's touch)
+    if (capA > 0.005) {
+      const c = this.cap(w);
+      if (c) {
+        ctx.save(); ctx.globalAlpha = capA;
+        // the cap shrinks toward the very top as it melts
+        const s = lerp(0.82, 1, capA), cx = IX(775), cy = IY(130);
+        ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);
+        ctx.drawImage(c, BG.x0, BG.y0, BG.w, c.height * BK);
+        ctx.restore();
+      }
+    }
+    // winter: the snow settles strip by strip where the child stroked the sky
+    const lvl = this.snowLevel();
+    if (lvl > 0.995) { this.layer(ctx, winter, 1); return; }
+    if (!winter || Math.max(...this.snow) < 0.005) return;
+    const iw = winter.width, ih = winter.height, k = BG.w / iw, dh = ih * k, SW = 20;
+    ctx.save();
+    for (let x = BG.x0; x < BG.x0 + BG.w; x += SW) {
+      const a = this.snowAt(x + SW / 2);
+      if (a < 0.005) continue;
+      ctx.globalAlpha = a;
+      const sx = (x - BG.x0) / k;
+      ctx.drawImage(winter, sx, 0, SW / k + 0.6, ih, x, BG.y0, SW + 0.6, dh);
+    }
+    ctx.restore();
+    // the mirrored sides follow the snow at the edges
+    const edge = Math.min(this.snowAt(BG.x0 + 30), this.snowAt(BG.x0 + BG.w - 30));
+    if (edge > 0.005) {
+      ctx.save(); ctx.globalAlpha = edge;
+      for (const side of [-1, 1]) {
+        ctx.save(); ctx.translate(side < 0 ? BG.x0 : BG.x0 + BG.w * 2, 0); ctx.scale(-1, 1);
+        ctx.drawImage(winter, 0, BG.y0, BG.w, dh); ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** soft glints running down the stream (always a little motion in the picture) */
+  updateStream(dt, on) {
+    if (on > 0.05 && Math.random() < dt * 5 * on) this.shimmer.push({ k: 0, v: rand(0.07, 0.11), o: rand(-5, 5) });
+    this.shimmer = this.shimmer.filter(s => (s.k += dt * s.v) < 1);
+  }
+  streamAt(k) {
+    const f = k * (STREAM.length - 1), i = Math.min(STREAM.length - 2, Math.floor(f)), t = f - i;
+    return { x: lerp(STREAM[i].x, STREAM[i + 1].x, t), y: lerp(STREAM[i].y, STREAM[i + 1].y, t) };
+  }
+  drawStream(ctx, w, on) {
+    if (on < 0.01) return;
+    for (const s of this.shimmer) {
+      const p = this.streamAt(s.k), a = Math.sin(Math.PI * s.k) * on;
+      drawGlow(ctx, p.x + s.o, p.y, 9, w.tc([230, 245, 255]), 0.55 * a);
+    }
+  }
+
+  updateFlakes(dt, w) {
+    for (const f of this.flakes) {
+      f.x += (12 * f.s + Math.sin(w.t * 0.6 + f.ph) * 16) * dt;
+      f.y += 34 * (0.5 + f.s * 0.6) * dt;
+      if (f.y > 960) { f.y = -40 - Math.random() * 60; f.x = Math.random() * 2000 - 300; }
+      if (f.x > 1850) f.x -= 2200;
+    }
+  }
+  drawFlakes(ctx, w, amt) {
+    if (amt <= 0.01) return;
+    for (const f of this.flakes) {
+      const a = amt * (0.4 + 0.5 * f.s);
+      if (f.s > 1.0) {
+        ctx.save(); ctx.globalAlpha = Math.min(1, a); ctx.translate(f.x, f.y); ctx.rotate(w.t * 0.4 + f.ph);
+        SPR.draw(ctx, null, 'snowflake', 0, 0, 15 * f.s, 15 * f.s); ctx.restore();
+      } else drawGlow(ctx, f.x, f.y, 3 + f.s * 5, [245, 248, 255], Math.min(1, a * 0.9));
+    }
+  }
+}
+
+/* ============================================================
+   Entities
+   ============================================================ */
+/* living characters of the mountain (eyes in sprite pixels, see LIVE in entities.js; the hedgehog comes from the forest) */
+Object.assign(LIVE, {
+  rabbit: { eyes: [[91, 131, 15, 16, 1.32]], belly: 0.7 },
+  lizard: { eyes: [[87, 83, 16, 16, 1.35]], belly: 0.62 },
+  squirrel: { eyes: [[77, 142, 14, 14, 1.38]], belly: 0.62 },
+  bear: { eyes: [[28, 133, 7, 9, 1.5], [103, 149, 10, 12, 1.45]], belly: 0.62 },
+});
+
+/** an animal with an awake + asleep painting (faces left as painted; flip = -1 faces right) */
+class Critter {
+  constructor(name, x, y, wd, ht) {
+    Object.assign(this, { name, x, y, wd, ht });
+    this.sleep = 0; this.sleepTarget = 0; this.blinkT = 0; this.wig = 0; this.flip = 1; this.scale = 1; this.lean = 0; this.lift = 0;
+    this.go = null; this.eyes = new Eyes((x * 0.013) % 2);
+  }
+  get pos() { return { x: this.x, y: this.y - this.ht * this.scale * 0.95 }; }
+  get moving() { return !!this.go; }
+  hit(px, py) { return dist(px, py, this.x, this.y - this.ht * 0.5) < Math.max(55, this.ht * 0.6); }
+  blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
+  /** hop/run to (tx, ty) in `dur` seconds with `hops` little jumps */
+  moveTo(tx, ty, dur, hops = 3, h = 26, done) {
+    this.go = { x0: this.x, y0: this.y, tx, ty, k: 0, dur, hops, h, done };
+    if (Math.abs(tx - this.x) > 4) this.flip = tx < this.x ? 1 : -1;
+  }
+  update(dt) {
+    this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6));
+    this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2);
+    const m = this.go;
+    if (m) {
+      m.k = Math.min(1, m.k + dt / m.dur);
+      const e = smoothWalk(m.k);
+      this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
+      this.lift = Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h;
+      if (m.k >= 1) { this.go = null; this.lift = 0; if (m.done) m.done(this); }
+    }
+  }
+  draw(ctx, w, shadow = true, a = 1) {
+    if (a <= 0.01) return;
+    const s = this.sleep, sc = this.scale;
+    if (shadow) groundShadow(ctx, w, this.x, this.y - 2, this.wd * 0.36 * sc * (1 - this.lift / 90), 7);
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.translate(this.x, this.y - this.lift);
+    ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig + this.lean);
+    ctx.scale(this.flip * sc, sc);
+    const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
+    const still = this.go || this.still;
+    SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    ctx.restore();
+  }
+}
+
+/** a bud on the slope that opens into a flower */
+class Bud {
+  constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.open = false; this.k = 0; this.px = x; this.py = y - 40; }
+  hit(px, py) { return !this.open && dist(px, py, this.px, this.py) < 62; }
+  force() { this.open = true; this.k = 1; }
+  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 1.4); }
+  draw(ctx, w, a) {
+    if (a <= 0.01) return;
+    const sway = Math.sin(w.t * 0.9 + this.i * 2) * 0.04, pop = 1 + 0.18 * Math.sin(Math.PI * this.k);
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(this.x, this.y); ctx.rotate(sway); ctx.scale(pop, pop);
+    if (this.k < 0.99) { ctx.globalAlpha *= 1; const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - this.k); SPR.draw(ctx, w, 'bud', 0, -40, 64, 80); ctx.globalAlpha = a0; }
+    if (this.k > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * this.k; SPR.draw(ctx, w, 'flower', 0, -40, 64, 80); ctx.globalAlpha = a0; }
+    ctx.restore();
+  }
+}
+
+/** an autumn leaf in the wind: wild until the child's hand calms it, then it floats down to the ground */
+class WindLeaf {
+  constructor(r, i) {
+    this.i = i; this.x = r() * 2000 - 200; this.y = 160 + r() * 520; this.s = 0.6 + r() * 0.7; this.ph = r() * TAU;
+    this.rot = r() * TAU; this.vr = 0; this.state = 'wild'; this.vx = 0; this.vy = 0; this.gy = 770 + r() * 120;
+    this.hue = r();
+  }
+  update(dt, t, wind) {
+    if (this.state === 'wild') {
+      // gusty loops across the sky
+      this.x += (190 + 90 * Math.sin(t * 0.7 + this.ph)) * this.s * dt * wind;
+      this.y += Math.sin(t * 1.6 + this.ph * 3) * 90 * dt * wind;
+      this.rot += dt * (3 + this.s * 2) * wind;
+      if (this.x > 1800) { this.x = -300; this.y = 160 + Math.random() * 520; }
+      if (this.y < 120) this.y += 60 * dt; if (this.y > 720) this.y -= 60 * dt;
+    } else if (this.state === 'calm') {
+      // follows the hand a little, then rocks gently down like a feather
+      this.vx *= Math.exp(-dt * 1.2); this.vy += (26 - this.vy) * (1 - Math.exp(-dt * 0.8));
+      this.x += (this.vx + Math.sin(t * 1.3 + this.ph) * 26) * dt;
+      this.y += this.vy * dt;
+      this.rot = Math.sin(t * 1.3 + this.ph) * 0.7;
+      if (this.y >= this.gy) { this.y = this.gy; this.state = 'ground'; this.rot = rand(-0.6, 0.6); }
+    }
+  }
+  calm(vx, vy) { if (this.state !== 'wild') return false; this.state = 'calm'; this.vx = clamp(vx * 0.35, -220, 220); this.vy = clamp(vy * 0.2, -80, 60); return true; }
+  draw(ctx, w, a) {
+    if (a <= 0.01) return;
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(this.x, this.y); ctx.rotate(this.rot);
+    const sz = 44 * this.s * (this.state === 'ground' ? 0.7 : 1); // big and clear: the child must see what the hand calms
+    SPR.draw(ctx, w, 'leaf', 0, 0, sz, sz * 1.2);
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   Game
+   ============================================================ */
+class MountainGame {
+  constructor(canvas, audio) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d'); this.audio = audio;
+    this.scene = new MountainScene();
+    this.t = 0; this.running = false; this.pid = null; this.activeTask = null;
+    this.resize();
+    addEventListener('resize', () => this.resize());
+    addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
+    this.build();
+    this.bindInput();
+    this.last = performance.now();
+    requestAnimationFrame(ts => this.frame(ts));
+  }
+
+  build() {
+    this.phase = 0; this.phaseF = 0; this.phaseT = 0;
+    this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
+    this.haloA = 0; this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
+    this.cueT = -1; this.cueLen = 16; this.totalT = 0;
+    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
+    const A = this.audio, g = this, S = this.scene;
+    S.snowT.fill(0); S.snow.fill(0); S.shimmer.length = 0;
+    this.melt = { on: false, k: 0 };
+    this.capA = 1; this.streamOn = 0.25;
+    this.tree = { x: 230, y: 745, wd: 400, ht: 412, shake: 0 };
+    this.hollow = { x: 262, y: 748 };
+    this.rabbit = new Critter('rabbit', 560, 712, 92, 103);
+    this.buds = [[470, 586, 0], [650, 548, 1], [850, 578, 2]].map(([x, y, i]) => new Bud(x, y, i));
+    this.rock = { x: 1170, y: 868, wd: 230, ht: 114 };
+    this.lizard = new Critter('lizard', 930, 884, 140, 96);
+    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, travel: { speed: 75 }, onArrive: f => this.lizardHome(f) });
+    this.lizT = -1;
+    this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
+    this.acorns = [[530, 840, 0], [670, 866, 1], [810, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
+    this.squirrelHome = false;
+    this.hedgehog = { x: 128, y: 878, sleep: 0, sleepTarget: 0, eyes: new Eyes(0.7), get pos() { return { x: this.x, y: this.y - 70 }; } };
+    this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
+    this.cave = { x: 1430, y: 772, wd: 360, ht: 257 };
+    this.bear = new Critter('bear', 1170, 742, 175, 147);
+    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, travel: { speed: 58 }, onArrive: f => this.bearHome(f) });
+    this.bearT = -1;
+    this.leaves = []; this.leafCalm = 0; this.windOn = 0;
+    this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };
+    this.stars = [[560, 230], [684, 150], [808, 72], [932, 150], [1056, 230]].map(([x, y], i) => new SkyStar(x, y, i));
+    this.shooting = []; this.nextShoot = 30;
+    const g2 = this;
+    const inDream = o => ({ get sleep() { return g2.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
+    this.bubbles = [
+      new DreamBubble(inDream(this.bear), 'moon', 0, 0, -30),
+      new DreamBubble(inDream(this.squirrel), 'acorn', 1, 20, -40),
+      new DreamBubble(inDream(this.hedgehog), 'leaf', 2, 30, -30),
+      new DreamBubble(inDream(this.rabbit), 'flower', 3, 0, -40),
+    ];
+    this.particles = new Particles();
+    this.tasks = [
+      [this.taskMelt(), this.taskBuds(), this.taskLizard(), this.taskRest()],
+      [this.taskWind(), this.taskAcorns(), this.taskBlanket(), this.taskClouds()],
+      [this.taskBear(), this.taskSnow(), this.taskStars()],
+    ];
+    document.body.classList.remove('dream');
+  }
+
+  seq(list, isDone) {
+    const g = this;
+    const s = {
+      readyAt: 0, last: 0,
+      sync() { const n = list().filter(isDone).length; if (n !== s.last) { s.last = n; s.readyAt = g.t + CONFIG.stepGap; } },
+      next() { s.sync(); if (g.t < s.readyAt) return null; const n = list().find(x => !isDone(x)); return n === undefined ? null : n; },
+      fade() { return clamp((g.t - s.readyAt) / 1.5); },
+    };
+    return s;
+  }
+
+  strokeHint(ctx, w, a, path) {
+    const cyc = (w.t % 7) / 7, fwd = cyc < 0.5;
+    const k0 = ease(clamp((fwd ? cyc : cyc - 0.5) / 0.42));
+    const head = fwd ? k0 : 1 - k0;
+    const vis = a * Math.min(1, Math.sin(Math.PI * clamp((fwd ? cyc : cyc - 0.5) / 0.48)) * 1.6);
+    for (let i = 1; i < 16; i++) {
+      const k = head + (fwd ? -1 : 1) * i * 0.02;
+      if (k < 0 || k > 1) break;
+      const q = path(k);
+      drawGlow(ctx, q.x, q.y + 26, 22 - i, [255, 244, 225], vis * 0.45 * (1 - i / 16));
+    }
+    const q = path(head);
+    drawGlow(ctx, q.x, q.y + 26, 40, [255, 246, 228], vis * 0.5);
+    drawHand(ctx, q.x, q.y, 1.15, vis, 0);
+  }
+  handIdle(task) { return !(task && task._acted && this.t - (this.lastAct || 0) < CONFIG.handAgainAfter); }
+
+  /* --- spring 1: touch the last snow on the peak — it melts into the stream --- */
+  taskMelt() {
+    const g = this, M = () => g.melt;
+    return {
+      before: 2,
+      focus: () => (M().on ? [] : [{ x: PEAK.x - 6, y: PEAK.y + 66, r: 84, strong: true }]),
+      down(p) {
+        if (M().on || dist(p.x, p.y, PEAK.x - 6, PEAK.y + 66) > 130) return false;
+        M().on = true; g.audio.play('melt');
+        g.particles.sparkles(PEAK.x, PEAK.y + 60, 14, [240, 248, 255], 70);
+        return true;
+      },
+      get done() { return M().on && M().k >= 1; },
+      force() { M().on = true; M().k = 1; },
+    };
+  }
+
+  /* --- spring 2: three buds open one by one; the rabbit hops to every new flower --- */
+  taskBuds() {
+    const g = this, R = () => g.rabbit;
+    const q = this.seq(() => g.buds, b => b.open);
+    let saidMid = false;
+    return {
+      before: 3, after: 5,
+      focus: () => { if (R().moving) return []; const b = q.next(); return b ? [{ x: b.px, y: b.py, r: 56, a: q.fade(), strong: true }] : []; },
+      down(p) {
+        if (R().moving) return false;
+        const b = q.next();
+        if (!b || !b.hit(p.x, p.y)) return false;
+        b.open = true;
+        const n = g.buds.filter(x => x.open).length;
+        g.audio.play('seq-buds', n - 1);
+        g.particles.sparkles(b.px, b.py, 10, [255, 206, 222], 40);
+        g.particles.petals(b.px, b.py, [255, 214, 226]);
+        // the rabbit hops over and sits beside the flower
+        R().moveTo(b.x + 62, b.y + 26, 1.9, 3, 28, r => {
+          r.flip = 1; r.wig = 0.5;
+          if (n === 1 && !saidMid) { saidMid = true; g.narrate(4, 'prompt'); }
+        });
+        return true;
+      },
+      get done() { return g.buds.every(b => b.open) && !R().moving; },
+      force() { g.buds.forEach(b => b.force()); const b = g.buds[2]; R().go = null; R().x = b.x + 62; R().y = b.y + 26; R().flip = 1; },
+    };
+  }
+
+  /* --- summer: drag the lizard (half way is enough) to the warm, sunny rock --- */
+  taskLizard() {
+    const g = this, t = this.dragTask(() => this.lizDrag, () => ({ x: 1165, y: 812, r: 62 }), 6, 7, 'drag');
+    Object.defineProperty(t, 'done', { get: () => g.lizDrag.done && g.lizT >= 2.2 });
+    const f = t.force; t.force = () => { f(); g.lizT = 99; };
+    return t;
+  }
+  lizardHome(forced) {
+    this.lizT = forced ? 99 : 0;
+    this.lizard.flip = 1;
+    if (!forced) { this.audio.play('warm'); this.particles.sparkles(1165, 790, 12, [255, 226, 150], 50); }
+  }
+
+  /* --- summer rest: be a mountain — breathe with it --- */
+  taskRest() {
+    const g = this;
+    const L = (CONFIG.breathIn + CONFIG.breathOut) * CONFIG.restCycles;
+    return {
+      before: 8, activeWithLine: true,
+      focus: () => [], hint() {}, down() { return false; },
+      get done() { return g.state === 'active' && g.t > g.narrUntil - 1.2 + L; },
+      force() { g.activeAt = -1e9; g.narrUntil = 0; },
+      breathe: true,
+    };
+  }
+
+  /* --- autumn 1: stroke the wind — every leaf the hand touches calms down and floats to the ground --- */
+  taskWind() {
+    const g = this;
+    let swiping = false, last = null, fx = 0, chimed = false, acc = 0;
+    const NEED = 1400; // same stroke length as the other worlds: then the wind lets go by itself
+    const enough = () => g.leafCalm >= 0.6 || acc >= NEED;
+    return {
+      after: 10,
+      focus: () => [],
+      hint(ctx, w, a) {
+        if (swiping || !g.handIdle(g.curTask())) return;
+        g.strokeHint(ctx, w, a, k => ({ x: lerp(330, 1270, k), y: 380 + Math.sin(k * Math.PI * 2) * 40 }));
+      },
+      down(p) { if (p.y > 800) return false; swiping = true; last = p; return true; },
+      move(p) {
+        if (!swiping) return;
+        const d = dist(p.x, p.y, last.x, last.y), dts = Math.max(1, p.time - last.time) / 1000;
+        const vx = clamp((p.x - last.x) / dts, -900, 900), vy = clamp((p.y - last.y) / dts, -600, 600);
+        let n = 0;
+        for (const L of g.leaves) if (dist(L.x, L.y, p.x, p.y) < 190 && L.calm(vx, vy)) n++;
+        fx += d; acc += d * (d / dts < 1100 ? 1 : 0.7);
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        if (fx > 110) { fx = 0; g.particles.sparkles(p.x, p.y, 3, [255, 226, 170], 30); }
+        g.audio.strokeTouch(clamp(d / 40, 0.5, 1));
+        last = p;
+        if (enough() && !chimed) { chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+      },
+      up() { swiping = false; },
+      onUpdate() {
+        // once the hand has calmed enough, the wind lets go by itself: the last leaves float down
+        if (enough()) for (const L of g.leaves) if (L.state === 'wild' && Math.random() < 0.04) L.calm(rand(-40, 40), 0);
+      },
+      get spent() { return enough(); },
+      get done() { return enough() && g.leafCalm >= 0.97; },
+      force() { acc = NEED; g.leaves.forEach(L => { L.state = 'ground'; L.y = L.gy; }); g.leafCalm = 1; },
+    };
+  }
+
+  /* --- autumn 2: three acorns — the squirrel runs to each one, then into its burrow --- */
+  taskAcorns() {
+    const g = this, Q = () => g.squirrel;
+    const q = this.seq(() => g.acorns, a => a.taken);
+    let homeAt = -1;
+    return {
+      before: 11, after: 12,
+      focus: () => { if (Q().moving || g.acorns.every(a => a.taken)) return []; const a = q.next(); return a ? [{ x: a.x, y: a.y - 22, r: 48, a: q.fade(), strong: true }] : []; },
+      down(p) {
+        if (Q().moving) return false;
+        const a = q.next();
+        if (!a || dist(p.x, p.y, a.x, a.y - 22) > 70) return false;
+        a.picked = true;
+        const n = g.acorns.filter(x => x.picked).length;
+        g.audio.play('seq-acorns', n - 1);
+        g.particles.sparkles(a.x, a.y - 22, 8, [255, 220, 160], 30);
+        Q().moveTo(a.x + 40, a.y - 4, 1.4, 5, 14, s => {
+          a.taken = true; s.wig = 0.6; s.flip = 1;
+          g.particles.sparkles(a.x, a.y - 22, 6, [255, 226, 170], 24);
+          if (n === 3) setTimeout(() => {
+            Q().moveTo(g.hollow.x, g.hollow.y, 2.4, 7, 14, s2 => {
+              s2.flip = 1; s2.still = true; g.squirrelHome = true; s2.sleepTarget = 1;
+              g.audio.play('home'); g.particles.sparkles(g.hollow.x - 30, g.hollow.y - 50, 10, [255, 226, 170], 30);
+              homeAt = g.t;
+            });
+          }, 900);
+        });
+        return true;
+      },
+      get done() { return homeAt > 0 && g.t - homeAt > 1.6; },
+      force() { g.acorns.forEach(a => { a.picked = a.taken = true; }); Q().go = null; Object.assign(Q(), { x: g.hollow.x, y: g.hollow.y, flip: 1, still: true, sleepTarget: 1 }); g.squirrelHome = true; homeAt = 1; },
+    };
+  }
+
+  /** drag helper (lizard, blanket, bear) */
+  dragTask(item, target, before, after, sound) {
+    const g = this;
+    let cur = null;
+    const T = {
+      before, after,
+      focus: () => {
+        const d = item();
+        if (d.done || d.travelling) return [];
+        const pts = [];
+        if (d !== cur) pts.push({ x: d.x, y: d.y - 30, r: 60, strong: d.tapMode });
+        const t = target();
+        pts.push(d.tapMode ? { x: t.x, y: t.y, r: t.r, a: 0.5 } : { x: t.x, y: t.y, r: t.r, weak: !cur, strong: !!cur, a: 1 });
+        return pts;
+      },
+      down(p) {
+        const d = item();
+        if (d.done || !d.hit(p.x, p.y + 30)) return false;
+        cur = d; d.down(p.x, p.y); g.audio.play(sound);
+        return true;
+      },
+      move(p) { if (cur) cur.move(p.x, p.y); },
+      up() { if (cur) { cur.up(); if (cur.tapMode && !cur.tapHinted) { cur.tapHinted = true; T._acted = false; } } cur = null; },
+      get done() { return item().done; },
+      force() { item().force(); },
+    };
+    return T;
+  }
+  taskBlanket() { return this.dragTask(() => this.blanket, () => ({ x: 100, y: 846, r: 56 }), 13, 14, 'drag'); }
+
+  /* --- autumn 3: grey clouds come; hold a finger on the mountain — it stays, the clouds pass --- */
+  get holdPt() { return { x: 808, y: 420 }; }
+  taskClouds() {
+    const g = this, C = () => g.grey;
+    return {
+      before: 15, after: 16, after2: 17,
+      focus: () => (C().gone ? [] : [{ x: g.holdPt.x, y: g.holdPt.y, r: 100, strong: true }]),
+      hint(ctx, w, a) {
+        if (C().held || !g.handIdle(g.curTask())) return;
+        const idle = g.t - Math.max(g.lastAct || 0, g.activeAt || 0);
+        const vis = a * clamp((idle - 1.2) / 1.2);
+        if (vis < 0.01) return;
+        const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65), c = g.holdPt;
+        if (press) {
+          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(c.x, c.y, 72, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
+        }
+        drawGlow(ctx, c.x, c.y + 10, 34, [255, 246, 225], vis * 0.45);
+        drawHand(ctx, c.x + 6, c.y + 20 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
+      },
+      down(p) {
+        if (C().gone || dist(p.x, p.y, g.holdPt.x, g.holdPt.y) > 150) return false;
+        C().held = true; g.audio.play('beacon-fill');
+        return true;
+      },
+      up() { C().held = false; if (!C().gone) g.audio.fadeCurrent(); },
+      onUpdate() {
+        if (!C().gone && C().light >= 1) {
+          C().gone = true; C().held = false;
+          g.audio.play('clouds');
+          g.particles.sparkles(PEAK.x, PEAK.y + 40, 14, [255, 236, 210], 80);
+        }
+      },
+      get done() { return C().gone && C().k > 0.55; },
+      force() { Object.assign(C(), { gone: true, light: 1, k: 1, in: 1 }); },
+    };
+  }
+
+  /* --- winter 1: the bear is very tired — drag it (half way) to the cave and it walks in to sleep --- */
+  taskBear() {
+    const g = this, t = this.dragTask(() => this.bearDrag, () => ({ x: 1432, y: 712, r: 70 }), 0, 19, 'drag');
+    Object.defineProperty(t, 'done', { get: () => g.bearDrag.done && g.bearT >= 2.6 });
+    const f = t.force; t.force = () => { f(); g.bearT = 99; };
+    return t;
+  }
+  bearHome(forced) {
+    this.bearT = forced ? 99 : 0;
+    this.bear.flip = 1; this.bear.sleepTarget = 1;
+    if (!forced) { this.audio.play('home'); this.particles.sparkles(1432, 700, 12, [255, 236, 210], 50); }
+  }
+
+  /* --- winter 2 (WOW): stroke the sky — snow falls and covers the mountain where the hand goes --- */
+  taskSnow() {
+    const g = this, S = this.scene;
+    let held = false, last = null, fx = 0, fill = false;
+    const paint = (p, amt) => {
+      for (let i = 0; i < S.NB; i++) {
+        const bx = S.SX0 + (i + 0.5) * S.SBW, d = Math.abs(bx - p.x);
+        if (d < 170) S.snowT[i] = Math.min(1, S.snowT[i] + amt * (1 - d / 170));
+      }
+    };
+    return {
+      before: 20, after: 21,
+      focus: () => [],
+      hint(ctx, w, a) {
+        if (held || !g.handIdle(g.curTask())) return;
+        g.strokeHint(ctx, w, a, k => ({ x: lerp(300, 1300, k), y: 260 + Math.sin(k * Math.PI * 2) * 30 }));
+      },
+      down(p) { if (p.y > 640) return false; held = true; last = p; paint(p, 0.06); g.touchGlow = { x: p.x, y: p.y, a: 1 }; return true; },
+      move(p) {
+        if (!held) return;
+        const d = dist(p.x, p.y, last.x, last.y);
+        paint(p, d / 260); fx += d;
+        g.touchGlow = { x: p.x, y: p.y, a: 1 };
+        if (fx > 40) {
+          fx = 0;
+          for (let i = 0; i < 3; i++) g.particles.add({ x: p.x + rand(-30, 30), y: p.y + rand(-10, 10), vx: rand(-14, 14), vy: rand(30, 60), max: rand(2.4, 3.6), size: rand(4, 8), rgb: [250, 252, 255], type: 'spark', drag: 0.99, grav: 14 });
+        }
+        if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1));
+        last = p;
+      },
+      up() { held = false; },
+      onUpdate() {
+        if (!fill && S.snowLevel() > 0.75) { fill = true; held = false; g.audio.strokeEnd(); g.audio.play('snowfall'); g.snowWow = 0; }
+        if (fill) for (let i = 0; i < S.NB; i++) S.snowT[i] += (1 - S.snowT[i]) * 0.012;
+      },
+      get spent() { return fill; },
+      get done() { return fill && S.snowLevel() > 0.97; },
+      force() { fill = true; S.snowT.fill(1); S.snow.fill(1); },
+    };
+  }
+
+  /* --- winter 3: five stars light up over the peak — a mountain of stars --- */
+  taskStars() {
+    const g = this;
+    let held = false;
+    const q = this.seq(() => g.stars, s => s.on);
+    const light = p => {
+      const s = q.next();
+      if (s && s.hit(p.x, p.y)) {
+        s.on = true;
+        g.audio.play('seq-stars', g.stars.filter(x => x.on).length - 1);
+        g.particles.sparkles(s.x, s.y, 8, [210, 220, 255], 40);
+      }
+    };
+    return {
+      before: 22,
+      focus: () => { const s = q.next(); g.stars.forEach(x => { x.isNext = x === s; }); return s ? [{ x: s.x, y: s.y, r: 70, a: q.fade(), hand: true }] : []; },
+      down(p) { if (p.y > HORIZON) return false; held = true; light(p); return true; },
+      move(p) { if (held) light(p); },
+      up() { held = false; },
+      get done() { return g.stars.every(s => s.on); },
+      force() { g.stars.forEach(s => s.force()); },
+    };
+  }
+
+  curTask() { return this.phase < 3 ? this.tasks[this.phase][this.taskIdx] : null; }
+
+  /* ---------------- flow ---------------- */
+  setState(s) { this.state = s; this.stateT = 0; if (s === 'active') this.activeAt = this.t; if (this.audio) this.audio.taskOn = s === 'prompt' || s === 'active'; }
+  narrate(n, mode = 'soft') {
+    const v = this.audio.narrate(n, mode);
+    if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
+    this.narrUntil = Math.max(this.narrUntil, this.t + (v ? v + 1.2 : 0));
+  }
+  activateTask() {
+    const t = this.curTask();
+    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); if (t.activeWithLine) this.setState('active'); return; }
+    if (this.t >= this.narrUntil) this.setState('active');
+  }
+  start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
+
+  updateFlow(dt) {
+    switch (this.state) {
+      case 'intro': if (this.stateT >= CONFIG.introDelay && this.openSaid && this.t >= this.narrUntil) this.setState('prompt'); break; // the hello comes first
+      case 'prompt': this.activateTask(); break;
+      case 'active': {
+        const task = this.curTask();
+        if (task && task.onUpdate) task.onUpdate(dt);
+        if (task && task.done) {
+          this.setState('pause');
+          if (task.after) this.narrate(task.after);
+          if (task.after2) this.narrate(task.after2); // waits for the line before it (never two voices at once)
+        }
+        break;
+      }
+      case 'pause': {
+        const task = this.curTask();
+        if (task && task.onUpdate) task.onUpdate(dt);
+        if (this.stateT >= (task.breathe ? 1 : CONFIG.pauseAfterAction) && this.t >= this.narrUntil) {
+          this.taskIdx++;
+          this.setState(this.taskIdx < this.tasks[this.phase].length ? 'prompt' : 'waitPhase');
+        }
+        break;
+      }
+      case 'waitPhase': this.beginTransition(); break;
+      case 'transition': {
+        const k = clamp(this.stateT / CONFIG.transitionSec[this.phase]);
+        this.phaseF = this.phase + ease(k);
+        if (k >= 1) {
+          this.phase++; this.phaseF = this.phase; this.phaseT = 0; this.taskIdx = 0;
+          this.setState(this.phase >= 3 ? 'dream' : 'intro');
+        }
+        break;
+      }
+      case 'dream':
+        this.dreamT += dt;
+        if (this.dreamT > CONFIG.nightlightMinutes * 60) this.releaseWakeLock();
+        break;
+    }
+  }
+
+  beginTransition() {
+    const next = this.phase + 1;
+    this.setState('transition');
+    this.narrate(NARRATION.transition[next - 1], 'big');
+    if (next === 1) { this.lizard.sleepTarget = 1; this.windOn = 1; } // autumn: the lizard sleeps on its rock, the wind comes up
+    if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
+    else this.enterDream(CONFIG.transitionSec[2]);
+  }
+  enterDream(dur) {
+    this.dreamTarget = 1;
+    document.body.classList.add('dream');
+    [this.bear, this.squirrel, this.rabbit, this.lizard, this.hedgehog].forEach(c => { c.sleepTarget = 1; });
+    this.audio.setPhase(3, dur);
+    this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
+  }
+
+  jumpTo(k) {
+    this.build();
+    for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
+    if (k >= 1) { this.capA = 0; this.streamOn = 1; this.lizard.sleepTarget = 1; this.lizard.sleep = 1; }
+    this.particles.list.length = 0;
+    this.quietUntil = this.t + 4;
+    this.phase = k; this.phaseF = k; this.phaseT = 0; this.taskIdx = 0;
+    this.running = true;
+    this.audio.restore();
+    if (k === 1) this.windOn = 1;
+    if (k >= 3) {
+      this.dreamAmt = 1; this.setState('dream'); this.enterDream(2);
+      this.dreamLines = [[this.t + 8, NARRATION.last, 'soft']];
+    } else { this.audio.setPhase(k, 2); this.setState('intro'); }
+    this.openSaid = k > 0;
+  }
+
+  skip() {
+    const t = this.curTask();
+    if (this.state === 'active' || this.state === 'intro' || this.state === 'prompt') {
+      if (this.state !== 'active') { t._said = true; this.narrUntil = 0; this.setState('active'); }
+      t.force();
+    } else if (this.state === 'pause') this.stateT = CONFIG.pauseAfterAction;
+    else if (this.state === 'transition') this.stateT = CONFIG.transitionSec[this.phase];
+  }
+
+  async requestWakeLock() {
+    try { if ('wakeLock' in navigator) this.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ }
+    if (!this._wakeBound) {
+      this._wakeBound = true;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.running && this.dreamT < CONFIG.nightlightMinutes * 60) this.requestWakeLock(); });
+    }
+  }
+  releaseWakeLock() { if (this.wake) { this.wake.release().catch(() => {}); this.wake = null; } }
+
+  /* ---------------- input ---------------- */
+  bindInput() {
+    const cv = this.cv;
+    cv.addEventListener('pointerdown', e => {
+      if (this.pid !== null) return;
+      this.pid = e.pointerId;
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      this.onDown(this.toWorld(e));
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', e => { if (e.pointerId === this.pid) this.onMove(this.toWorld(e)); });
+    const up = e => { if (e.pointerId !== this.pid) return; this.pid = null; this.onUp(this.toWorld(e)); };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  toWorld(e) {
+    const r = this.cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left - this.ox) / this.s, y: (e.clientY - r.top - this.oy) / this.s, time: performance.now() };
+  }
+  onDown(p) {
+    if (!this.running) return;
+    this.audio.resume();
+    for (const b of this.bubbles) {
+      if (b.hit(p.x, p.y)) { if (b._done) return; b._done = true; b.tap(); this.audio.play('dream', b.i); this.particles.skyward(b.x, b.y - b.r, [215, 225, 255]); return; }
+    }
+    if (this.dreamTarget > 0) { this.puff(p, true); return; }
+    const task = this.state === 'active' ? this.curTask() : null;
+    const cur = this.curTask();
+    if (cur && cur.move && (cur.spent || cur.done)) return;
+    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    // little surprises (quiet while a task or a voice runs)
+    const T = this.tree;
+    if (dist(p.x, p.y, T.x, T.y - 260) < 150 && T.shake < 0.2) { this.shakeTree(); return; }
+    for (const c of [this.rabbit, this.squirrel, this.lizard, this.bear]) {
+      if (!c.moving && c.hit(p.x, p.y) && c.sleep < 0.5 && this.t - (c._tapAt || -9) > 3) {
+        c._tapAt = this.t; c.blink(); c.wig = 0.6;
+        this.particles.sparkles(c.x, c.y - c.ht * 0.7, 5, [255, 240, 220], 24);
+        return;
+      }
+    }
+    if (p.y < HORIZON - 60 && this.phaseF > 1.8 && this.stars.every(s => s.on) && this.t - (this._shootAt || -9) > 4) { this._shootAt = this.t; this.shoot(); this.audio.play('star', 2, 0.6, 'surprise'); return; }
+    this.puff(p, false);
+  }
+  onMove(p) {
+    const t = this.activeTask;
+    if (!t) return;
+    // once a stroking task has had enough, the finger is let go: no more sparkles or notes, the world moves on
+    if (this.state !== 'active' || t.spent || t.done) {
+      if (t.up) t.up(p); this.activeTask = null;
+      this.particles.ring(p.x, p.y, [255, 246, 225], 12, 70, 1.8, 2.4, 0.8);
+      if (this.touchGlow) this.touchGlow.a = 0;
+      return;
+    }
+    if (t.move) { t.move(p); this.lastAct = this.t; }
+  }
+  onUp(p) { if (this.activeTask && this.activeTask.up) this.activeTask.up(p); this.activeTask = null; }
+  puff(p, sound) {
+    this.particles.sparkles(p.x, p.y, 4, [255, 242, 220], 25);
+    if (sound && this.t - (this._whisperAt || -99) > 8) { this._whisperAt = this.t; this.audio.play('whisper', 0, 1, 'surprise'); }
+  }
+  shakeTree() {
+    const T = this.tree;
+    T.shake = 1;
+    this.audio.play('chime-soft', 1, 0.5, 'surprise');
+    const fall = this.phaseF > 0.6;
+    for (let i = 0; i < (fall ? 6 : 8); i++) {
+      if (fall) this.particles.leaf(T.x + rand(-130, 130), T.y - rand(200, 360), [230, 140, 60]);
+      else this.particles.petals(T.x + rand(-120, 120), T.y - rand(220, 360), [200, 226, 150]);
+    }
+  }
+  shoot() { this.shooting.push({ x: rand(200, 1300), y: rand(40, 200), k: 0 }); }
+
+  /* ---------------- loop ---------------- */
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = window.innerWidth, ch = window.innerHeight;
+    this.dpr = dpr; this.cw = cw; this.ch = ch;
+    this.cv.width = Math.round(cw * dpr); this.cv.height = Math.round(ch * dpr);
+    this.cv.style.width = cw + 'px'; this.cv.style.height = ch + 'px';
+    this.s = Math.min(cw / CONFIG.W, ch / CONFIG.H);
+    this.ox = (cw - CONFIG.W * this.s) / 2;
+    this.oy = (ch - CONFIG.H * this.s) * (ch > cw ? 0.45 : 0.75);
+  }
+  frame(ts) {
+    const dt = Math.min(0.05, (ts - this.last) / 1000);
+    this.last = ts;
+    this.update(dt);
+    if (this.render() && this.fx) this.fx.render(this.lightParams());
+    requestAnimationFrame(t => this.frame(t));
+  }
+  get autumn() { return clamp(this.phaseF / 0.95); }
+  view() {
+    const pal = getPalette(this.phaseF), tint = pal.tint;
+    const tc = c => [c[0] * tint[0] / 255, c[1] * tint[1] / 255, c[2] * tint[2] / 255];
+    return {
+      ...liveView(this),
+      t: this.t, pal, phaseF: this.phaseF,
+      dream: this.dreamAmt > 0.3, dreamAmt: this.dreamAmt,
+      sunSink: clamp(this.phase === 0 ? this.phaseT / 140 : 1),
+      overcast: this.overcast || 0,
+      tint, tc, col: (c, a = 1) => rgba(tc(c), a),
+    };
+  }
+
+  update(dt) {
+    this.t += dt;
+    liveTick(this, dt);
+    if (this.running) { this.totalT += dt; this.phaseT += dt; this.stateT += dt; this.updateFlow(dt); }
+    this.audio.setPhaseF(this.phaseF);
+    this.audio.setWind(0.15);
+    this.dreamAmt += (this.dreamTarget - this.dreamAmt) * (1 - Math.exp(-dt * 0.25));
+    if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
+    this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
+    if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
+    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
+    if (this.dreamLines && this.dreamLines.length && this.t >= this.dreamLines[0][0]) { const [, n, m] = this.dreamLines.shift(); this.narrate(n, m); }
+    if (this.dreamLines && !this.dreamLines.length && !this.lockAt) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
+
+    this.breath = breathAt(this.t);
+    const rest = this.curTask();
+    this.breathJoin = !!(rest && rest.breathe && (this.state === 'active' || this.state === 'pause')); // the mountain leads: everyone awake breathes with it (rule 19)
+    this.breathLead = 2 * this.breath - 1;
+    const w = (this._w = this.view());
+    const S = this.scene;
+
+    // spring: the snow cap melts into the stream
+    const M = this.melt;
+    if (M.on && M.k < 1) {
+      M.k = Math.min(1, M.k + dt / CONFIG.meltSec);
+      if (Math.random() < dt * 10) { const q = S.streamAt(rand(0, M.k)); this.particles.add({ x: q.x + rand(-6, 6), y: q.y, vx: rand(-8, 8), vy: rand(10, 30), max: rand(1, 1.8), size: rand(5, 9), rgb: [230, 244, 255], type: 'spark', drag: 0.96 }); }
+    }
+    this.capA = M.on ? 1 - ease(M.k) : 1;
+    this.streamOn += ((M.on ? 1 : 0.25) * (1 - 0.7 * clamp(S.snowLevel() * 1.5)) - this.streamOn) * (1 - Math.exp(-dt * 0.8));
+    S.updateStream(dt, this.streamOn);
+
+    // the animals
+    this.rabbit.update(dt);
+    this.buds.forEach(b => b.update(dt));
+    this.lizDrag.update(dt);
+    if (this.lizT >= 0) this.lizT += dt;
+    this.lizard.x = this.lizDrag.x; this.lizard.y = this.lizDrag.y;
+    this.lizard.update(dt);
+    if (this.lizDrag.travelling || this.lizDrag.state === 'drag') { this.lizard.flip = -1; this.lizard.still = true; this.lizard.lean = Math.sin(this.t * 10) * 0.05; }
+    else { this.lizard.still = false; this.lizard.lean = 0; }
+    this.squirrel.update(dt);
+    if (this.squirrelHome) this.squirrel.scale += (0.8 - this.squirrel.scale) * (1 - Math.exp(-dt * 1.5));
+    const H = this.hedgehog;
+    H.sleep += (H.sleepTarget - H.sleep) * (1 - Math.exp(-dt * 0.6));
+    this.blanket.update(dt);
+    this.bearDrag.update(dt);
+    if (this.bearT >= 0) this.bearT += dt;
+    this.bear.x = this.bearDrag.x; this.bear.y = this.bearDrag.y;
+    this.bear.update(dt);
+    if (this.bearDrag.travelling || this.bearDrag.state === 'drag') { // a slow, heavy, sleepy walk
+      this.bear.flip = -1; this.bear.still = true;
+      this.bear.lean = Math.sin(this.t * 4.5) * 0.035; this.bear.lift = Math.abs(Math.sin(this.t * 4.5)) * 3;
+    } else { this.bear.still = false; this.bear.lean = 0; if (!this.bear.go) this.bear.lift = 0; }
+    this.stars.forEach(s => s.update(dt));
+
+    // autumn wind: the leaves blow until the child's hand calms them
+    if (this.windOn && !this.leaves.length) { const r = seeded(77); this.leaves = Array.from({ length: 52 }, (_, i) => new WindLeaf(r, i)); }
+    const windK = clamp(this.phaseF - 0.35) * (1 - this.leafCalm * 0.6);
+    this.leaves.forEach(L => L.update(dt, this.t, windK));
+    if (this.leaves.length) this.leafCalm = this.leaves.filter(L => L.state !== 'wild').length / this.leaves.length;
+    const T = this.tree;
+    T.shake *= Math.exp(-dt * 0.8);
+
+    // grey clouds over the peak (autumn): they come with their line, and pass while the child holds the mountain
+    const C = this.grey;
+    const cloudTask = this.phase === 1 && this.taskIdx === 3 && this.state !== 'intro';
+    if (cloudTask && C.startAt < 0) C.startAt = this.t;
+    if (C.startAt >= 0) C.in = Math.min(1, C.in + dt / 4);
+    if (C.held && !C.gone) C.light = Math.min(1, C.light + dt / CONFIG.holdSec);
+    else if (!C.gone) C.light = Math.max(0, C.light - dt / 2.5);
+    C.k = C.gone ? Math.min(1, C.k + dt / 7) : Math.max(C.k, C.light * 0.22);
+    this.overcast = C.in * (1 - ease(C.k)) * 0.8;
+
+    // winter snow: the bins settle softly toward where the hand went
+    for (let i = 0; i < S.NB; i++) S.snow[i] += (S.snowT[i] - S.snow[i]) * (1 - Math.exp(-dt * 1.6));
+    this.snowFall = Math.max(this.snowFall || 0, clamp(S.snowLevel() * 2)) * (this.dreamAmt > 0.5 ? 0.9995 : 1);
+    S.updateFlakes(dt, w);
+
+    this.bubbles.forEach(b => {
+      b.update(dt, w);
+      if (!b._chimed && b.show > 0.25) { b._chimed = true; if (this.running && this.t > this.quietUntil && this.dreamAmt < 0.5) this.audio.play('bubble'); }
+    });
+    if (this.running && this.phaseF > 2.2 && this.dreamAmt < 0.9 && this.t > this.nextShoot) { this.nextShoot = this.t + rand(25, 45); this.shoot(); }
+    this.shooting = this.shooting.filter(s => { s.k += dt / 1.4; return s.k < 1; });
+    this.particles.update(dt, w);
+  }
+
+  /* ---------------- render ---------------- */
+  render() {
+    if (this.lockAt === -1) { if (this._lockedSince == null) this._lockedSince = this.t; if (this.t - this._lockedSince > CONFIG.lockFadeSec + 1) return; }
+    const ctx = this.ctx, w = this._w || this.view(), S = this.scene, d = this.dpr;
+    ctx.setTransform(d * this.s, 0, 0, d * this.s, d * this.ox, d * this.oy);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+
+    S.drawSky(ctx, w);
+    ctx.globalCompositeOperation = 'lighter';
+    S.drawBgStars(ctx, w);
+    for (const s of this.shooting) {
+      const x = s.x + 260 * s.k, y = s.y + 110 * s.k, a = Math.sin(Math.PI * s.k);
+      for (let i = 0; i < 10; i++) drawGlow(ctx, x - i * 14, y - i * 6, 10 - i * 0.7, [230, 236, 255], a * 0.6 * (1 - i / 10));
+    }
+    this.drawConstellation(ctx, w);
+    this.stars.forEach(s => s.draw(ctx, w));
+    ctx.globalCompositeOperation = 'source-over';
+    S.drawSun(ctx, w);
+    this.drawMoon(ctx, w);
+    S.drawClouds(ctx, w);
+
+    S.drawLand(ctx, w, this.autumn, this.capA);
+    ctx.globalCompositeOperation = 'lighter';
+    S.drawStream(ctx, w, this.streamOn);
+    ctx.globalCompositeOperation = 'source-over';
+    this.drawGreyClouds(ctx, w);
+
+    // the cave, the tree and the warm rock
+    const cv = this.cave;
+    SPR.draw(ctx, w, 'cave', cv.x, cv.y - cv.ht / 2, cv.wd, cv.ht);
+    this.drawTree(ctx, w);
+    const R = this.rock;
+    groundShadow(ctx, w, R.x, R.y - 6, R.wd * 0.46, 12, 0.18);
+    SPR.draw(ctx, w, 'rock', R.x, R.y - R.ht / 2, R.wd, R.ht);
+
+    // everything standing on the ground, back to front
+    const items = [];
+    const flowerA = 1 - 0.85 * clamp((this.phaseF - 0.3) / 0.8);
+    this.buds.forEach(b => items.push([b.y - 40, () => b.draw(ctx, w, flowerA)]));
+    items.push([this.rabbit.moving ? 1990 : this.rabbit.y, () => this.rabbit.draw(ctx, w)]);
+    items.push([this.lizDrag.moving ? 2000 : this.lizard.y, () => this.lizard.draw(ctx, w)]);
+    items.push([this.squirrelHome ? this.hollow.y - 30 : this.squirrel.moving ? 1995 : this.squirrel.y, () => this.squirrel.draw(ctx, w, !this.squirrelHome)]);
+    const acornA = clamp((this.phaseF - 0.55) / 0.4);
+    this.acorns.forEach(a => { if (!a.taken) items.push([a.y, () => { ctx.save(); ctx.globalAlpha = acornA; groundShadow(ctx, w, a.x, a.y - 2, 15, 4); SPR.draw(ctx, w, 'acorn', a.x, a.y - 24, 36, 50); ctx.restore(); }]); });
+    items.push([this.hedgehog.y, () => this.drawHedgehog(ctx, w)]);
+    if (!this.blanket.done) items.push([this.blanket.moving ? 2010 : this.blanket.y + 20, () => this.drawBlanket(ctx, w, acornA)]);
+    items.push([this.bearDrag.moving ? 2005 : this.bear.y, () => this.bear.draw(ctx, w, this.bearT < 0)]);
+    items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+
+    // the leaves: on the ground first, the ones in the air in front of everything
+    const leafA = clamp((this.phaseF - 0.4) / 0.4) * (1 - 0.6 * clamp(S.snowLevel() * 1.3));
+    for (const L of this.leaves) if (L.state === 'ground') L.draw(ctx, w, leafA);
+    for (const L of this.leaves) if (L.state !== 'ground') L.draw(ctx, w, leafA);
+    ctx.globalCompositeOperation = 'lighter';
+    S.drawFlakes(ctx, w, (this.snowFall || 0) * (1 - 0.4 * this.dreamAmt));
+    ctx.globalCompositeOperation = 'source-over';
+    this.particles.drawSolid(ctx);
+
+    // light pass
+    ctx.globalCompositeOperation = 'lighter';
+    if (this.lizT >= 0 && this.phaseF < 1) drawGlow(ctx, 1165, 800, 150, [255, 210, 140], 0.22 * clamp(this.lizT / 1.5) * (1 - clamp(this.phaseF))); // warm sun on the rock
+    if (this.bearT >= 0) drawGlow(ctx, 1432, 712, 110, [255, 200, 150], 0.12 * clamp(this.bearT / 2)); // the cave is warm inside
+    this.particles.drawGlow(ctx);
+    if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [255, 244, 225], this.touchGlow.a * 0.8);
+    this.drawHoldProgress(ctx, w);
+    this.drawHalos(ctx, w);
+    this.drawBreathCue(ctx, w);
+    ctx.globalCompositeOperation = 'source-over';
+    this.bubbles.forEach(b => b.draw(ctx, w));
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const W = this.cv.width, Hh = this.cv.height;
+    const va = 0.12 + 0.25 * clamp(this.phaseF / 3) + 0.25 * this.dreamAmt;
+    const g = ctx.createRadialGradient(W / 2, Hh * 0.55, Math.min(W, Hh) * 0.35, W / 2, Hh * 0.55, Math.max(W, Hh) * 0.75);
+    g.addColorStop(0, 'rgba(2,3,14,0)'); g.addColorStop(1, `rgba(2,3,14,${va})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, Hh);
+    return true;
+  }
+  lightParams() {
+    const S = this.scene, f = this.phaseF, mk = clamp((f - 1.4) / 1.2);
+    return Lighting.collect(this, {
+      sun: S.sun.a > 0.01 ? { x: S.sun.x, y: S.sun.y, a: S.sun.a } : null,
+      thr: [0.95, 0.86], bloom: [0.2, 0.5], rays: 0.2, cool: 0.45, sunK: 0.55,
+      moon: { ...this.moonPos, a: mk * (1 - 0.7 * (this.overcast || 0)) },
+      extra: add => {
+        if (this.bearT >= 0) add(1432, 712, 200, [255, 190, 130], 0.25 * clamp(this.bearT / 2));
+        if (this.lizT >= 0 && f < 1) add(1165, 800, 220, [255, 214, 150], 0.35 * (1 - f));
+      },
+    });
+  }
+
+  get moonPos() { return { x: 1300, y: 150 }; }
+  drawMoon(ctx, w) {
+    const mk = clamp((w.phaseF - 1.4) / 1.2);
+    if (mk <= 0) return;
+    const { x, y } = this.moonPos;
+    ctx.globalCompositeOperation = 'lighter';
+    drawGlow(ctx, x, y, 340, [170, 190, 255], 0.3 * mk);
+    drawGlow(ctx, x, y, 120, [210, 220, 255], 0.35 * mk);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = mk; SPR.draw(ctx, null, 'moon', x, y, 112, 112); ctx.globalAlpha = 1;
+  }
+
+  drawTree(ctx, w) {
+    const T = this.tree, au = this.autumn;
+    const wild = this.leaves.length ? 1 - this.leafCalm : 0;
+    const sway = Math.sin(this.t * 0.6) * 0.006 + Math.sin(this.t * 2.2) * 0.03 * wild * clamp(this.phaseF - 0.4) + Math.sin(T.shake * 14) * 0.03 * T.shake;
+    groundShadow(ctx, w, T.x, T.y - 8, 150, 16, 0.18);
+    ctx.save(); ctx.translate(T.x, T.y); ctx.rotate(sway); ctx.translate(-T.x, -T.y);
+    if (au < 0.995) SPR.draw(ctx, w, 'tree', T.x, T.y - T.ht / 2, T.wd, T.ht);
+    if (au > 0.005) { ctx.globalAlpha = au; SPR.draw(ctx, w, 'tree-autumn', T.x, T.y - T.ht / 2, T.wd, T.ht); ctx.globalAlpha = 1; }
+    // winter: snow settles on the crown too
+    const sn = this.scene.snowAt(T.x);
+    if (sn > 0.01 && SPR.img['tree-autumn']) {
+      const im = SPR.img['tree-autumn'];
+      const c = this._snowTree || (this._snowTree = document.createElement('canvas'));
+      if (c.width !== im.width) { c.width = im.width; c.height = im.height; }
+      const g = c.getContext('2d');
+      g.globalCompositeOperation = 'copy'; g.drawImage(SPR.tinted('tree-autumn', w.tint), 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      const gr = g.createLinearGradient(0, 0, 0, im.height);
+      gr.addColorStop(0, rgba(w.tc([250, 252, 255]), 0.85)); gr.addColorStop(0.55, rgba(w.tc([240, 244, 255]), 0.55)); gr.addColorStop(0.7, rgba(w.tc([240, 244, 255]), 0));
+      g.fillStyle = gr; g.fillRect(0, 0, im.width, im.height);
+      const k = Math.min(T.wd / im.width, T.ht / im.height);
+      ctx.globalAlpha = sn; ctx.drawImage(c, T.x - im.width * k / 2, T.y - im.height * k, im.width * k, im.height * k); ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  drawHedgehog(ctx, w) {
+    const H = this.hedgehog;
+    groundShadow(ctx, w, H.x, H.y - 2, 60, 8);
+    const lid = H.eyes.at(w), v = w.breath(1.3, H.sleep);
+    SPR.drawLivePair(ctx, w, 'hedgehog', 'hedgehog-sleep', H.x, H.y - 46, 150, 92, H.sleep, v, lid);
+    if (this.blanket.done) this.drawBlanket(ctx, w, 1);
+  }
+  drawBlanket(ctx, w, a) {
+    if (a <= 0.01) return;
+    const d = this.blanket, on = d.done;
+    if (!on) groundShadow(ctx, w, d.x, d.y + 18, 50, 7, 0.12);
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(d.x, d.y);
+    ctx.rotate(on ? -0.08 : Math.sin(this.t * 0.8) * 0.04);
+    SPR.draw(ctx, w, 'leaf-blanket', 0, 0, on ? 104 : 120, on ? 64 : 74); // only over the back: the face stays free
+    ctx.restore();
+  }
+
+  drawGreyClouds(ctx, w) {
+    const C = this.grey;
+    if (C.in <= 0.01 || C.k >= 1) return;
+    const k = ease(C.k), a = C.in * (1 - clamp((C.k - 0.55) / 0.45));
+    const pts = [[-1, 640, 200, 340], [0, 820, 120, 380], [1, 990, 210, 330], [-1, 730, 300, 300], [1, 900, 310, 300]];
+    ctx.save();
+    for (const [dir, x0, y0, wd] of pts) {
+      const x = x0 + dir * 900 * k + (dir === 0 ? -900 * k : 0) + Math.sin(this.t * 0.3 + x0) * 6;
+      const y = y0 + Math.sin(this.t * 0.25 + x0) * 4 - (dir === 0 ? 0 : 0);
+      ctx.globalAlpha = a * 0.92;
+      const im = SPR.img['cloud-1'] ? SPR.tinted(wd > 330 ? 'cloud-2' : 'cloud-1', w.tint.map(c => c * 0.62)) : null;
+      if (im) { const kk = wd / im.width; ctx.drawImage(im, x - wd / 2, y - im.height * kk / 2, wd, im.height * kk); }
+    }
+    ctx.restore();
+  }
+  drawHoldProgress(ctx, w) {
+    const C = this.grey;
+    if (C.gone || C.light < 0.01) return;
+    const c = this.holdPt;
+    drawGlow(ctx, c.x, c.y, 160, [255, 236, 200], 0.25 * C.light);
+    ctx.strokeStyle = 'rgba(255,236,190,0.85)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(c.x, c.y, 80, -Math.PI / 2, -Math.PI / 2 + TAU * C.light); ctx.stroke();
+  }
+
+  /** soft lines join the lit stars into a little mountain of light over the peak */
+  drawConstellation(ctx, w) {
+    const vis = clamp((w.phaseF - 1.5) / 0.8);
+    if (vis <= 0) return;
+    const st = this.stars;
+    ctx.lineCap = 'round';
+    for (let i = 1; i < st.length; i++) {
+      const a = Math.min(st[i - 1].lit, st[i].lit) * vis;
+      if (a < 0.01) continue;
+      ctx.strokeStyle = `rgba(210,222,255,${0.45 * a})`; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(st[i - 1].x, st[i - 1].y); ctx.lineTo(st[i].x, st[i].y); ctx.stroke();
+    }
+    const all = Math.min(...st.map(s => s.lit)) * vis;
+    if (all > 0.01) drawGlow(ctx, PEAK.x, 160, 300, [170, 190, 255], 0.12 * all * (0.85 + 0.15 * Math.sin(this.t * 0.6)));
+  }
+
+  drawHalos(ctx, w) {
+    if (this.haloA < 0.01 || this.dreamTarget > 0) return;
+    const task = this.curTask();
+    if (!task) return;
+    const a = this.haloA;
+    for (const pt of task.focus()) {
+      const b = 0.5 + 0.5 * Math.sin(w.t * TAU / 4);
+      const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a);
+      if (k <= 0.01) continue;
+      const st = pt.strong ? 1 : 0;
+      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
+      if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
+      const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
+      if (!pt.weak) {
+        ctx.strokeStyle = rgba([255, 246, 220], a * (0.55 + 0.3 * b) * k);
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.78 + 0.06 * b), 0, TAU); ctx.stroke();
+      }
+      ctx.strokeStyle = rgba([255, 244, 215], a * (0.6 + st * 0.3) * (1 - rp) * k);
+      ctx.lineWidth = 5 + st * 2;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.8 + rp * 0.7), 0, TAU); ctx.stroke();
+    }
+    if (task.hint) task.hint(ctx, w, a);
+    else this.drawHelperHand(ctx, w, task, a);
+  }
+
+  drawHelperHand(ctx, w, task, a) {
+    if (this.state !== 'active') return;
+    const pts = task.focus();
+    const pt = pts.find(q => !q.weak && (q.a === undefined || q.a > 0.6));
+    if (!pt) return;
+    const idle = this.t - Math.max(this.lastAct || 0, this.activeAt || 0);
+    const wait = task._acted ? CONFIG.handAgainAfter : pt.hand ? 1.5 : 3;
+    const vis = a * clamp((idle - wait) / 1.2);
+    if (vis <= 0.01 || this.activeTask) return;
+    const tgt = pts.find(q => q.weak);
+    if (tgt) {
+      const cyc = (w.t % 3.4) / 3.4, k = ease(clamp((cyc - 0.2) / 0.6));
+      const x = lerp(pt.x, tgt.x, k), y = lerp(pt.y, tgt.y, k), fade = Math.sin(Math.PI * clamp(cyc / 0.95));
+      drawGlow(ctx, x, y, 30, [255, 246, 225], vis * 0.5 * fade);
+      drawHand(ctx, x + 6, y + 8, 1, vis * fade, cyc > 0.15 && cyc < 0.85 ? 1 : 0);
+      return;
+    }
+    const cyc = (w.t % 2.4) / 2.4;
+    const press = cyc > 0.35 && cyc < 0.6 ? 1 : 0;
+    const lift = press ? 0 : 14 * Math.sin(Math.PI * clamp(cyc / 0.35));
+    if (cyc > 0.4) {
+      const r = (cyc - 0.4) / 0.6;
+      ctx.strokeStyle = rgba([255, 246, 225], vis * 0.6 * (1 - r)); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 12 + r * 44, 0, TAU); ctx.stroke();
+    }
+    drawHand(ctx, pt.x + 6, pt.y + 10 + lift, 1, vis, press);
+  }
+
+  /** be a mountain: a big soft light around the whole mountain grows and shrinks with the breath */
+  drawBreathCue(ctx, w) {
+    const task = this.curTask();
+    const rest = task && task.breathe && (this.state === 'active' || this.state === 'pause') ? clamp((this.t - this.activeAt) / 2) * (this.state === 'pause' ? clamp(1 - this.stateT) : 1) : 0;
+    const cue = this.cueT >= 0 ? clamp(this.cueT / 1.5) * clamp((this.cueLen - this.cueT) / 2) : 0;
+    const env = Math.max(rest, cue * 0.5);
+    if (env < 0.01) return;
+    const b = this.breath;
+    drawGlow(ctx, PEAK.x, 330, 300 + 160 * b, [255, 236, 205], 0.16 * env * (0.45 + 0.55 * b));
+    drawGlow(ctx, PEAK.x, PEAK.y + 30, 90 + 50 * b, [255, 246, 225], 0.2 * env * (0.4 + 0.6 * b));
+  }
+}
+
+/* ---------------- boot ---------------- */
+(function boot() {
+  const canvas = document.getElementById('game');
+  const audio = new AudioManager();
+  const game = new MountainGame(canvas, audio);
+  window.__game = game;
+  if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
+
+  const startScreen = document.getElementById('start');
+  const startBtn = document.getElementById('startBtn');
+  const bar = document.getElementById('loadFill');
+  let total = audio.fileCount + 26, done = 0;
+  const tick = () => { done++; bar.style.width = `${Math.min(100, (done / total) * 100)}%`; };
+  Promise.all([SPR.load('mountain/img/', n => { total += n - 26; }, tick), audio.prefetch(tick)]).then(() => {
+    bar.style.width = '100%';
+    startScreen.classList.add('ready');
+    startBtn.disabled = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    const ready = audio.init();
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => (screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null))
+        .catch(() => {});
+    }
+    startBtn.disabled = true;
+    startScreen.classList.add('starting');
+    Promise.resolve(ready).then(() => {
+      startScreen.classList.add('hide');
+      setTimeout(() => startScreen.remove(), 1800);
+      game.start();
+    });
+  }, { once: true });
+
+  const toggle = document.getElementById('devToggle');
+  const panel = document.getElementById('devPanel');
+  const clock = document.getElementById('devClock');
+  if (new URLSearchParams(location.search).get('dev') === '0') toggle.remove();
+  toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; });
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (!game.running) { if (!startBtn.disabled) startBtn.click(); return; }
+    if (b.dataset.phase) game.jumpTo(+b.dataset.phase);
+    if (b.dataset.act === 'skip') game.skip();
+  });
+  setInterval(() => {
+    if (panel.hidden) return;
+    const s = Math.floor(game.totalT);
+    clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${game.state}`;
+  }, 500);
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

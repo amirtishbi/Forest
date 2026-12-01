@@ -140,3 +140,9 @@ body.dream #devToggle { opacity: .04; }
   background: radial-gradient(ellipse at 50% 112%, rgba(255,210,150,.45), transparent 55%),
               linear-gradient(180deg, #2a2258 0%, #5a4a8a 55%, #b08cae 100%);
 }
+
+/* ---------- mountain start screen ---------- */
+#start.mountain {
+  background: radial-gradient(ellipse at 50% 112%, rgba(255,196,140,.5), transparent 55%),
+              linear-gradient(180deg, #221f52 0%, #4c3f7c 55%, #a77f8e 100%);
+}
