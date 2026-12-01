@@ -22,7 +22,7 @@ const CONFIG = {
   lockAfterLastLine: 3,
   lockFadeSec: 8,
   breathIn: 4, breathOut: 6,    // breathe with the butterfly: wings open on the in-breath, fold on the out-breath
-  restCycles: 2,
+  restCycles: 1,                // rest: one full breath after the line ends (the cue starts with the line)
   holdSec: 3,                   // press-and-hold the moon flower until it opens
   flySec: 3.2,                  // the butterfly's flight to the next flower
   lightNeed: 1900,              // how much stroking the sky fills it with butterflies of light
@@ -625,12 +625,12 @@ class GardenGame {
     const g = this;
     const L = (CONFIG.breathIn + CONFIG.breathOut) * CONFIG.restCycles;
     return {
-      before: 8,
+      before: 8, activeWithLine: true,
       focus: () => [],
       hint() {},
       down() { return false; },
-      get done() { return g.state === 'active' && g.t - g.activeAt > L; },
-      force() { g.activeAt = -1e9; },
+      get done() { return g.state === 'active' && g.t > g.narrUntil - 1.2 + L; },
+      force() { g.activeAt = -1e9; g.narrUntil = 0; },
       breathe: true,
     };
   }
@@ -839,7 +839,7 @@ class GardenGame {
   }
   activateTask() {
     const t = this.curTask();
-    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); return; }
+    if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); if (t.activeWithLine) this.setState('active'); return; }
     if (this.t >= this.narrUntil) this.setState('active');
   }
   start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
