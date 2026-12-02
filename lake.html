@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1640">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="לילה טוב">
+  <title>לילה טוב לאגם</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="לילה טוב לאגם"></canvas>
+
+  <!-- portrait: the game plays in landscape only -->
+  <div id="rotate" aria-live="polite">
+    <svg viewBox="0 0 120 120" width="110" height="110" aria-hidden="true"><g class="ph" fill="none" stroke="#fff4e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="40" y="22" width="40" height="76" rx="8"/><circle cx="60" cy="88" r="2.5" fill="#fff4e6"/></g><path d="M22 70a40 40 0 0 1 10-36M98 50a40 40 0 0 1-10 36" fill="none" stroke="#ffd59a" stroke-width="3.5" stroke-linecap="round"/><path d="M28 30l4 4 5-5M92 90l-4-4-5 5" fill="none" stroke="#ffd59a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <p>סובבו את המכשיר לרוחב</p>
+    <small>האגם נרדם רק לרוחב 🌙</small>
+  </div>
+
+  <div id="start" class="lake">
+    <div class="sky-dots" aria-hidden="true"></div>
+    <a class="back" href="./" aria-label="חזרה לבחירת עולם">› עולמות</a>
+    <div class="start-inner">
+      <div class="moon" aria-hidden="true"></div>
+      <h1>לילה טוב לאגם</h1>
+      <p class="parents"><span class="parents-tag">להורים</span>כמה דקות שקטות לפני השינה, גם אחרי משהו מהיר על המסך: הקצב, האור והצליל יורדים לאט, והראש מוריד הילוך יחד עם האגם.<br><span class="parents-tip">כדאי באור עמום, כמסך האחרון של היום 🌙</span></p>
+      <button id="startBtn" type="button" disabled>התחל</button>
+      <div class="load" aria-hidden="true"><div id="loadFill"></div></div>
+      <p class="load-txt">האגם מתכונן…</p>
+    </div>
+  </div>
+
+  <!-- dev tools: tiny dot in the corner (hide with ?dev=0) -->
+  <button id="devToggle" type="button" aria-label="dev"></button>
+  <div id="devPanel" hidden dir="rtl">
+    <button data-phase="0" type="button">שקיעה</button>
+    <button data-phase="1" type="button">דמדומים</button>
+    <button data-phase="2" type="button">לילה</button>
+    <button data-phase="3" type="button">חלום</button>
+    <button data-act="skip" type="button">דלג ›</button>
+    <span id="devClock">0:00</span>
+  </div>
+
+  <script>
+    window.WORLD = {
+      audio: 'lake/audio/',
+      sfx: ['chime-soft', 'chime-transition', 'star', 'dream', 'whisper', 'bubble', 'calm', 'breeze', 'stream',
+        'stroke-melody', 'drag', 'sparkle', 'home', 'stir', 'settle', 'clear', 'ripple', 'moon'],
+      // files are pre-normalized (no per-file gains); the music is in D, like the shared stroke melody
+      tune: { 'stroke-melody': 1, calm: 0.841 },
+      // each row of identical items has its own growing set of notes (sfx/seq-<set>-N.mp3)
+      seq: { lilies: 3, ducklings: 4, fireflies: 4, stars: 5 },
+      streamGain: 0, breezeGain: 0, /* no background bed: music only */ noDrip: true, noCrickets: true, narrCount: 22,
+    };
+  </script>
+  <script src="js/particles.js"></script>
+  <script src="js/nightlock.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/lighting.js"></script>
+  <script src="js/lake.js"></script>
+</body>
+</html>

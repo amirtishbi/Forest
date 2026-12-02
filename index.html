@@ -17,6 +17,7 @@
   <link rel="preload" as="image" href="icons/worlds/snow.webp">
   <link rel="preload" as="image" href="icons/worlds/butterfly.webp">
   <link rel="preload" as="image" href="icons/worlds/mountain.webp">
+  <link rel="preload" as="image" href="icons/worlds/lake.webp">
   <link rel="preload" as="image" href="menu/room-wall.webp">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -46,10 +47,10 @@
     h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
     .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .7; }
 
-    .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: min(5vmin, 2.5vw); pointer-events: none; }
+    .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: min(4vmin, 2vw); pointer-events: none; }
     .plank { position: absolute; left: 4vw; right: 4vw; bottom: 8.5vmin; height: 7vmin; background: url(menu/room-shelf.webp) center top / 100% 100% no-repeat; filter: brightness(.85) drop-shadow(0 2.5vmin 3vmin rgba(0,0,0,.4)); }
     .book {
-      --w: min(36vmin, 14.5vw, 280px); /* five books fit a phone in landscape */
+      --w: min(36vmin, 12.5vw, 260px); /* six books fit a phone in landscape */
       width: var(--w); height: calc(var(--w) * 1.34); padding: 0; border: 0; cursor: pointer; color: inherit; font: inherit;
       position: relative; overflow: hidden; border-radius: 1vmin 2.6vmin 2.6vmin 1vmin; border-right: calc(var(--w) * .06) solid rgba(0,0,0,.3);
       background: #2c2560; box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45); pointer-events: auto;
@@ -60,6 +61,7 @@
     .book:nth-child(3) { animation-delay: .7s; }
     .book:nth-child(4) { animation-delay: 1.05s; }
     .book:nth-child(5) { animation-delay: 1.4s; }
+    .book:nth-child(6) { animation-delay: 1.75s; }
     .book .pic { display: block; width: 100%; height: 74%; background: center / cover no-repeat; }
     .book .ttl { display: grid; place-items: center; height: 26%; font-size: calc(var(--w) * .15); font-weight: 600; }
     .forest .pic { background-image: url(icons/worlds/forest.webp); } .forest .ttl { background: #3f5a3c; }
@@ -67,11 +69,12 @@
     .snow .pic { background-image: url(icons/worlds/snow.webp); }     .snow .ttl { background: #5a6688; }
     .butterfly .pic { background-image: url(icons/worlds/butterfly.webp); } .butterfly .ttl { background: #7a5a8c; }
     .mountain .pic { background-image: url(icons/worlds/mountain.webp); } .mountain .ttl { background: #8a5a3c; }
+    .lake .pic { background-image: url(icons/worlds/lake.webp); } .lake .ttl { background: #3c6a7a; }
     .book.last { box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45), 0 0 4vmin rgba(255,210,150,.35); }
     .shelf.picking .book { filter: brightness(.6); }
     .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
     .book.opening { transform: translateY(-4vmin) scale(1.25) !important; transition: transform .9s ease; }
-    .spines { display: block; width: min(22vmin, 12vw); height: 31vmin; background: url(menu/room-spines.webp) center bottom / contain no-repeat; filter: brightness(.7); }
+    .spines { display: block; width: min(22vmin, 9vw); height: 31vmin; background: url(menu/room-spines.webp) center bottom / contain no-repeat; filter: brightness(.7); }
 
     .hint { position: absolute; left: 0; right: 0; bottom: 2.5vmin; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
     .hint.show { opacity: 1; }
@@ -88,8 +91,8 @@
     .parents button { margin-top: 3vmin; min-height: 44px; padding: 0 6vmin; border: 0; border-radius: 99px; background: #ffe2b4; color: #2c2550; font: inherit; cursor: pointer; }
 
     @media (orientation: portrait) {
-      .book { --w: min(17vw, 200px); }
-      .shelf { bottom: 30vh; gap: 3vw; }
+      .book { --w: min(14vw, 180px); }
+      .shelf { bottom: 30vh; gap: 2vw; }
       .plank { bottom: calc(30vh - 6vmin); }
       .spines { display: none; }
     }
@@ -128,6 +131,7 @@
     <button class="book snow" type="button" data-world="snow" data-href="snow.html"><span class="pic"></span><span class="ttl">השלג</span></button>
     <button class="book butterfly" type="button" data-world="butterfly" data-href="butterfly.html"><span class="pic"></span><span class="ttl">הפרפר</span></button>
     <button class="book mountain" type="button" data-world="mountain" data-href="mountain.html"><span class="pic"></span><span class="ttl">ההר</span></button>
+    <button class="book lake" type="button" data-world="lake" data-href="lake.html"><span class="pic"></span><span class="ttl">האגם</span></button>
     <span class="spines" aria-hidden="true"></span>
   </nav>
 
@@ -166,7 +170,7 @@
       const veil = document.getElementById('veil');
       const books = [...shelf.querySelectorAll('.book')];
       // spoken names, recorded on record.html?world=menu (narration-1..3); silent until the files exist
-      const VOICE = { forest: 1, sea: 2, snow: 3, butterfly: 4, mountain: 5 };
+      const VOICE = { forest: 1, sea: 2, snow: 3, butterfly: 4, mountain: 5, lake: 6 };
       const voices = {};
       for (const [w, n] of Object.entries(VOICE)) { const a = new Audio(); a.preload = 'auto'; voices[w] = a; }
       let picked = null, leaving = false, hintTimer = 0;
@@ -212,7 +216,7 @@
       (() => {
         const loader = document.getElementById('loader'), fill = document.getElementById('loadFill');
         const IMGS = ['menu/room-wall.webp', 'menu/room-window.webp', 'menu/room-lamp.webp', 'menu/room-shelf.webp', 'menu/room-spines.webp',
-          'icons/worlds/forest.webp', 'icons/worlds/sea.webp', 'icons/worlds/snow.webp', 'icons/worlds/butterfly.webp', 'icons/worlds/mountain.webp'];
+          'icons/worlds/forest.webp', 'icons/worlds/sea.webp', 'icons/worlds/snow.webp', 'icons/worlds/butterfly.webp', 'icons/worlds/mountain.webp', 'icons/worlds/lake.webp'];
         const total = IMGS.length + 1 + Object.keys(VOICE).length; let done = 0;
         const tick = () => { done++; fill.style.width = Math.min(100, done / total * 100) + '%'; };
         const img = src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; (i.decode ? i.decode().then(res, res) : null); }).then(tick);

@@ -146,3 +146,9 @@ body.dream #devToggle { opacity: .04; }
   background: radial-gradient(ellipse at 50% 112%, rgba(255,196,140,.5), transparent 55%),
               linear-gradient(180deg, #221f52 0%, #4c3f7c 55%, #a77f8e 100%);
 }
+
+/* ---------- lake start screen ---------- */
+#start.lake {
+  background: radial-gradient(ellipse at 50% 112%, rgba(255,200,150,.45), transparent 55%),
+              linear-gradient(180deg, #1d2452 0%, #3b4f84 55%, #8a9cb0 100%);
+}
