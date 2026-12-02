@@ -22,7 +22,10 @@
   const ready = (async () => {
     try {
       ctx = new AC();
-      gain = ctx.createGain(); gain.gain.value = 0; gain.connect(ctx.destination);
+      gain = ctx.createGain(); gain.gain.value = 0;
+      // parents' corner volume (localStorage 'appVolume', 0–1)
+      const vol = ctx.createGain(); vol.gain.value = window.appVolume ? window.appVolume() : 1;
+      gain.connect(vol); vol.connect(ctx.destination);
       const data = await (await fetch('menu/audio/music.mp3')).arrayBuffer();
       buf = await new Promise((res, rej) => { const p = ctx.decodeAudioData(data, res, rej); if (p && p.then) p.then(res, rej); });
     } catch (e) { buf = null; }

@@ -3,6 +3,9 @@
    while the music keeps playing softly. Nothing can be started from it: a parent opens it by holding
    TWO fingers on the moon for 3 seconds. The lock survives closing and reopening the app, and lifts
    by itself at 06:00 the next morning. */
+// shared by every page (this file loads everywhere): the parents' corner volume, 0–1, default full
+window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appVolume')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch (e) { return 1; } };
+
 (() => {
   const KEY = 'nightLockUntil', HOLD = 3, MORNING = 6;
   const base = (document.currentScript && document.currentScript.src.replace(/js\/nightlock\.js.*$/, '')) || './';
@@ -30,6 +33,10 @@
     animation: nlMoon 7s ease-in-out infinite alternate; }
   #nightLock .nl-ring { position: absolute; top: 50%; left: 50%; width: 46vmin; height: 46vmin; transform: translate(-50%, calc(-50% - 3.8vmin)) rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .4s; }
   #nightLock .nl-ring.show { opacity: 1; }
+  /* a very faint dashed ring around the moon: a quiet hint for parents, it slowly breathes */
+  #nightLock .nl-hint { position: absolute; top: 50%; left: 50%; width: 40vmin; height: 40vmin; margin: calc(-20vmin - 3.8vmin) 0 0 -20vmin; border-radius: 50%; pointer-events: none;
+    border: 1px dashed rgba(255,243,209,.35); animation: nlHint 6s ease-in-out infinite; transition: opacity .4s; }
+  #nightLock .nl-ring.show ~ .nl-hint { opacity: 0 !important; animation: none; }
   #nightLock .nl-ring circle { fill: none; stroke-linecap: round; }
   #nightLock .nl-ring .nl-bg { stroke: rgba(255,244,230,.12); stroke-width: 1.2; }
   #nightLock .nl-ring .nl-fg { stroke: #ffe2b4; stroke-width: 1.6; stroke-dasharray: 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 1.5px rgba(255,226,180,.9)); }
@@ -47,9 +54,10 @@
   @keyframes nlMoon { to { filter: brightness(1) drop-shadow(0 0 10vmin rgba(170,190,255,.4)); } }
   @keyframes nlLamp { to { box-shadow: 0 0 15vmin 7vmin rgba(255,180,110,.2); } }
   @keyframes nlTw { from { opacity: .15; } to { opacity: .8; } }
+  @keyframes nlHint { 0%, 100% { opacity: .2; transform: scale(.97); } 50% { opacity: .45; transform: scale(1.03); } }
   @keyframes nlDot { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.3); } }
-  @media (orientation: portrait) { #nightLock .nl-win { width: 38vmin; height: 60vmin; } #nightLock .nl-ring { width: 58vmin; height: 58vmin; transform: translate(-50%, calc(-50% - 4.8vmin)) rotate(-90deg); } }
-  @media (prefers-reduced-motion: reduce) { #nightLock .nl-win, #nightLock .nl-lamp::before, #nightLock .nl-st { animation: none; } }`;
+  @media (orientation: portrait) { #nightLock .nl-win { width: 38vmin; height: 60vmin; } #nightLock .nl-ring { width: 58vmin; height: 58vmin; transform: translate(-50%, calc(-50% - 4.8vmin)) rotate(-90deg); } #nightLock .nl-hint { width: 50vmin; height: 50vmin; margin: calc(-25vmin - 4.8vmin) 0 0 -25vmin; } }
+  @media (prefers-reduced-motion: reduce) { #nightLock .nl-win, #nightLock .nl-lamp::before, #nightLock .nl-st, #nightLock .nl-hint { animation: none; } }`;
 
   let el = null, onOpen = null;
 
@@ -60,6 +68,7 @@
     el.innerHTML = `<div class="nl-wall"></div><div class="nl-shade"></div>
       <div class="nl-win" id="nlMoon" aria-label="להורים: שתי אצבעות על הירח"></div>
       <svg class="nl-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="nl-bg" cx="20" cy="20" r="18" pathLength="100"/><circle class="nl-fg" cx="20" cy="20" r="18" pathLength="100"/></svg>
+      <div class="nl-hint" aria-hidden="true"></div>
       <div class="nl-lamp" aria-hidden="true"></div>
       <p class="nl-gn">לילה טוב</p>
       <p class="nl-par">להורים: שתי אצבעות על הירח</p>`;

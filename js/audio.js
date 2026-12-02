@@ -117,7 +117,11 @@ class AudioManager {
     comp.threshold.value = -4; comp.knee.value = 2; comp.ratio.value = 20;
     comp.attack.value = 0.003; comp.release.value = 0.25;
     this.master.connect(comp);
-    comp.connect(c.destination);
+    // parents' corner volume (localStorage 'appVolume', 0–1) — after everything, voice included
+    this.out = c.createGain();
+    this.out.gain.value = window.appVolume ? window.appVolume() : 1;
+    comp.connect(this.out);
+    this.out.connect(c.destination);
 
     // the phase-driven low-pass (music + ambience + reverb)
     this.lowpass = c.createBiquadFilter();

@@ -56,8 +56,9 @@ h1 {
 }
 #startBtn:active { transform: scale(.97); }
 #startBtn:disabled { opacity: .45; animation: none; cursor: default; }
-.load { width: min(260px, 50vw); height: 6px; margin: 22px auto 0; border-radius: 99px; background: rgba(255,244,230,.18); overflow: hidden; transition: opacity .8s; }
-#loadFill { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffd59a, #fff3d8); transition: width .3s ease-out; }
+.load { width: min(300px, 55vw); height: 10px; margin: 22px auto 0; padding: 2px; border-radius: 99px; background: rgba(42,35,68,.6); border: 1px solid rgba(255,243,209,.2); overflow: hidden; transition: opacity .8s; }
+/* a moonbeam that fills up with the real loading progress */
+#loadFill { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #fff3d1, #f6d48b 45%, rgba(239,191,115,.7)); box-shadow: 0 0 12px rgba(255,243,209,.7); transition: width .3s ease-out; }
 .load-txt { margin: 10px 0 0; font-size: clamp(14px, 2.6vmin, 18px); opacity: .7; transition: opacity .8s; }
 #start.ready .load, #start.ready .load-txt { opacity: 0; }
 #start.starting #startBtn { opacity: .6; }
@@ -109,9 +110,10 @@ body.dream #devToggle { opacity: .04; }
   color: #fff4e6; text-align: center; padding: 24px;
 }
 #rotate svg { filter: drop-shadow(0 0 14px rgba(255,214,150,.45)); }
+#rotate::before { content: ""; position: absolute; top: 50%; left: 50%; width: 220px; height: 220px; margin: -170px 0 0 -110px; border-radius: 50%; background: radial-gradient(circle, rgba(246,212,139,.16), transparent 70%); pointer-events: none; }
 #rotate p { margin: 8px 0 0; font-size: clamp(22px, 6vw, 30px); font-weight: 600; }
 #rotate small { font-size: 16px; opacity: .75; }
-#rotate .ph { transform-origin: 60px 60px; animation: turn 3s ease-in-out infinite; }
+#rotate .ph { transform-origin: 60px 60px; animation: turn 4.8s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 @media (orientation: portrait) and (max-width: 1024px) { #rotate { display: flex; } }
 
