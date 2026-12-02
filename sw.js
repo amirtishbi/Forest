@@ -1,8 +1,8 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-v60';
+const CACHE = 'goodnight-v61';
 const CORE = [
   './', './index.html', './forest.html', './sea.html', './snow.html', './mountain.html', './lake.html', './style.css', './manifest.json',
-  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/mountain.js', './js/lake.js', './js/nightlock.js',
+  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/mountain.js', './js/lake.js', './js/nightlock.js', './js/menumusic.js',
   './icons/worlds/forest.webp', './icons/worlds/sea.webp', './icons/worlds/snow.webp', './icons/worlds/mountain.webp', './icons/worlds/lake.webp', './menu/audio/music.mp3', './menu/audio/narration-1.mp3', './menu/audio/narration-2.mp3', './menu/audio/narration-3.mp3',
   './menu/room-wall.webp', './menu/room-window.webp', './menu/room-lamp.webp', './menu/room-shelf.webp', './menu/room-spines.webp',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
