@@ -326,7 +326,7 @@ class Bear {
     ctx.translate(this.x, this.y);
     ctx.rotate(Math.sin(this.wig * 10) * 0.04 * this.wig);
     const eyes = this.eyes || (this.eyes = new Eyes(0.2));
-    const v = 0.03 * (2 * (breath || 0) - 1); // the bear is the breathing teacher: always the breathing-exercise rhythm
+    const v = 0.065 * (2 * (breath || 0) - 1); // the bear is the breathing teacher: always the breathing-exercise rhythm
     SPR.drawLivePair(ctx, w, 'bear', 'bear-sleep', 0, -72, 140, 150, this.sleep, v, eyes.at(w), 210, 112, 18, -55);
     ctx.restore();
   }

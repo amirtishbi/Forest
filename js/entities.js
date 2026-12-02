@@ -174,12 +174,12 @@ function liveView(g) {
     tired, // characters get sleepier through the evening…
     breath: (off, sleep) => { // …their breathing slows and falls into step with the 4s/4s breath
       const sync = Math.max(tired, sleep || 0);
-      const own = lerp(0.012, 0.03, sync) * lerp(Math.sin((g.brPh || 0) + off), Math.sin(g.t * TAU / 8), sync);
+      const own = lerp(0.012, 0.06, sync) * lerp(Math.sin((g.brPh || 0) + off), Math.sin(g.t * TAU / 8), sync);
       // breathing together with the leader, a little bigger than usual — sleepers keep their own sleepy breath
       const j = (g.joinAmt || 0) * (1 - clamp((sleep || 0) * 2));
       if (j < 0.001) return own;
       const lead = g.breathLead == null ? Math.sin(g.t * TAU / 8) : g.breathLead;
-      return lerp(own, 0.038 * lead, j);
+      return lerp(own, 0.075 * lead, j);
     },
   };
 }
