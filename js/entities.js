@@ -321,12 +321,20 @@ class Draggable {
     const total = dist(this.hx, this.hy, this.tx, this.ty);
     const remain = dist(this.x, this.y, this.tx, this.ty);
     if (this.travel) { // at least half the way (by the finger, not the magnet) → the animal goes on by itself
-      if (dist(this.px, this.py, this.tx, this.ty) <= total * 0.5) this.startTravel();
+      if (this.reached(this.px, this.py, total)) this.startTravel();
       else { this.state = 'return'; this.fails++; }
       return;
     }
     // generous: near the target OR at least halfway there → glide home to target
     this.state = remain < this.snap * 1.15 || remain < total * 0.5 ? 'glide' : 'return';
+  }
+  /** did the finger get the animal far enough? Counts progress along the way, so dropping it right on the
+   *  parent — or a little past the target — is a success too (a straight-line distance check called that a miss) */
+  reached(px, py, total) {
+    const dx = this.tx - this.hx, dy = this.ty - this.hy;
+    const along = ((px - this.hx) * dx + (py - this.hy) * dy) / (total * total || 1); // 0 at home, 1 at target
+    const side = Math.abs((px - this.hx) * dy - (py - this.hy) * dx) / (total || 1);  // how far off the line
+    return dist(px, py, this.tx, this.ty) <= Math.max(total * 0.5, this.snap) || (along >= 0.5 && side < Math.max(total * 0.6, 220));
   }
   startTravel() {
     this.state = 'travel'; this.tk = 0;

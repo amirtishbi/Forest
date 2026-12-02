@@ -467,9 +467,9 @@ class SnowGame {
     this.auroraOn = 0;
     this.bear = new Bear();
     this.mom = new Sleeper('penguin', 930, 790, 100, 140);
-    this.chick = new Sleeper('chick', 1160, 812, 72, 84);
+    this.chick = new Sleeper('chick', 1530, 836, 72, 84);
     // drag the chick at least half the way and it waddles the rest to mom (two misses → one touch is enough)
-    this.chickDrag = new Draggable(1160, 812, 1012, 792, { hitR: 70, snap: 160, travel: { speed: 60 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, travel: { speed: 85 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
     this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
