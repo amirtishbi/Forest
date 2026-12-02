@@ -107,7 +107,6 @@ const WORLDS = {
   { n: 1, when: 'נגיעה בספר היער', kind: 'שם', text: 'היער...' },
   { n: 2, when: 'נגיעה בספר הים', kind: 'שם', text: 'הים...' },
   { n: 3, when: 'נגיעה בספר השלג', kind: 'שם', text: 'השלג...' },
-  { n: 4, when: 'נגיעה בספר הפרפר', kind: 'שם', text: 'הפרפר...' },
   { n: 5, when: 'נגיעה בספר ההר', kind: 'שם', text: 'ההר...' },
   { n: 6, when: 'נגיעה בספר האגם', kind: 'שם', text: 'האגם...' },
   ] },
@@ -242,7 +241,8 @@ const WORLDS = {
   ] },
 };
 // One page for everything: all worlds' lines together, grouped by world.
-const ORDER = ['menu', 'forest', 'sea', 'snow', 'butterfly', 'mountain', 'lake'];
+// 'butterfly' נגנז מהמדף (2.12.2026) — השורות שלו נשארות ב-WORLDS, רק לא מוצגות
+const ORDER = ['menu', 'forest', 'sea', 'snow', 'mountain', 'lake'];
 let LINES = [];
 ORDER.forEach(w => WORLDS[w].lines.forEach(L => LINES.push({ ...L, w, id: `${w}-${L.n}` })));
 const byId = id => LINES.find(x => x.id === id);
