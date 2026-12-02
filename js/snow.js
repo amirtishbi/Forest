@@ -145,7 +145,7 @@ class SnowScene {
     if (w.phaseF >= 1.2) { this.sun.a = 0; return; }
     const a = 1 - clamp(w.phaseF / 1.15);
     const sx = this.sun.x, sy = 380 + 70 * w.sunSink + 200 * clamp(w.phaseF);
-    this.sun.a = a;
+    this.sun.a = a; this.sun.dy = sy; // where it is drawn — the sunbeams start here
     const sb = SPR.sunBreath();
     ctx.globalCompositeOperation = 'lighter';
     drawGlow(ctx, sx, sy, sb * 460, [255, 180, 170], 0.45 * a);
@@ -156,6 +156,28 @@ class SnowScene {
       g.addColorStop(0, `rgba(255,246,226,${a})`); g.addColorStop(1, `rgba(255,186,160,${a})`);
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(sx, sy, 54, 0, TAU); ctx.fill();
+    }
+  }
+
+  /** additive sunbeams fanning out from the setting sun over the snow (like the forest's) — fade out by dusk */
+  drawSunbeams(ctx, w) {
+    const a = 1 - clamp(w.phaseF / 0.9);
+    if (a <= 0 || !this.sun.dy) return;
+    const x = this.sun.x, y = this.sun.dy;
+    const g = ctx.createRadialGradient(x, y, 50, x, y, 1700);
+    g.addColorStop(0, `rgba(255,214,176,${0.11 * a})`);
+    g.addColorStop(0.5, `rgba(255,200,180,${0.04 * a})`);
+    g.addColorStop(1, 'rgba(255,200,180,0)');
+    ctx.fillStyle = g;
+    for (let i = 0; i < 9; i++) {
+      const base = -0.3 + i * 0.47 + Math.sin(w.t * 0.04 + i) * 0.025;
+      const half = 0.034 + 0.014 * Math.sin(w.t * 0.3 + i * 2);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(base - half) * 1800, y + Math.sin(base - half) * 1800);
+      ctx.lineTo(x + Math.cos(base + half) * 1800, y + Math.sin(base + half) * 1800);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 
@@ -1247,6 +1269,7 @@ class SnowGame {
 
     // light pass
     ctx.globalCompositeOperation = 'lighter';
+    S.drawSunbeams(ctx, w);
     if (this.hugGlow > 0.01) drawGlow(ctx, 966, 752, 120, [255, 196, 150], 0.17 * this.hugGlow); // a warm glow in the hug
     if (this.phaseF > 1.2) drawGlow(ctx, 432, 512, 26, [255, 200, 130], 0.5 * clamp(this.phaseF - 1.2)); // the cabin window
     this.lanterns.forEach(l => l.drawGlow(ctx, w));
