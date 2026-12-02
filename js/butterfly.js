@@ -68,6 +68,7 @@ function drawHand(ctx, x, y, s = 1, a = 1, press = 0) {
   ctx.scale(s * (press ? 0.92 : 1), s * (press ? 0.92 : 1));
   ctx.rotate(-0.25);
   ctx.globalAlpha = a;
+  if (SPR.hand(ctx)) { ctx.restore(); return; } // painted hand (falls back to the drawn one)
   ctx.fillStyle = 'rgba(255,250,240,0.95)';
   ctx.strokeStyle = 'rgba(120,90,80,0.55)';
   ctx.lineWidth = 2.2; ctx.lineJoin = 'round';
@@ -194,14 +195,17 @@ class GardenScene {
     const a = 1 - clamp(w.phaseF / 1.15);
     const sx = this.sun.x, sy = 400 + 70 * w.sunSink + 200 * clamp(w.phaseF);
     this.sun.y = sy; this.sun.a = a;
+    const sb = SPR.sunBreath();
     ctx.globalCompositeOperation = 'lighter';
-    drawGlow(ctx, sx, sy, 480, [255, 196, 140], 0.45 * a);
-    drawGlow(ctx, sx, sy, 170, [255, 230, 180], 0.7 * a);
+    drawGlow(ctx, sx, sy, sb * 480, [255, 196, 140], 0.45 * a);
+    drawGlow(ctx, sx, sy, sb * 170, [255, 230, 180], 0.7 * a);
     ctx.globalCompositeOperation = 'source-over';
-    const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 56);
-    g.addColorStop(0, `rgba(255,248,224,${a})`); g.addColorStop(1, `rgba(255,198,140,${a})`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(sx, sy, 54, 0, TAU); ctx.fill();
+    if (!SPR.sun(ctx, sx, sy, 64, a, clamp(w.phaseF / 1.1))) { // painted sun; old drawn disc as fallback
+      const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 56);
+      g.addColorStop(0, `rgba(255,248,224,${a})`); g.addColorStop(1, `rgba(255,198,140,${a})`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, 54, 0, TAU); ctx.fill();
+    }
   }
 
   /** the painted garden, mirrored to the sides for wide screens and downward for tall ones */

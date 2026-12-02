@@ -44,6 +44,7 @@ function drawHand(ctx, x, y, s = 1, a = 1, press = 0) {
   ctx.scale(s * (press ? 0.92 : 1), s * (press ? 0.92 : 1));
   ctx.rotate(-0.25);
   ctx.globalAlpha = a;
+  if (SPR.hand(ctx)) { ctx.restore(); return; } // painted hand (falls back to the drawn one)
   ctx.fillStyle = 'rgba(255,250,240,0.95)';
   ctx.strokeStyle = 'rgba(120,90,80,0.55)';
   ctx.lineWidth = 2.2;

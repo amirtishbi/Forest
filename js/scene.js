@@ -142,14 +142,17 @@ class Scene {
       const a = 1 - clamp(w.phaseF / 1.1);
       const sx = 1330, sy = 430 + 50 * w.sunSink + 280 * clamp(w.phaseF);
       this.sun.x = sx; this.sun.y = sy;
+      const sb = SPR.sunBreath();
       ctx.globalCompositeOperation = 'lighter';
-      drawGlow(ctx, sx, sy, 440, [255, 196, 130], 0.5 * a);
-      drawGlow(ctx, sx, sy, 170, [255, 232, 172], 0.75 * a);
+      drawGlow(ctx, sx, sy, sb * 440, [255, 196, 130], 0.5 * a);
+      drawGlow(ctx, sx, sy, sb * 170, [255, 232, 172], 0.75 * a);
       ctx.globalCompositeOperation = 'source-over';
-      const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 60);
-      g.addColorStop(0, `rgba(255,250,222,${a})`); g.addColorStop(1, `rgba(255,198,120,${a})`);
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(sx, sy, 58, 0, TAU); ctx.fill();
+      if (!SPR.sun(ctx, sx, sy, 68, a, clamp(w.phaseF / 1.1))) { // painted sun; old drawn disc as fallback
+        const g = ctx.createRadialGradient(sx, sy - 10, 5, sx, sy, 60);
+        g.addColorStop(0, `rgba(255,250,222,${a})`); g.addColorStop(1, `rgba(255,198,120,${a})`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(sx, sy, 58, 0, TAU); ctx.fill();
+      }
     }
     const mk = clamp((w.phaseF - 1.25) / 1.55);
     if (mk > 0) {
@@ -158,7 +161,8 @@ class Scene {
       drawGlow(ctx, mx, my, 320, [170, 190, 255], 0.32 * mk);
       drawGlow(ctx, mx, my, 110, [210, 220, 255], 0.4 * mk);
       ctx.globalCompositeOperation = 'source-over';
-      if (!SPR.draw(ctx, null, 'moon', mx, my, 110, 110)) {
+      ctx.globalAlpha = mk; const painted = SPR.draw(ctx, null, 'moon', mx, my, 110, 110); ctx.globalAlpha = 1;
+      if (!painted) {
         ctx.fillStyle = `rgba(238,240,252,${mk})`;
         ctx.beginPath(); ctx.arc(mx, my, 48, 0, TAU); ctx.fill();
         ctx.fillStyle = `rgba(170,178,210,${0.25 * mk})`;

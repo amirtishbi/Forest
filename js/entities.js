@@ -71,6 +71,51 @@ const SPR = {
     ctx.restore();
     return true;
   },
+
+  /* ---------- the painted sun (shared by every world) ----------
+     r = radius of the old drawn disc; warm 0 (golden) … 1 (deep sunset orange-red).
+     The rays turn very slowly and the whole sun breathes a little (8 s, like the breathing exercise).
+     Returns false without the sprite so the world draws its old disc. */
+  _sunC: [],
+  sun(ctx, x, y, r, a, warm = 0) {
+    const im = this.img.sun;
+    if (!im) return false;
+    if (a <= 0.005) return true;
+    const q = Math.round(clamp(warm) * 12);
+    let c = this._sunC[q];
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = im.width; c.height = im.height;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = `rgba(255,96,52,${(q / 12) * 0.42})`;
+      g.fillRect(0, 0, c.width, c.height);
+      this._sunC[q] = c;
+    }
+    const t = performance.now() / 1000;
+    const k = (r * 2) / (0.73 * im.width) * (1 + 0.025 * Math.sin((t * TAU) / 8));
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, a);
+    ctx.translate(x, y);
+    ctx.rotate(t * 0.02);
+    ctx.drawImage(c, (-im.width * k) / 2, (-im.height * k) / 2, im.width * k, im.height * k);
+    ctx.restore();
+    return true;
+  },
+  /** sun glow radius multiplier — breathes with the sun */
+  sunBreath() { return 1 + 0.07 * Math.sin((performance.now() / 1000) * TAU / 8); },
+
+  /* ---------- the painted helper hand (shared by every world) ----------
+     Called inside drawHand after translate/rotate/scale: the fingertip sits at (0, 0), the hand hangs below it. */
+  HAND: { tipX: 0.36, tipY: 0.01, h: 66 },
+  hand(ctx) {
+    const im = this.img.hand;
+    if (!im) return false;
+    const H = this.HAND, k = H.h / im.height;
+    ctx.drawImage(im, -H.tipX * im.width * k, -H.tipY * im.height * k, im.width * k, im.height * k);
+    return true;
+  },
 };
 
 /* ---------- living characters: breathing + eyelids (drawn from the painting itself) ---------- */
