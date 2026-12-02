@@ -1077,7 +1077,7 @@ class GardenGame {
     this.stars.forEach(s => s.update(dt));
     const M = this.moonflower;
     if (M.held && !M.open) M.light = Math.min(1, M.light + dt / CONFIG.holdSec);
-    if (!M.held && !M.open) M.light = Math.max(0, M.light - dt * 0.4);
+    // let go midway: the ring keeps what it filled, the child presses again to finish it
     if (M.open) M.k = Math.min(1, M.k + dt / 3);
     // butterflies of light flutter slowly up and fade away
     this.lights = this.lights.filter(L => {

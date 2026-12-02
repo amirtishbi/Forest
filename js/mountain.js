@@ -1044,7 +1044,7 @@ class MountainGame {
     if (cloudTask && C.startAt < 0) C.startAt = this.t;
     if (C.startAt >= 0) C.in = Math.min(1, C.in + dt / 4);
     if (C.held && !C.gone) C.light = Math.min(1, C.light + dt / CONFIG.holdSec);
-    else if (!C.gone) C.light = Math.max(0, C.light - dt / 2.5);
+    // let go midway: the ring keeps what it filled, the child presses again to finish it
     C.k = C.gone ? Math.min(1, C.k + dt / 7) : Math.max(C.k, C.light * 0.22);
     this.overcast = C.in * (1 - ease(C.k)) * 0.8;
 
