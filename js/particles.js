@@ -236,3 +236,28 @@ class FireflySwarm {
     }
   }
 }
+
+/* ---------- press-and-hold ring (shared by every world) ----------
+   A BIG ring, well outside the child's finger, so on a phone the child sees right away that the
+   touch "caught" and that the light must fill all the way round: a dim full track (the whole way
+   to go) + a thick bright arc that fills + a warm light growing inside + a glowing dot at the tip. */
+const HOLD_RING_R = 150;
+function drawHoldRing(ctx, x, y, k, a = 1, t = 0) {
+  if (a <= 0.01) return;
+  const TWO_PI = Math.PI * 2;
+  // stay whole on screen (virtual world 1600 × 900)
+  const R = Math.max(105, Math.min(HOLD_RING_R, x - 16, 1600 - x - 16, y - 16, 900 - y - 16));
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3);
+  ctx.save();
+  drawGlow(ctx, x, y, R * (0.7 + 0.5 * k), [255, 226, 160], (0.16 + 0.34 * k) * a);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(255,240,205,${(0.26 + 0.12 * pulse) * a})`; ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.arc(x, y, R, 0, TWO_PI); ctx.stroke();
+  if (k > 0.004) {
+    ctx.strokeStyle = `rgba(255,236,190,${0.95 * a})`; ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + TWO_PI * k); ctx.stroke();
+    const ang = -Math.PI / 2 + TWO_PI * k;
+    drawGlow(ctx, x + R * Math.cos(ang), y + R * Math.sin(ang), 38, [255, 246, 220], 0.85 * a * Math.min(1, k * 20));
+  }
+  ctx.restore();
+}

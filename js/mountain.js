@@ -661,8 +661,7 @@ class MountainGame {
         if (vis < 0.01) return;
         const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65), c = g.holdPt;
         if (press) {
-          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(c.x, c.y, 72, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
+          drawHoldRing(ctx, c.x, c.y, fill, 0.85 * vis, w.t);
         }
         drawGlow(ctx, c.x, c.y + 10, 34, [255, 246, 225], vis * 0.45);
         drawHand(ctx, c.x + 6, c.y + 20 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
@@ -1226,11 +1225,9 @@ class MountainGame {
   }
   drawHoldProgress(ctx, w) {
     const C = this.grey;
-    if (C.gone || C.light < 0.01) return;
+    if (C.gone || (!C.held && C.light < 0.01)) return;
     const c = this.holdPt;
-    drawGlow(ctx, c.x, c.y, 160, [255, 236, 200], 0.25 * C.light);
-    ctx.strokeStyle = 'rgba(255,236,190,0.85)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(c.x, c.y, 80, -Math.PI / 2, -Math.PI / 2 + TAU * C.light); ctx.stroke();
+    drawHoldRing(ctx, c.x, c.y, C.light, 1, w.t);
   }
 
   /** soft lines join the lit stars into a little mountain of light over the peak */

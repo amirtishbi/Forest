@@ -770,8 +770,7 @@ class SnowGame {
         const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65);
         const c = C();
         if (press) {
-          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(c.x, c.y, 72, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
+          drawHoldRing(ctx, c.x, c.y, fill, 0.85 * vis, w.t);
         }
         drawGlow(ctx, c.x, c.y + 10, 34, [255, 246, 225], vis * 0.45);
         drawHand(ctx, c.x + 6, c.y + 20 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
@@ -1327,9 +1326,8 @@ class SnowGame {
   }
   drawMoonProgress(ctx, w) {
     const M = this.moonCloud;
-    if (M.gone || M.light < 0.01) return;
-    ctx.strokeStyle = 'rgba(255,236,190,0.8)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(1185, 172, 72, -Math.PI / 2, -Math.PI / 2 + TAU * M.light); ctx.stroke();
+    if (M.gone || (!M.held && M.light < 0.01)) return;
+    drawHoldRing(ctx, 1185, 172, M.light, 1, w.t);
   }
 
   /** soft lines join the lit stars, and a little bear of light appears around them */

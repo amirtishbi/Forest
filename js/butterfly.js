@@ -729,8 +729,7 @@ class GardenGame {
         const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65);
         const c = M().head;
         if (press) {
-          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(c.x, c.y, 72, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
+          drawHoldRing(ctx, c.x, c.y, fill, 0.85 * vis, w.t);
         }
         drawGlow(ctx, c.x, c.y + 10, 34, [255, 246, 225], vis * 0.45);
         drawHand(ctx, c.x + 6, c.y + 20 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
@@ -1228,10 +1227,9 @@ class GardenGame {
   }
   drawHoldProgress(ctx, w) {
     const M = this.moonflower;
-    if (M.open || M.light < 0.01) return;
+    if (M.open || (!M.held && M.light < 0.01)) return;
     const h = M.head;
-    ctx.strokeStyle = 'rgba(255,236,190,0.8)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(h.x, h.y, 72, -Math.PI / 2, -Math.PI / 2 + TAU * M.light); ctx.stroke();
+    drawHoldRing(ctx, h.x, h.y, M.light, 1, w.t);
   }
 
   /** one coloured "light" copy of the butterfly per colour (cached) */

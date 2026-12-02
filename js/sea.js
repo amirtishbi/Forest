@@ -865,9 +865,7 @@ class SeaGame {
         const fill = clamp((cyc - 0.15) / 0.65);
         const px = L().x, py = L().base - L().h * 0.45;
         if (press) {
-          ctx.strokeStyle = `rgba(255,236,190,${0.75 * vis})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.arc(L().lamp.x, L().lamp.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * fill); ctx.stroke();
-          drawGlow(ctx, L().lamp.x, L().lamp.y, 30 + 50 * fill, [255, 220, 150], 0.5 * fill * vis);
+          drawHoldRing(ctx, L().lamp.x, L().lamp.y, fill, 0.85 * vis, w.t);
         }
         drawGlow(ctx, px, py, 34, [255, 246, 225], vis * 0.45);
         drawHand(ctx, px + 6, py + 10 + (press ? 0 : 14), 1.1, vis * Math.min(1, Math.sin(Math.PI * cyc) * 2.5), press ? 1 : 0);
@@ -1411,9 +1409,8 @@ class SeaGame {
   /** while the child holds the lighthouse: a ring of light fills around the lamp */
   drawLighthouseProgress(ctx, w) {
     const L = this.lighthouse;
-    if (L.on || L.light < 0.01) return;
-    ctx.strokeStyle = `rgba(255,236,190,${0.8})`; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(L.lamp.x, L.lamp.y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * L.light); ctx.stroke();
+    if (L.on || (!L.held && L.light < 0.01)) return;
+    drawHoldRing(ctx, L.lamp.x, L.lamp.y, L.light, 1, w.t);
   }
 
   drawHalos(ctx, w) {
