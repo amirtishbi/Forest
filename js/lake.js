@@ -200,9 +200,9 @@ class LakeScene {
     if (murk < 0.02) return;
     ctx.save(); waterPath(ctx); ctx.clip();
     for (const s of this.swirls) {
-      const an = w.t * s.v + s.ph;
+      const st = clamp(1 - murk), an = w.t * s.v * (1 - 0.7 * st) + s.ph; // settling: the silt slows, shrinks and sinks
       for (let i = 0; i < 3; i++) {
-        const a2 = an + i * 2.1, x = s.x + Math.cos(a2) * s.rr, y = s.y + Math.sin(a2) * s.rr * 0.35;
+        const a2 = an + i * 2.1, x = s.x + Math.cos(a2) * s.rr * (1 - 0.5 * st), y = s.y + 70 * st + Math.sin(a2) * s.rr * 0.35 * (1 - 0.5 * st);
         drawGlow(ctx, x, y, s.s, w.tc([120, 96, 60]), 0.22 * murk);
         drawGlow(ctx, x + 20, y - 6, s.s * 0.45, w.tc([196, 170, 120]), 0.16 * murk);
       }
@@ -319,10 +319,28 @@ class Critter {
     ctx.save(); ctx.globalAlpha *= a;
     ctx.translate(this.x, this.y - this.lift + this.bob);
     ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig + this.lean);
-    ctx.scale(this.flip * sc, sc);
+    const sq = this.sq || 0;
+    ctx.scale(this.flip * sc * (1 + sq), sc * (1 - sq));
     const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.go || this.still;
-    SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    const br = still ? 0 : w.breath(this.x * 0.01, s);
+    const pair = () => SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, br, lid);
+    const N = this.neck, bend = N ? N.bend : 0;
+    if (bend < 0.005) pair();
+    else { // head and neck bow down as one piece around the base of the neck (in painted space, facing left)
+      const P = ([u, v]) => [(u - 0.5) * this.wd, (v - 1) * this.ht];
+      const poly = pts => { ctx.beginPath(); pts.map(P).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+      const [px, py] = P(N.pivot);
+      const piece = (a, clipExtra) => {
+        ctx.save(); ctx.translate(px, py); ctx.rotate(-a); ctx.translate(-px, -py);
+        poly(N.head); ctx.clip();
+        if (clipExtra) { poly(N.collar); ctx.clip(); } // only a thin band of neck just above the joint
+        pair(); ctx.restore();
+      };
+      ctx.save(); poly(N.body); ctx.clip(); pair(); ctx.restore();
+      for (let i = 1; i < 14; i++) piece(bend * i / 14, true); // fills the bend with neck fur, no gap at the joint
+      piece(bend, false);
+    }
     ctx.restore();
   }
 }
@@ -416,7 +434,13 @@ class Firefly {
 const LILIES = [[560, 650, 0], [800, 684, 1], [1040, 640, 2]];
 const DUCKLINGS = [[930, 812], [700, 850], [480, 808], [330, 790]];
 const NEST = [[1150, 806], [1214, 822], [1282, 828], [1348, 818]]; // beside mum and dad
-const DEER_SPOT = { x: 104, y: 872 }, DRINK = { x: 252, y: 752 };
+const DEER_SPOT = { x: 150, y: 846 }, DRINK = { x: 290, y: 800 };
+const DEER_NECK = {
+  head: [[-0.1, -0.1], [0.6, -0.1], [0.6, 0.33], [0.5, 0.36], [0.19, 0.52], [-0.1, 0.52]],
+  body: [[0.6, -0.1], [1.1, -0.1], [1.1, 1.1], [-0.1, 1.1], [-0.1, 0.52], [0.19, 0.52], [0.5, 0.36], [0.6, 0.33]],
+  collar: [[0.17, 0.53], [0.52, 0.355], [0.5, 0.27], [0.17, 0.43]],
+  pivot: [0.37, 0.45], bend: 0,
+};
 const FIREFLIES = [[300, 446], [580, 408], [1010, 432], [1330, 414]];
 const STARS = [[250, 175], [400, 100], [560, 152], [720, 92], [860, 168]];
 const MOON = { x: 1010, y: 112 }, MOON_REFL = { x: 1010, y: 808 }; // the moon's double lies in open water, clear of the ducks
@@ -460,7 +484,7 @@ class LakeGame {
       return c;
     });
     this.deer = new Critter('deer', -160, DEER_SPOT.y, 172, 226, -1);
-    this.deer.shown = false; this.drinkT = -1;
+    this.deer.shown = false; this.drinkT = -1; this.deer.neck = { ...DEER_NECK };
     this.fish = new Critter('fish', 700, 780, 92, 74, 1); this.fishLeap = null;
     this.fireflies = FIREFLIES.map(([x, y], i) => new Firefly(x, y, i));
     this.stars = STARS.map(([x, y], i) => new SkyStar(x, y, i));
@@ -561,7 +585,7 @@ class LakeGame {
       before: 7, after: 8,
       onPrompt() { // she walks in while the line plays
         D().shown = true;
-        D().moveTo(DEER_SPOT.x, DEER_SPOT.y, 4.2, 7, 4, d => { d.flip = -1 * d.dir; d.arrived = true; });
+        D().moveTo(DEER_SPOT.x, DEER_SPOT.y, 4.2, 7, 4, d => { d.face(DRINK.x + 200); d.arrived = true; }); // stops facing the water
       },
       focus: () => (D().arrived && touched < 0 ? [{ x: DRINK.x, y: DRINK.y, r: 62, strong: true }] : []),
       down(p) {
@@ -571,8 +595,8 @@ class LakeGame {
         g.ripples.add(DRINK.x, DRINK.y, 4, 1.25, 0.6);
         return true;
       },
-      get done() { return touched >= 0 && g.t - touched > 4; },
-      force() { touched = 1; Object.assign(D(), { go: null, x: DEER_SPOT.x, y: DEER_SPOT.y, shown: true, arrived: true }); D().flip = -1 * D().dir; g.drinkT = 99; },
+      get done() { return touched >= 0 && g.t - touched > 5.5; },
+      force() { touched = 1; Object.assign(D(), { go: null, x: DEER_SPOT.x, y: DEER_SPOT.y, shown: true, arrived: true }); D().face(DRINK.x + 200); g.drinkT = 99; },
     };
   }
 
@@ -997,13 +1021,30 @@ class LakeGame {
     if (this.frog.lily && !this.frog.go) this.frog.bob = this.frog.lily.bob(this.t);
     this.lilies.forEach(b => b.update(dt));
     this.ducklings.forEach(c => {
+      const ox = c.x, oy = c.y;
       c.drag.update(dt);
       c.x = c.drag.x; c.y = c.drag.y;
       c.update(dt, this.t);
-      const swim = c.drag.travelling || c.drag.state === 'drag' || c.drag.state === 'return';
-      c.still = swim;
-      if (swim) { c.flip = c.drag.state === 'return' ? (c.drag.hx < c.x ? -1 : 1) : 1; c.lean = Math.sin(this.t * 7 + c.i) * 0.04; }
-      else c.lean = 0;
+      // swimming: driven by how fast the duckling really moves (under the finger or by itself)
+      const vx = dt > 0 ? (c.x - ox) / dt : 0, vy = dt > 0 ? (c.y - oy) / dt : 0;
+      c.spd = (c.spd || 0) + (Math.hypot(vx, vy) - (c.spd || 0)) * (1 - Math.exp(-dt * 6));
+      const swim = c.drag.moving && c.spd > 6;
+      c.swimK = (c.swimK || 0) + ((swim ? clamp(c.spd / 55) : 0) - (c.swimK || 0)) * (1 - Math.exp(-dt * 5));
+      c.still = c.swimK > 0.08;
+      if (Math.abs(vx) > 18) c.flip = vx > 0 ? 1 : -1; // always looks where it swims
+      const K = c.swimK;
+      c.paddle = (c.paddle || 0) + dt * (5 + Math.min(c.spd, 240) * 0.03) * (K > 0.02 ? 1 : 0);
+      const st = Math.sin(c.paddle * 2); // two strokes per cycle: dip forward, push, glide up
+      c.lean = K * (0.06 + 0.07 * st) * c.flip;
+      c.lift = K * (2 + 3 * Math.max(0, st));
+      c.sq = K * 0.06 * Math.sin(c.paddle * 2 + 1.2);
+      c.wake = K;
+      if (K > 0.25 && this.t - (c.wakeAt || 0) > 0.28) { // little rings + drops from the paddling feet
+        c.wakeAt = this.t;
+        const tx = c.x - c.flip * c.wd * 0.38;
+        this.ripples.add(tx, c.y + c.bob, 1, 0.28, 0);
+        for (let i = 0; i < 2; i++) this.particles.add({ x: tx + rand(-6, 6), y: c.y - 4, vx: -c.flip * rand(20, 60), vy: rand(-90, -40), max: rand(0.35, 0.55), size: rand(2.5, 4), rgb: [225, 240, 250], type: 'spark', drag: 0.98, grav: 300 });
+      }
     });
     this.mom.update(dt, this.t); this.dad.update(dt, this.t);
     const D = this.deer;
@@ -1011,11 +1052,17 @@ class LakeGame {
     if (D.go) { D.still = true; D.lean = Math.sin(this.t * 6) * 0.015; }
     else {
       D.still = false;
-      if (this.drinkT >= 0) { // she bends down to drink, then lifts her head again
-        this.drinkT += dt;
-        const k = this.drinkT < 3.6 ? ease(clamp(this.drinkT / 0.9)) : 1 - ease(clamp((this.drinkT - 3.6) / 1.2));
-        D.lean = 0.16 * k;
-      } else D.lean = 0;
+      if (this.drinkT >= 0) { // she lowers her head to the water, takes a few sips, then lifts it again
+        const t0 = this.drinkT; this.drinkT += dt; const t1 = this.drinkT;
+        const k = t1 < 4.2 ? ease(clamp((t1 - 0.3) / 1.3)) : 1 - ease(clamp((t1 - 4.2) / 1.4));
+        const sip = t1 > 1.6 && t1 < 4.2 ? Math.max(0, Math.sin((t1 - 1.6) * TAU / 0.9)) : 0;
+        D.neck.bend = 1.05 * k - 0.06 * sip;
+        D.lean = 0.05 * k * -D.flip * D.dir; // the whole body leans a little toward the water
+        for (const at of [1.6, 2.5, 3.4]) if (t0 < at && t1 >= at) { // each sip makes rings at her muzzle
+          const m = this.deerMuzzle();
+          this.ripples.add(m.x, m.y, at === 1.6 ? 3 : 1, at === 1.6 ? 0.75 : 0.4, 0.5);
+        }
+      } else { D.lean = 0; D.neck.bend = 0; }
     }
     if (this.fishLeap) {
       const L = this.fishLeap;
@@ -1034,6 +1081,16 @@ class LakeGame {
     if (this.running && this.phaseF > 2.2 && this.dreamAmt < 0.9 && this.t > this.nextShoot) { this.nextShoot = this.t + rand(25, 45); this.shoot(); }
     this.shooting = this.shooting.filter(s => { s.k += dt / 1.4; return s.k < 1; });
     this.particles.update(dt, w);
+  }
+
+  /** where the fawn's muzzle is in the world (follows the bowing neck) */
+  deerMuzzle() {
+    const D = this.deer, N = D.neck;
+    const P = ([u, v]) => [(u - 0.5) * D.wd, (v - 1) * D.ht];
+    const [mx, my] = P([0.03, 0.29]), [px, py] = P(N.pivot), a = -N.bend;
+    const dx = mx - px, dy = my - py;
+    const lx = px + dx * Math.cos(a) - dy * Math.sin(a), ly = py + dx * Math.sin(a) + dy * Math.cos(a);
+    return { x: D.x + lx * D.flip, y: D.y + ly };
   }
 
   /** water jumps up in soft drops, and rings spread */
@@ -1089,7 +1146,15 @@ class LakeGame {
     const F = this.frog;
     items.push([F.moving ? 2000 : F.y, () => F.draw(ctx, w, false)]);
     for (const c of [this.mom, this.dad, ...this.ducklings]) {
-      items.push([c.drag && c.drag.moving ? 1990 : c.y, () => { waterRing(ctx, w, c.x, c.y + c.bob - 2, c.wd * 0.42, 0.8, this.t + c.x * 0.01); c.draw(ctx, w, false); }]);
+      items.push([c.drag && c.drag.moving ? 1990 : c.y, () => {
+        if (c.wake > 0.05) { // a soft V of water opening behind it
+          const f = c.flip, x0 = c.x + f * c.wd * 0.28, y0 = c.y + c.bob - 2, L = c.wd * (0.9 + 0.8 * c.wake);
+          ctx.strokeStyle = rgba(w.tc([240, 248, 255]).map(v => Math.min(255, v * 1.4)), 0.45 * c.wake);
+          ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+          for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 - f * L * 0.5, y0 + sgn * 6, x0 - f * L, y0 + sgn * 16); ctx.stroke(); }
+        }
+        waterRing(ctx, w, c.x, c.y + c.bob - 2, c.wd * 0.42, 0.8, this.t + c.x * 0.01); c.draw(ctx, w, false);
+      }]);
     }
     if (this.deer.shown) items.push([this.deer.y, () => this.deer.draw(ctx, w, true)]);
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
@@ -1199,8 +1264,8 @@ class LakeGame {
     if (!t || t !== this.tasks[1][0] || this.state !== 'active') return;
     const W = this.wait;
     if (W.done) return;
-    const paused = this.pid !== null || this.t < W.pauseUntil;
-    drawHoldRing(ctx, 820, 812, W.k, (paused ? 0.55 : 1) * clamp(this.stateT / 0.8), w.t);
+    // no progress ring here on purpose: in every world a ring means "press and keep holding", and here
+    // the child should keep hands OFF — the settling shows only in the water (the silt sinks, the lake clears)
   }
 
   drawHalos(ctx, w) {
