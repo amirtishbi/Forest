@@ -64,7 +64,7 @@
     // moon: rises, then drifts very slowly
     const mp = clamp((p - .45) / .55);
     if (IMG.moon && mp > 0) {
-      const mr = gw * .36, drift = Math.sin(T / 40) * gw * .06;
+      const mr = gw * .46, drift = Math.sin(T / 40) * gw * .06;
       const my = mix(gy + gh + mr, gy + gh * .3, ease(mp)) + Math.cos(T / 55) * gh * .02;
       g.globalAlpha = mp; g.drawImage(IMG.moon, gx + gw * .55 - mr / 2 + drift, my - mr / 2, mr, mr); g.globalAlpha = 1;
     }

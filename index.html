@@ -12,12 +12,13 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="preload" as="image" href="icons/worlds/forest.webp">
-  <link rel="preload" as="image" href="icons/worlds/sea.webp">
-  <link rel="preload" as="image" href="icons/worlds/snow.webp">
+  <link rel="preload" as="image" href="menu/covers/forest.webp">
+  <link rel="preload" as="image" href="menu/covers/sea.webp">
+  <link rel="preload" as="image" href="menu/covers/snow.webp">
   <link rel="preload" as="image" href="icons/worlds/mountain.webp">
   <link rel="preload" as="image" href="icons/worlds/lake.webp">
   <link rel="preload" as="image" href="menu/room-day.webp">
+  <link rel="preload" as="image" href="menu/cloth.webp">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
@@ -34,9 +35,9 @@
     /* window with the moon (top-left) = parents' corner, long press */
     .window {
       position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
-      width: 29vmin; height: 43vmin; padding: 0; border: 0; cursor: pointer; background: none; /* drawn on #room */
+      width: 38vmin; height: 55vmin; padding: 0; border: 0; cursor: pointer; background: none; /* drawn on #room — big: the day→night happens here */
     }
-        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 43.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 29vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
+        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 55.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 38vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
     .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
     .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 4s ease; }
     .lamp { filter: brightness(.7) saturate(.7); transition: filter 4s ease; }
@@ -51,8 +52,12 @@
     .book {
       --w: min(36vmin, 12.5vw, 260px); /* six books fit a phone in landscape */
       width: var(--w); height: calc(var(--w) * 1.34); padding: 0; border: 0; cursor: pointer; color: inherit; font: inherit;
-      position: relative; overflow: hidden; border-radius: 1vmin 2.6vmin 2.6vmin 1vmin; border-right: calc(var(--w) * .06) solid rgba(0,0,0,.3);
-      background: #2c2560; box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45); pointer-events: auto;
+      position: relative; overflow: hidden; border-radius: .8vmin 1.6vmin 1.6vmin .8vmin; pointer-events: auto; --c: #2c2560;
+      /* a cloth-bound hardcover: spine + hinge groove on the right (Hebrew binding), woven cloth, page block + back board peeking out on the left */
+      background: linear-gradient(to left, rgba(0,0,0,.38) 0, rgba(0,0,0,.12) 6%, rgba(255,240,210,.14) 7.5%, rgba(0,0,0,.18) 9%, transparent 12%),
+        linear-gradient(170deg, rgba(255,240,210,.14), transparent 40%, rgba(0,0,0,.22)), url(menu/cloth.webp) 0 0 / calc(var(--w) * .7) auto, var(--c);
+      background-blend-mode: normal, normal, soft-light, normal;
+      box-shadow: calc(var(--w) * -.035) calc(var(--w) * .02) 0 -1px #efe2c4, calc(var(--w) * -.05) calc(var(--w) * .035) 0 -1px rgba(0,0,0,.55), 0 2.5vmin 5vmin rgba(0,0,0,.45);
       opacity: 0; animation: fadeIn 1.6s ease forwards;
       transition: transform .6s ease, box-shadow .6s ease, filter .6s ease;
     }
@@ -62,19 +67,20 @@
     .book:nth-child(5) { animation-delay: 1.4s; }
     .book:nth-child(6) { animation-delay: 1.75s; }
     /* books sleep until the night comes, then wake one by one (js/room.js) */
-    .shelf.asleep .book:not(.woke) { filter: brightness(.42) saturate(.5); }
+    .shelf.asleep .book:not(.woke) { filter: brightness(.62) saturate(.7); }
     .shelf .book.woke { transition: filter 1.8s ease, transform .5s ease, box-shadow .5s ease; }
     .book::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(255,240,200,.85), rgba(255,210,150,0) 70%); }
     .book.woke::after { animation: wake 2.4s ease-in-out; }
     @keyframes wake { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
-    .book .pic { display: block; width: 100%; height: 74%; background: center / cover no-repeat; }
-    .book .ttl { display: grid; place-items: center; height: 26%; font-size: calc(var(--w) * .15); font-weight: 600; }
-    .forest .pic { background-image: url(icons/worlds/forest.webp); } .forest .ttl { background: #3f5a3c; }
-    .sea .pic { background-image: url(icons/worlds/sea.webp); }       .sea .ttl { background: #2f4c78; }
-    .snow .pic { background-image: url(icons/worlds/snow.webp); }     .snow .ttl { background: #5a6688; }
-    .butterfly .pic { background-image: url(icons/worlds/butterfly.webp); } .butterfly .ttl { background: #7a5a8c; }
-    .mountain .pic { background-image: url(icons/worlds/mountain.webp); } .mountain .ttl { background: #8a5a3c; }
-    .lake .pic { background-image: url(icons/worlds/lake.webp); } .lake .ttl { background: #3c6a7a; }
+    /* the picture is a plate pasted on the cover, the title is stamped in gold under it */
+    .book .pic { position: absolute; top: 5.5%; left: 6%; right: 13%; height: 72%; background: center / cover no-repeat; border: calc(var(--w) * .025) solid #f1e3c3; border-radius: calc(var(--w) * .03); box-shadow: 0 .4vmin 1vmin rgba(0,0,0,.45), inset 0 0 calc(var(--w) * .08) rgba(0,0,0,.35); }
+    .book .ttl { position: absolute; left: 4%; right: 11%; bottom: 3%; height: 19%; display: grid; place-items: center; font-size: calc(var(--w) * .15); font-weight: 700; color: #f6dfa4; text-shadow: 0 -1px 0 rgba(0,0,0,.55), 0 1px 0 rgba(255,236,190,.25), 0 0 calc(var(--w) * .06) rgba(255,214,140,.35); }
+    .forest { --c: #3f5a3c; } .forest .pic { background-image: url(menu/covers/forest.webp); }
+    .sea { --c: #2f4c78; } .sea .pic { background-image: url(menu/covers/sea.webp); }
+    .snow { --c: #5a6688; } .snow .pic { background-image: url(menu/covers/snow.webp); }
+    .butterfly { --c: #7a5a8c; } .butterfly .pic { background-image: url(icons/worlds/butterfly.webp); }
+    .mountain { --c: #8a5a3c; } .mountain .pic { background-image: url(icons/worlds/mountain.webp); }
+    .lake { --c: #3c6a7a; } .lake .pic { background-image: url(icons/worlds/lake.webp); }
     .book.last { box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45), 0 0 4vmin rgba(255,210,150,.35); }
     .shelf.picking .book { filter: brightness(.6); }
     .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
