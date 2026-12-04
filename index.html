@@ -38,8 +38,8 @@
     }
         .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 43.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 29vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
     .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
-    .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 2.5s ease; }
-    .lamp { filter: brightness(.7) saturate(.7); transition: filter 2.5s ease; }
+    .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 4s ease; }
+    .lamp { filter: brightness(.7) saturate(.7); transition: filter 4s ease; }
     body.lit .lamp { filter: none; } body.lit .lamp::before { opacity: 1; }
 
     h1, .sub, .lamp, .plank { pointer-events: none; }
@@ -63,8 +63,9 @@
     .book:nth-child(6) { animation-delay: 1.75s; }
     /* books sleep until the night comes, then wake one by one (js/room.js) */
     .shelf.asleep .book:not(.woke) { filter: brightness(.42) saturate(.5); }
+    .shelf .book.woke { transition: filter 1.8s ease, transform .5s ease, box-shadow .5s ease; }
     .book::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(255,240,200,.85), rgba(255,210,150,0) 70%); }
-    .book.woke::after { animation: wake 1.4s ease-out; }
+    .book.woke::after { animation: wake 2.4s ease-in-out; }
     @keyframes wake { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
     .book .pic { display: block; width: 100%; height: 74%; background: center / cover no-repeat; }
     .book .ttl { display: grid; place-items: center; height: 26%; font-size: calc(var(--w) * .15); font-weight: 600; }
@@ -303,7 +304,7 @@
       let lastSfx = null;
       const sfx = n => {
         if (!ctx || ctx.state !== 'running' || !SFX[n] || !volNode) return;
-        if (lastSfx) { try { const t = ctx.currentTime; lastSfx.g.gain.setTargetAtTime(0, t, .08); lastSfx.s.stop(t + .5); } catch (e) {} } // one sound at a time
+        if (lastSfx) { try { const t = ctx.currentTime; lastSfx.g.gain.setTargetAtTime(0, t, .4); lastSfx.s.stop(t + 2); } catch (e) {} } // one sound at a time
         const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = SFX[n]; sg.gain.value = 1; s.connect(sg); sg.connect(volNode); s.start(); lastSfx = { s, g: sg };
       };
       // the full afternoon→night opening plays once per evening (an evening runs until 6:00); otherwise straight to night
