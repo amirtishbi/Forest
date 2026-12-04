@@ -37,15 +37,15 @@ const SPR = {
   // how deep each sprite sinks into the night (1 = same as the drawn parts; higher = darker & bluer)
   selfLit: { 'lantern-lit': true },
   depth: { landscape: 1.6, 'oak-full': 1.7, 'berry-bush': 1.5, 'firefly-bush': 1.5, stone: 1.5, default: 1.3 },
-  tinted(name, tint0) {
-    const im = this.img[name];
+  tinted(name, tint0, lvl = 0) {
+    const im = lvl ? this.level(name, lvl) : this.img[name];
     const e = this.depth[name] || this.depth.default;
     const tint = tint0.map(c => 255 * Math.pow(c / 255, e));
     const q = c => Math.round(c / 6) * 6;
-    const key = `${name}|${q(tint[0])}|${q(tint[1])}|${q(tint[2])}`;
+    const key = `${name}|${lvl}|${q(tint[0])}|${q(tint[1])}|${q(tint[2])}`;
     let c = this._tinted.get(key);
     if (c) return c;
-    if (this._tinted.size > 60) this._tinted.clear();
+    if (this._tinted.size > 90) this._tinted.clear();
     c = document.createElement('canvas');
     c.width = im.width; c.height = im.height;
     const g = c.getContext('2d');
@@ -65,11 +65,69 @@ const SPR = {
     if (!im) return false;
     const k = Math.min(wd / im.width, ht / im.height);
     const dw = im.width * k, dh = im.height * k;
-    const src = w && w.tint && !this.selfLit[name] ? this.tinted(name, w.tint) : im;
+    const lvl = this.pickLevel(ctx, name, dw);
+    const src = w && w.tint && !this.selfLit[name] ? this.tinted(name, w.tint, lvl) : this.level(name, lvl);
     ctx.save();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(src, cx - dw / 2, cy + ht / 2 - dh, dw, dh); // sits on the bottom of its box
     ctx.restore();
     return true;
+  },
+
+  /* ---------- crisp small sprites (4.12.2026) ----------
+     The paintings are 512–640 px but a crab or a shell shows at ~60–100 px on a phone. One big
+     drawImage step from 640 → 80 px aliases (jagged edges, mushy faces). Each sprite gets a little
+     pyramid instead: every level is half the one above, scaled with high-quality smoothing, and the
+     small ones get a gentle unsharp mask so painted lines stay clear (still soft, never "digital").
+     A draw picks the smallest level that is still ≥ the size on screen. */
+  _lv: {},
+  level(name, lvl) {
+    const im = this.img[name];
+    if (!lvl || !im) return im;
+    let L = this._lv[name];
+    if (!L || L[0] !== im) L = this._lv[name] = [im];
+    for (let i = L.length; i <= lvl; i++) {
+      const p = L[i - 1], c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(p.width / 2)); c.height = Math.max(1, Math.round(p.height / 2));
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(p, 0, 0, c.width, c.height);
+      this.sharpen(g, c.width, c.height, i === 1 ? 0.25 : 0.4);
+      L[i] = c;
+    }
+    return L[lvl];
+  },
+  /** level for a sprite shown `dw` units wide in the current transform (0 = the full painting) */
+  pickLevel(ctx, name, dw) {
+    const im = this.img[name];
+    if (!im || this.noMip[name]) return 0;
+    const t = ctx.getTransform(), px = dw * Math.hypot(t.a, t.b);
+    let lvl = 0, wd = im.width;
+    while (lvl < 4 && wd / 2 >= px * 1.05 && wd / 2 >= 48) { wd /= 2; lvl++; }
+    return lvl;
+  },
+  noMip: {},
+  /** alpha-aware unsharp mask (3×3); transparent neighbours don't darken or brighten the edges */
+  sharpen(g, W, H, amt) {
+    if (amt <= 0 || W * H > 400000) return;
+    let d;
+    try { d = g.getImageData(0, 0, W, H); } catch (e) { return; }
+    const a = d.data, o = new Uint8ClampedArray(a);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = (y * W + x) * 4;
+      if (a[i + 3] < 8) continue;
+      let r = 0, gg = 0, b = 0, wsum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const j = i + (dy * W + dx) * 4, al = a[j + 3] * (dx || dy ? 1 : 2);
+        r += a[j] * al; gg += a[j + 1] * al; b += a[j + 2] * al; wsum += al;
+      }
+      if (!wsum) continue;
+      o[i] = a[i] + amt * (a[i] - r / wsum);
+      o[i + 1] = a[i + 1] + amt * (a[i + 1] - gg / wsum);
+      o[i + 2] = a[i + 2] + amt * (a[i + 2] - b / wsum);
+    }
+    d.data.set(o);
+    g.putImageData(d, 0, 0);
   },
 
   /* ---------- the painted sun (shared by every world) ----------
@@ -175,6 +233,7 @@ const LIVE = {
     from = [x, y] in sprite pixels: take the lid's "skin" from there instead of just above the eye (e.g. a shadow sits above it). */
 SPR.lids = function (g, src, eyes, lid, w, map) {
   if (lid <= 0.02) return;
+  lid = Math.min(lid, 0.9); // fully shut = a soft closed-eye curve along the bottom (not a blank patch of fur)
   for (const [ex, ey, rx, ry, grow = 1.1, col, from] of eyes) {
     const m = map ? map(ex, ey) : { x: ex, y: ey, sx: 1, sy: 1 };
     const X = m.x, Y = m.y, RX = rx * m.sx * grow, RY = ry * m.sy * grow;
@@ -183,7 +242,8 @@ SPR.lids = function (g, src, eyes, lid, w, map) {
     g.beginPath(); g.ellipse(X, Y, RX, RY, 0, 0, TAU); g.clip();
     g.beginPath(); g.rect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2); g.clip();
     if (col) {
-      const c = w && w.tc ? w.tc(col) : col;
+      // same night tint as the sprite itself (tinted() sinks sprites by depth 1.3), so the lid never glows lighter than the face
+      const e = SPR.depth.default, c = w && w.tint ? col.map((v, i) => v * Math.pow(w.tint[i] / 255, e)) : col;
       const gr = g.createLinearGradient(0, Y - RY, 0, edge);
       gr.addColorStop(0, rgba(c.map(v => v * 0.9))); gr.addColorStop(1, rgba(c));
       g.fillStyle = gr; g.fillRect(X - RX - 2, Y - RY - 2, RX * 2 + 4, edge - (Y - RY) + 2);
@@ -195,11 +255,12 @@ SPR.lids = function (g, src, eyes, lid, w, map) {
     g.restore();
     // a soft lash line on the lid's edge
     const c = w && w.tc ? w.tc([70, 46, 38]) : [70, 46, 38];
-    g.strokeStyle = rgba(c, 0.85);
-    g.lineWidth = Math.max(2, ry * 0.16);
+    const la = 0.85 * clamp((lid - 0.18) / 0.3); // no line while the lid is still above the eye (it read as a frown)
+    g.strokeStyle = rgba(c, la);
+    g.lineWidth = Math.max(1.2, ry * 0.16);
     g.lineCap = 'round';
     const half = RX * Math.sqrt(Math.max(0, 1 - ((edge - Y) / RY) ** 2)) * 0.95;
-    if (half > 1) {
+    if (half > 1 && la > 0.01) {
       g.beginPath(); g.moveTo(X - half, edge);
       g.quadraticCurveTo(X, edge + RY * (lid > 0.85 ? 0.35 : 0.12), X + half, edge);
       g.stroke();
@@ -211,16 +272,25 @@ SPR.lids = function (g, src, eyes, lid, w, map) {
     Built on a small offscreen canvas in sprite pixels, then drawn once (clean with fades / globalAlpha). */
 SPR._live = {};
 SPR.drawLive = function (ctx, w, name, cx, cy, wd, ht, v = 0, lid = 0) {
-  const im = this.img[name];
-  if (!im) return false;
-  const spec = LIVE[name] || { eyes: [], belly: 0.65 };
-  const iw = im.width, ih = im.height;
-  const k = Math.min(wd / iw, ht / ih), yb = cy + ht / 2;
-  const src = w && w.tint && !this.selfLit[name] ? this.tinted(name, w.tint) : im;
+  const im0 = this.img[name];
+  if (!im0) return false;
+  const spec0 = LIVE[name] || { eyes: [], belly: 0.65 };
+  const k0 = Math.min(wd / im0.width, ht / im0.height), yb = cy + ht / 2;
+  // work on the pyramid level that matches the size on screen (crisp face + eyes), in that level's pixels
+  const lvl = this.pickLevel(ctx, name, im0.width * k0);
+  const im = this.level(name, lvl), r = im.width / im0.width;
+  const spec = lvl ? (spec0._lv || (spec0._lv = {}))[lvl] || (spec0._lv[lvl] = {
+    belly: spec0.belly,
+    eyes: spec0.eyes.map(([x, y, rx, ry, gr, col, from]) => [x * r, y * r, rx * r, ry * r, gr, col, from && [from[0] * r, from[1] * r]]),
+  }) : spec0;
+  const iw = im.width, ih = im.height, k = k0 / r;
+  const src = w && w.tint && !this.selfLit[name] ? this.tinted(name, w.tint, lvl) : im;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   if (Math.abs(v) < 0.0005 && lid <= 0.02) { ctx.drawImage(src, cx - (iw * k) / 2, yb - ih * k, iw * k, ih * k); return true; }
   const cw = Math.ceil(iw * 1.12), ch = Math.ceil(ih * 1.06);
-  let off = this._live[name];
-  if (!off) { off = this._live[name] = document.createElement('canvas'); off.width = cw; off.height = ch; }
+  const okey = name + '|' + lvl;
+  let off = this._live[okey];
+  if (!off) { off = this._live[okey] = document.createElement('canvas'); off.width = cw; off.height = ch; }
   const g = off.getContext('2d');
   g.clearRect(0, 0, cw, ch);
   const sy = 1 + v * 0.55; // the chest rises a little, feet stay on the ground

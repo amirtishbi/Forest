@@ -772,24 +772,7 @@ class Game {
     const task = this.curTask();
     if (!task) return;
     const a = this.haloA;
-    for (const pt of task.focus()) {
-      const b = 0.5 + 0.5 * Math.sin(w.t * TAU / 4);
-      const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a);
-      if (k <= 0.01) continue;
-      const st = pt.strong ? 1 : 0; // small targets on a light ground (the bunny's stones) get a clearer mark
-      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
-      if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
-      const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
-      // a steady, bold ring that breathes (clear for a 4–5 year old) + a thick ring rippling outward
-      if (!pt.weak) {
-        ctx.strokeStyle = rgba([255, 246, 220], a * (0.55 + 0.3 * b) * k);
-        ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.78 + 0.06 * b), 0, TAU); ctx.stroke();
-      }
-      ctx.strokeStyle = rgba([255, 244, 215], a * (0.6 + st * 0.3) * (1 - rp) * k);
-      ctx.lineWidth = 5 + st * 2;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.8 + rp * 0.7), 0, TAU); ctx.stroke();
-    }
+    for (const pt of task.focus()) drawFocusMark(ctx, pt, a, w.t); // clean mark: halo around the item, bold ring, one ripple
     if (task.hint) task.hint(ctx, w, a);
     this.drawHelperHand(ctx, w, task, a);
   }

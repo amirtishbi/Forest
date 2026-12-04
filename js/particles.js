@@ -261,3 +261,47 @@ function drawHoldRing(ctx, x, y, k, a = 1, t = 0) {
   }
   ctx.restore();
 }
+
+/* ---------- the "touch me" mark (4.12.2026, sea + forest) ----------
+   The old mark poured additive white light over the target, so on light sand a shell burned out
+   into a white smudge. Now the item itself stays clean and visible: a soft warm halo that sits
+   AROUND it (hollow in the middle), one steady bold ring (6 px, breathing) with a faint warm-brown
+   shadow under it so it reads on sand and snow too, and one gentle ripple going out.
+   pt = { x, y, r, a?, weak?, strong? } · a = the world's halo fade · t = world time */
+const _haloC = new Map();
+function haloSprite(rgb) {
+  const key = rgb.join(',');
+  let c = _haloC.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, rgba(rgb, 0)); gr.addColorStop(0.36, rgba(rgb, 0));
+  gr.addColorStop(0.56, rgba(rgb, 0.85)); gr.addColorStop(0.72, rgba(rgb, 0.45)); gr.addColorStop(1, rgba(rgb, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  _haloC.set(key, c);
+  return c;
+}
+function drawFocusMark(ctx, pt, a, t) {
+  const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a) * a;
+  if (k <= 0.01) return;
+  const b = 0.5 + 0.5 * Math.sin(t * TAU / 4), st = pt.strong ? 1 : 0, R = pt.r;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  // warm halo around the item, never over its face
+  const hr = R * (1.75 + 0.12 * b);
+  ctx.globalAlpha = k * (0.32 + 0.16 * b) * (0.8 + 0.35 * st);
+  ctx.drawImage(haloSprite([255, 196, 120]), pt.x - hr, pt.y - hr, hr * 2, hr * 2);
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  const ring = (rad, lw, al) => {
+    ctx.strokeStyle = rgba([120, 66, 34], (0.3 + 0.18 * st) * al); ctx.lineWidth = lw + 4; // soft warm-brown edge: reads on light sand/snow
+    ctx.beginPath(); ctx.arc(pt.x, pt.y + 1, rad, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = rgba([255, 240, 208], al); ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, rad, 0, TAU); ctx.stroke();
+  };
+  if (!pt.weak) ring(R * (0.8 + 0.05 * b), 6, k * (0.7 + 0.25 * b));
+  const rp = ((t + pt.x * 0.003) / 3.2) % 1;
+  const rk = Math.sin(Math.PI * rp) * (1 - rp * 0.4);
+  ring(R * (0.86 + rp * 0.6), 4 + st, k * (0.55 + 0.2 * st) * rk);
+  ctx.restore();
+}

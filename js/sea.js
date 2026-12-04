@@ -411,14 +411,20 @@ class Shell {
   update(dt) {
     this.k += ((this.closed ? 1 : 0) - this.k) * (1 - Math.exp(-dt * 2.2));
     this.sq *= Math.exp(-dt * 3);
+    // the shell the child should touch next lifts a little, breathing with its ring (focus() marks it)
+    const inv = !this.closed && performance.now() - (this.nextAt || 0) < 250 ? 1 : 0;
+    this.inv = (this.inv || 0) + (inv - (this.inv || 0)) * (1 - Math.exp(-dt * 3));
   }
   draw(ctx, w) {
     const s = 1 - 0.08 * this.sq * Math.sin(this.sq * 9);
+    const lift = this.inv * (1.5 + 2.5 * (0.5 + 0.5 * Math.sin(w.t * TAU / 4)));
     ctx.save();
     ctx.translate(this.x, this.y);
+    // a small, tight contact shadow right under the shell (shrinks a touch as it lifts)
+    ctx.fillStyle = w.col([110, 76, 50], 0.2 - lift * 0.015);
+    ctx.beginPath(); ctx.ellipse(0, 0, 27 - lift, 5, 0, 0, TAU); ctx.fill();
+    ctx.translate(0, -lift);
     ctx.scale(1 / s, s);
-    ctx.fillStyle = w.col([120, 90, 60], 0.14);
-    ctx.beginPath(); ctx.ellipse(0, 2, 34, 7, 0, 0, TAU); ctx.fill();
     if (this.k < 0.99) { ctx.globalAlpha = 1 - this.k; SPR.draw(ctx, w, 'shell', 0, -24, 62, 50); }
     if (this.k > 0.01) { ctx.globalAlpha = this.k; SPR.draw(ctx, w, 'shell-closed', 0, -20, 58, 40); }
     ctx.restore();
@@ -428,7 +434,7 @@ class Shell {
 /* living characters of the sea (eyes in sprite pixels, see LIVE in entities.js) */
 Object.assign(LIVE, {
   crab: { eyes: [[219, 176, 32, 31, 1.25], [409, 173, 31, 31, 1.25]], belly: 0.6 },
-  turtle: { eyes: [[149, 125, 31, 32, 1.55]], belly: 0.6 },
+  turtle: { eyes: [[149, 126, 30, 31, 1.3, [255, 243, 184]], [29, 114, 14, 22, 1.32, [255, 240, 168]]], belly: 0.6 }, // big near eye + the small far eye (both blink together)
   seastar: { eyes: [[244, 288, 28, 33, 1.25], [385, 290, 27, 31, 1.25]], belly: 0.55 },
   seagull: { eyes: [[190, 134, 33, 33, 1.25]], belly: 0.66 },
 });
@@ -496,6 +502,18 @@ class Turtle {
     ctx.scale(-this.dir, 1); // the painting looks left
     const eyes = this.eyes || (this.eyes = new Eyes(1.1));
     SPR.drawLivePair(ctx, w, 'turtle', 'turtle-sleep', 0, -28, 150, 72, this.sleep, w.breath(1.7, this.sleep), eyes.at(w));
+    ctx.restore();
+    // a soft waterline across the body, so the turtle reads as swimming IN the sea (not hovering over it)
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 2; i++) {
+      const ph = w.t * 0.9 + i * 2.2, dx = Math.sin(ph) * 6;
+      ctx.strokeStyle = w.col([255, 253, 246], 0.3 - i * 0.12);
+      ctx.lineWidth = 3 - i;
+      ctx.beginPath();
+      ctx.ellipse(this.x + dx, y - 6 + i * 7, 62 - i * 6, 7, 0, 0.12 * Math.PI, 0.88 * Math.PI);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -830,7 +848,7 @@ class SeaGame {
     const home = { x: 1245, y: 852 };
     return {
       before: 11, after: 12,
-      focus: () => { const s = q.next(); return s ? [{ x: s.x, y: s.y - 22, r: 50, a: q.fade(), strong: true }] : []; },
+      focus: () => { const s = q.next(); if (s) s.nextAt = performance.now(); return s ? [{ x: s.x, y: s.y - 22, r: 50, a: q.fade(), strong: true }] : []; },
       down(p) {
         const s = q.next();
         if (!s || !s.hit(p.x, p.y)) return false;
@@ -1378,7 +1396,7 @@ class SeaGame {
       ctx.restore();
     }
     ctx.restore();
-    if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [230, 245, 255], this.touchGlow.a * 0.8);
+    if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 60, [255, 240, 215], this.touchGlow.a * 0.45); // soft, small: no white smear on the sand
     this.drawLighthouseProgress(ctx, w);
     this.drawHalos(ctx, w);
     this.drawBreathCue(ctx, w);
@@ -1423,24 +1441,7 @@ class SeaGame {
     const task = this.curTask();
     if (!task) return;
     const a = this.haloA;
-    for (const pt of task.focus()) {
-      const b = 0.5 + 0.5 * Math.sin(w.t * TAU / 4);
-      const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a);
-      if (k <= 0.01) continue;
-      const st = pt.strong ? 1 : 0;
-      drawGlow(ctx, pt.x, pt.y, pt.r * (1.5 + 0.25 * b), [255, 236, 190], a * (0.22 + 0.22 * b) * k * (1 + st * 1.4));
-      if (st) drawGlow(ctx, pt.x, pt.y, pt.r * 0.8, [255, 246, 220], a * (0.35 + 0.3 * b) * k);
-      const rp = ((w.t + pt.x * 0.003) / 3.2) % 1;
-      // a steady, bold ring that breathes (clear for a 4–5 year old) + a thick ring rippling outward
-      if (!pt.weak) {
-        ctx.strokeStyle = rgba([255, 246, 220], a * (0.55 + 0.3 * b) * k);
-        ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.78 + 0.06 * b), 0, TAU); ctx.stroke();
-      }
-      ctx.strokeStyle = rgba([255, 244, 215], a * (0.6 + st * 0.3) * (1 - rp) * k);
-      ctx.lineWidth = 5 + st * 2;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * (0.8 + rp * 0.7), 0, TAU); ctx.stroke();
-    }
+    for (const pt of task.focus()) drawFocusMark(ctx, pt, a, w.t); // clean mark: halo around the item, bold ring, one ripple
     if (task.hint) task.hint(ctx, w, a);
     else this.drawHelperHand(ctx, w, task, a);
   }

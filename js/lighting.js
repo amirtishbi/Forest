@@ -285,7 +285,7 @@ Lighting.collect = function (g, o) {
   if (moon && moon.a > 0.01) add(moon.x, moon.y, 1100, [150, 175, 255], 0.42 * moon.a);
   if (o.extra) o.extra(add, g.t);
   const task = g.curTask && g.curTask();
-  if (task && g.haloA > 0.02 && !(g.dreamTarget > 0)) { const soft = 1 - 0.6 * (typeof SPR !== 'undefined' && SPR.handVis ? SPR.handVis() : 0); for (const pt of task.focus()) if (!pt.weak) add(pt.x, pt.y, 240, [255, 230, 180], 0.35 * soft * g.haloA * (pt.a === undefined ? 1 : pt.a)); }
+  if (task && g.haloA > 0.02 && !(g.dreamTarget > 0)) { const soft = 1 - 0.6 * (typeof SPR !== 'undefined' && SPR.handVis ? SPR.handVis() : 0); for (const pt of task.focus()) if (!pt.weak) add(pt.x, pt.y, 170, [255, 226, 175], 0.24 * soft * g.haloA * (pt.a === undefined ? 1 : pt.a)); }
   if (g.touchGlow && g.touchGlow.a > 0.02) add(g.touchGlow.x, g.touchGlow.y, 260, [255, 236, 200], 0.6 * g.touchGlow.a);
   return {
     night: clamp((f - 1.1) / 1.2), sunset: 1 - clamp(f / 1.3), dream: g.dreamAmt || 0,
