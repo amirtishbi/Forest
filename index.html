@@ -136,11 +136,26 @@
     @keyframes twinkle { to { opacity: .25; } }
     @keyframes breathe { to { box-shadow: 0 0 18vmin 9vmin rgba(255,190,120,.32); } }
     @media (prefers-reduced-motion: reduce) { .book { animation: none; opacity: 1; } .lamp::before { animation: none; } }
+    /* portrait: nothing can start until the device is turned to landscape (same as the worlds) */
+    #rotate { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: linear-gradient(180deg, #1b1745 0%, #3d2a66 60%, #6a4a7a 100%); color: #fff4e6; text-align: center; padding: 24px; }
+    #rotate svg { filter: drop-shadow(0 0 14px rgba(255,214,150,.45)); }
+    #rotate p { margin: 8px 0 0; font-size: clamp(22px, 6vw, 30px); font-weight: 600; }
+    #rotate small { font-size: 16px; opacity: .75; }
+    #rotate .ph { transform-origin: 60px 60px; animation: turnPh 4.8s ease-in-out infinite; }
+    @keyframes turnPh { 0%, 25% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+    @media (orientation: portrait) and (max-width: 1024px) { #rotate { display: flex; } }
   </style>
 <script data-goatcounter="https://forestmeditation.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
 </head>
 <body class="loading">
+  <!-- portrait: the shelf opens only in landscape -->
+  <div id="rotate" aria-live="polite">
+    <svg viewBox="0 0 120 120" width="110" height="110" aria-hidden="true"><g class="ph" fill="none" stroke="#fff4e6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="40" y="22" width="40" height="76" rx="8"/><circle cx="60" cy="88" r="2.5" fill="#fff4e6"/><path d="M62 44a10 10 0 1 0 9 14a8 8 0 1 1-9-14z" fill="#fff3d1" stroke="none" opacity=".9"/></g><path d="M22 70a40 40 0 0 1 10-36M98 50a40 40 0 0 1-10 36" fill="none" stroke="#ffd59a" stroke-width="3.5" stroke-linecap="round"/><path d="M28 30l4 4 5-5M92 90l-4-4-5 5" fill="none" stroke="#ffd59a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <p>סובבו את המכשיר לרוחב</p>
+    <small>הספרים נפתחים רק לרוחב 🌙</small>
+  </div>
   <button class="window" id="moon" type="button" aria-label="להורים">
   </button>
   <button class="win-label" id="winLabel" type="button">להורים</button>
@@ -302,6 +317,7 @@
       books.forEach(b => b.addEventListener('click', e => {
         e.stopPropagation();
         if (leaving) return;
+        if (matchMedia('(orientation: portrait) and (max-width: 1024px)').matches) return; // landscape only
         const w = b.dataset.world;
         if (picked !== w) {
           picked = w;
