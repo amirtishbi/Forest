@@ -330,7 +330,7 @@
       (() => {
         const loader = document.getElementById('loader'), fill = document.getElementById('loadFill');
         const IMGS = ['menu/room-lamp.webp', 'menu/room-shelf.webp', 'menu/room-spines.webp',
-          'icons/worlds/forest.webp', 'icons/worlds/sea.webp', 'icons/worlds/snow.webp', 'icons/worlds/mountain.webp', 'icons/worlds/lake.webp'];
+          'menu/covers/forest.webp', 'menu/covers/sea.webp', 'menu/covers/snow.webp', 'menu/cloth.webp', 'icons/worlds/mountain.webp', 'icons/worlds/lake.webp'];
         const total = IMGS.length + 1 + Object.keys(VOICE).length + 2; let done = 0;
         const tick = () => { done++; fill.style.width = Math.min(100, done / total * 100) + '%'; };
         const img = src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; (i.decode ? i.decode().then(res, res) : null); }).then(tick);
