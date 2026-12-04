@@ -312,6 +312,7 @@
       const beginRoom = () => {
         let full = true;
         try { full = localStorage.getItem('roomIntro') !== eveningKey(); localStorage.setItem('roomIntro', eveningKey()); } catch (e) {}
+        if (/[?&]intro\b/.test(location.search)) full = true; // ?intro — replay the opening (for checking)
         if (!full) document.body.classList.add('lit');
         Room.begin(full, {
           lamp: () => { document.body.classList.add('lit'); sfx('lamp'); },
