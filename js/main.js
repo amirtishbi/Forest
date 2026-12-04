@@ -40,6 +40,7 @@ const NARRATION = { open: 1, transition: [6, 11, 16], last: 17 };
 function drawHand(ctx, x, y, s = 1, a = 1, press = 0) {
   if (a <= 0.01) return;
   ctx.save();
+  ctx.globalCompositeOperation = 'source-over'; // the hand is painted, never added as light (it washed out to a white blob)
   ctx.translate(x, y);
   ctx.scale(s * (press ? 0.92 : 1), s * (press ? 0.92 : 1));
   ctx.rotate(-0.25);
@@ -813,16 +814,7 @@ class Game {
       drawGlow(ctx, x, y, 30, [255, 246, 225], vis * 0.5 * fade);
       drawHand(ctx, x + 6, y + 8, 1, vis * fade, cyc > 0.15 && cyc < 0.85 ? 1 : 0);
     } else { // tap: the hand presses gently, with a ring
-      const cyc = (w.t % 2.4) / 2.4;
-      const press = cyc > 0.35 && cyc < 0.6 ? 1 : 0;
-      const lift = press ? 0 : 14 * Math.sin(Math.PI * clamp(cyc / 0.35));
-      if (cyc > 0.4) {
-        const r = (cyc - 0.4) / 0.6;
-        ctx.strokeStyle = rgba([255, 246, 225], vis * 0.6 * (1 - r));
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, 12 + r * 44, 0, TAU); ctx.stroke();
-      }
-      drawHand(ctx, pt.x + 6, pt.y + 10 + lift, 1, vis, press);
+      SPR.tapHint(ctx, pt, vis, w.t, drawHand);
     }
   }
 

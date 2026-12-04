@@ -108,13 +108,55 @@ const SPR = {
 
   /* ---------- the painted helper hand (shared by every world) ----------
      Called inside drawHand after translate/rotate/scale: the fingertip sits at (0, 0), the hand hangs below it. */
-  HAND: { tipX: 0.36, tipY: 0.01, h: 66 },
-  hand(ctx) {
+  HAND: { tipX: 0.36, tipY: 0.01, h: 84 },
+  /** the painted hand with a dark soft outline + shadow, so it reads clearly even on bright sand/snow and inside a glow */
+  handOutlined() {
     const im = this.img.hand;
-    if (!im) return false;
-    const H = this.HAND, k = H.h / im.height;
-    ctx.drawImage(im, -H.tipX * im.width * k, -H.tipY * im.height * k, im.width * k, im.height * k);
+    if (!im) return null;
+    if (this._handOut && this._handOut.src === im) return this._handOut;
+    const pad = 30, o = 10, W = im.width + pad * 2, Hh = im.height + pad * 2;
+    const sil = document.createElement('canvas'); sil.width = W; sil.height = Hh;
+    const s = sil.getContext('2d');
+    s.drawImage(im, pad, pad);
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = '#4a2a1c'; s.fillRect(0, 0, W, Hh);
+    const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const g = c.getContext('2d');
+    // soft shadow under the hand
+    g.save(); g.filter = 'blur(10px)'; g.globalAlpha = 0.55; g.drawImage(sil, 8, 12); g.restore();
+    // outline: the dark silhouette stamped around the edge
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; g.drawImage(sil, Math.cos(a) * o, Math.sin(a) * o); }
+    g.drawImage(im, pad, pad);
+    this._handOut = { src: im, c, pad };
+    return this._handOut;
+  },
+  hand(ctx) {
+    const o = this.handOutlined();
+    if (!o) return false;
+    const im = o.src, H = this.HAND, k = H.h / im.height;
+    ctx.drawImage(o.c, (-H.tipX * im.width - o.pad) * k, (-H.tipY * im.height - o.pad) * k, o.c.width * k, o.c.height * k);
+    this.handShown = { a: ctx.globalAlpha, at: performance.now() }; // the light pass softens the target's glow while the hand shows
     return true;
+  },
+  /** how visible the helper hand is right now (0…1) */
+  handVis() { const h = this.handShown; return h && performance.now() - h.at < 120 ? h.a : 0; },
+  /** tap hint (shared by every world): the hand comes from below-right and presses on the EDGE of the target,
+      outside its glow, pointing in; each press sends a soft ripple out of the target. */
+  tapHint(ctx, pt, vis, t, drawHand) {
+    const cyc = (t % 2.4) / 2.4;
+    const press = cyc > 0.35 && cyc < 0.6 ? 1 : 0;
+    const lift = press ? 0 : 22 * Math.sin(Math.PI * Math.min(1, cyc / 0.35));
+    const R = Math.max(26, Math.min(70, pt.r || 40));
+    if (cyc > 0.4) {
+      const r = (cyc - 0.4) / 0.6;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,246,225,${vis * 0.75 * (1 - r)})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, R * 0.5 + r * (R + 30), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    // fingertip rests on the ring's lower-right edge; lifting moves it out along the finger
+    const ex = pt.x + R * 0.42, ey = pt.y + R * 0.62;
+    drawHand(ctx, ex + lift * 0.25, ey + lift, 1, vis, press);
   },
 };
 
