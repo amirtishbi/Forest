@@ -17,7 +17,7 @@
   <link rel="preload" as="image" href="icons/worlds/snow.webp">
   <link rel="preload" as="image" href="icons/worlds/mountain.webp">
   <link rel="preload" as="image" href="icons/worlds/lake.webp">
-  <link rel="preload" as="image" href="menu/room-wall.webp">
+  <link rel="preload" as="image" href="menu/room-day.webp">
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
@@ -27,24 +27,24 @@
     }
     body {
       position: relative; height: 100vh; height: 100dvh;
-      background:
-        linear-gradient(180deg, rgba(20,16,44,.25), rgba(20,16,44,.45)),
-        url(menu/room-wall.webp) center / cover no-repeat, #2d2247;
+      background: #1a1640;
     }
+    /* the painted room (js/room.js): afternoon → night, window sky, fox */
+    #room { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
     /* window with the moon (top-left) = parents' corner, long press */
     .window {
       position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
-      width: 17.5vmin; height: 27.7vmin; padding: 0; border: 0; cursor: pointer;
-      background: url(menu/room-window.webp) center / contain no-repeat;
-      filter: drop-shadow(0 0 4vmin rgba(160,180,255,.18));
+      width: 29vmin; height: 43vmin; padding: 0; border: 0; cursor: pointer; background: none; /* drawn on #room */
     }
-        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 28.5vmin); left: calc(max(5vmin, env(safe-area-inset-left)) - 3vmin); width: 23.5vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
+        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 43.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 29vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
     .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
-    .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; }
+    .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 2.5s ease; }
+    .lamp { filter: brightness(.7) saturate(.7); transition: filter 2.5s ease; }
+    body.lit .lamp { filter: none; } body.lit .lamp::before { opacity: 1; }
 
     h1, .sub, .lamp, .plank { pointer-events: none; }
-    h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 0 6vmin rgba(255,210,170,.5); }
-    .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .7; }
+    h1 { position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font-weight: 600; font-size: 8vmin; text-shadow: 0 .3vmin 2.2vmin rgba(80,36,20,.55), 0 0 6vmin rgba(255,210,170,.5); }
+    .sub { position: absolute; top: calc(max(3vmin, env(safe-area-inset-top)) + 10.5vmin); left: 0; right: 0; margin: 0; text-align: center; font-size: 4vmin; opacity: .8; text-shadow: 0 .2vmin 1.6vmin rgba(80,36,20,.6); }
 
     .shelf { position: absolute; left: 0; right: 0; bottom: 14vmin; display: flex; justify-content: center; align-items: flex-end; gap: min(4vmin, 2vw); pointer-events: none; }
     .plank { position: absolute; left: 4vw; right: 4vw; bottom: 8.5vmin; height: 7vmin; background: url(menu/room-shelf.webp) center top / 100% 100% no-repeat; filter: brightness(.85) drop-shadow(0 2.5vmin 3vmin rgba(0,0,0,.4)); }
@@ -61,6 +61,11 @@
     .book:nth-child(4) { animation-delay: 1.05s; }
     .book:nth-child(5) { animation-delay: 1.4s; }
     .book:nth-child(6) { animation-delay: 1.75s; }
+    /* books sleep until the night comes, then wake one by one (js/room.js) */
+    .shelf.asleep .book:not(.woke) { filter: brightness(.42) saturate(.5); }
+    .book::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(255,240,200,.85), rgba(255,210,150,0) 70%); }
+    .book.woke::after { animation: wake 1.4s ease-out; }
+    @keyframes wake { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
     .book .pic { display: block; width: 100%; height: 74%; background: center / cover no-repeat; }
     .book .ttl { display: grid; place-items: center; height: 26%; font-size: calc(var(--w) * .15); font-weight: 600; }
     .forest .pic { background-image: url(icons/worlds/forest.webp); } .forest .ttl { background: #3f5a3c; }
@@ -72,7 +77,11 @@
     .book.last { box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45), 0 0 4vmin rgba(255,210,150,.35); }
     .shelf.picking .book { filter: brightness(.6); }
     .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
-    .book.opening { transform: translateY(-4vmin) scale(1.25) !important; transition: transform .9s ease; }
+    /* the chosen book opens: the cover swings on the spine and warm light spills out */
+    .book.opening { transform: translateY(-6vmin) scale(1.45) !important; transition: transform .9s ease; overflow: visible;
+      background: radial-gradient(circle at 50% 50%, #fff6dc, #ffd59a 45%, #c98a4a); box-shadow: 0 0 12vmin rgba(255,214,150,.9) !important; }
+    .book .pic, .book .ttl { transition: transform .9s cubic-bezier(.4,0,.2,1), opacity .9s ease; transform-origin: right center; }
+    .book.opening .pic, .book.opening .ttl { transform: perspective(70vmin) rotateY(-120deg); opacity: .25; }
     .spines { display: block; width: min(22vmin, 9vw); height: 31vmin; background: url(menu/room-spines.webp) center bottom / contain no-repeat; filter: brightness(.7); }
 
     .hint { position: absolute; left: 0; right: 0; bottom: 2.5vmin; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
@@ -156,6 +165,7 @@
     <p>סובבו את המכשיר לרוחב</p>
     <small>הספרים נפתחים רק לרוחב 🌙</small>
   </div>
+  <canvas id="room" aria-hidden="true"></canvas>
   <button class="window" id="moon" type="button" aria-label="להורים">
   </button>
   <button class="win-label" id="winLabel" type="button">להורים</button>
@@ -165,7 +175,7 @@
   <p class="sub">איזה ספר קוראים הערב?</p>
 
   <div class="plank" aria-hidden="true"></div>
-  <nav class="shelf" id="shelf">
+  <nav class="shelf asleep" id="shelf">
     <button class="book forest" type="button" data-world="forest" data-href="forest.html"><span class="pic"></span><span class="ttl">היער</span></button>
     <button class="book sea" type="button" data-world="sea" data-href="sea.html"><span class="pic"></span><span class="ttl">הים</span></button>
     <button class="book snow" type="button" data-world="snow" data-href="snow.html"><span class="pic"></span><span class="ttl">השלג</span></button>
@@ -232,6 +242,7 @@
   <!-- still night? the locked good-night room; two fingers on its moon open the shelf -->
   <script>window.nightLockOnOpen = () => NightLock.hide(1.5);</script>
   <script src="js/nightlock.js"></script>
+  <script src="js/room.js"></script>
 
   <script>
     (() => {
@@ -284,24 +295,48 @@
       };
       UNLOCK.forEach(t => addEventListener(t, unlock, { capture: true, passive: true }));
 
+      // start-screen sounds: the lamp, and the books waking (one growing set in C, the menu music's key)
+      const SFX = {};
+      const sfxReady = musicReady.then(() => Promise.all(['lamp', 'book-1', 'book-2', 'book-3', 'book-4', 'book-5', 'book-last-1', 'book-last-2', 'book-last-3', 'book-last-4', 'book-last-5']
+        .map(n => fetch('menu/audio/' + n + '.mp3').then(r => r.arrayBuffer()).then(d => new Promise((res, rej) => { const q = ctx.decodeAudioData(d, res, rej); if (q && q.then) q.then(res, rej); }))
+          .then(b => { SFX[n] = b; }).catch(() => {})))).catch(() => {});
+      let lastSfx = null;
+      const sfx = n => {
+        if (!ctx || ctx.state !== 'running' || !SFX[n] || !volNode) return;
+        if (lastSfx) { try { const t = ctx.currentTime; lastSfx.g.gain.setTargetAtTime(0, t, .08); lastSfx.s.stop(t + .5); } catch (e) {} } // one sound at a time
+        const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = SFX[n]; sg.gain.value = 1; s.connect(sg); sg.connect(volNode); s.start(); lastSfx = { s, g: sg };
+      };
+      // the full afternoon→night opening plays once per evening (an evening runs until 6:00); otherwise straight to night
+      const eveningKey = () => { const d = new Date(Date.now() - 6 * 3600e3); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+      const beginRoom = () => {
+        let full = true;
+        try { full = localStorage.getItem('roomIntro') !== eveningKey(); localStorage.setItem('roomIntro', eveningKey()); } catch (e) {}
+        if (!full) document.body.classList.add('lit');
+        Room.begin(full, {
+          lamp: () => { document.body.classList.add('lit'); sfx('lamp'); },
+          wake: (i, isLast) => { if (full) sfx((isLast ? 'book-last-' : 'book-') + Math.min(5, i + 1)); },
+        });
+      };
+
       // loading: every picture, the music and the spoken book names are ready before the shelf appears
       (() => {
         const loader = document.getElementById('loader'), fill = document.getElementById('loadFill');
-        const IMGS = ['menu/room-wall.webp', 'menu/room-window.webp', 'menu/room-lamp.webp', 'menu/room-shelf.webp', 'menu/room-spines.webp',
+        const IMGS = ['menu/room-lamp.webp', 'menu/room-shelf.webp', 'menu/room-spines.webp',
           'icons/worlds/forest.webp', 'icons/worlds/sea.webp', 'icons/worlds/snow.webp', 'icons/worlds/mountain.webp', 'icons/worlds/lake.webp'];
-        const total = IMGS.length + 1 + Object.keys(VOICE).length; let done = 0;
+        const total = IMGS.length + 1 + Object.keys(VOICE).length + 2; let done = 0;
         const tick = () => { done++; fill.style.width = Math.min(100, done / total * 100) + '%'; };
         const img = src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; (i.decode ? i.decode().then(res, res) : null); }).then(tick);
         const voice = ([w, n]) => fetch('menu/audio/narration-' + n + '.mp3')
           .then(r => r.ok ? r.blob() : null).then(b => { voices[w].src = b ? URL.createObjectURL(b) : ''; }).catch(() => {}).then(tick);
         // cached files arrive at once → no loading screen at all; it only shows if loading takes a moment
         const showTimer = setTimeout(() => loader.classList.remove('quiet'), 300);
-        const all = Promise.all([...IMGS.map(img), musicReady.then(tick), ...Object.entries(VOICE).map(voice)]);
+        const all = Promise.all([...IMGS.map(img), musicReady.then(tick), ...Object.entries(VOICE).map(voice),
+          Promise.all(Room.load()).then(tick), sfxReady.then(tick)]);
         Promise.race([all, new Promise(r => setTimeout(r, 25000))]).then(() => {
           clearTimeout(showTimer); fill.style.width = '100%';
           startMusic(); // plays right away where the browser allows it (e.g. coming back from a world); otherwise on the first touch
           const shown = !loader.classList.contains('quiet');
-          setTimeout(() => { document.body.classList.remove('loading'); loader.classList.add('hidden'); setTimeout(() => loader.remove(), 900); }, shown ? 350 : 0);
+          setTimeout(() => { document.body.classList.remove('loading'); loader.classList.add('hidden'); setTimeout(() => loader.remove(), 900); beginRoom(); }, shown ? 350 : 0);
         });
       })();
       document.addEventListener('visibilitychange', () => {
@@ -318,6 +353,7 @@
         e.stopPropagation();
         if (leaving) return;
         if (matchMedia('(orientation: portrait) and (max-width: 1024px)').matches) return; // landscape only
+        if (!Room.ready()) return; // books open only once they woke up
         const w = b.dataset.world;
         if (picked !== w) {
           picked = w;
@@ -325,7 +361,7 @@
           books.forEach(x => x.classList.toggle('on', x === b));
           hintName.textContent = b.querySelector('.ttl').textContent;
           hint.classList.add('show');
-          say(w);
+          say(w); Room.look();
           clearTimeout(hintTimer); hintTimer = setTimeout(clear, 12000);
           return;
         }
@@ -336,8 +372,8 @@
         fadeMusic(0.9);
         // the world's start screen picks the music up from this spot (js/menumusic.js)
         try { if (musicOn && src) { const len = src.loopEnd - src.loopStart; sessionStorage.setItem('menuMusicPos', JSON.stringify({ pos: (ctx.currentTime - musicT0) % len, at: Date.now() })); } } catch (e) {}
-        veil.classList.add('on');
-        setTimeout(() => { location.href = b.dataset.href; }, 950);
+        setTimeout(() => veil.classList.add('on'), 450); // let the cover open first
+        setTimeout(() => { location.href = b.dataset.href; }, 1350);
       }));
       document.body.addEventListener('click', () => { if (!leaving) clear(); });
 
