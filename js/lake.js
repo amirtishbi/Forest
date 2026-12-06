@@ -608,7 +608,7 @@ class LakeGame {
   taskWait() {
     const g = this, W = () => g.wait;
     return {
-      before: 10, after: [11, 12, 13],
+      before: 10, after: [12, 13], // line 11 ("the mud settles slowly…") plays DURING the settling, not after it
       focus: () => [],
       hint() {},
       down(p) { // a touch only pauses the settling for a moment (and makes a little ring) — never resets it
@@ -622,9 +622,13 @@ class LakeGame {
         const w = W();
         if (w.done) return;
         if (g.pid === null && g.t >= w.pauseUntil) {
-          if (g.t - w.soundAt > 2.5 || !w.started) { w.soundAt = g.t; g.audio.play('settle'); }
-          w.started = true;
-          w.k = Math.min(1, w.k + dt / CONFIG.waitSec);
+          if (!w.started) { // the first hands-off moment: one settle sound, and the voice tells it while it happens
+            w.started = true; g.audio.play('settle');
+            const t0 = g.narrUntil; g.narrate(11, 'soft');
+            // the mud takes as long as the line (a touch pauses it, the voice goes on) — never shorter than waitSec
+            w.dur = Math.max(CONFIG.waitSec, g.narrUntil > t0 ? g.narrUntil - g.t - 0.6 : 0);
+          }
+          w.k = Math.min(1, w.k + dt / (w.dur || CONFIG.waitSec));
         }
         if (w.k >= 1) {
           w.done = true;
