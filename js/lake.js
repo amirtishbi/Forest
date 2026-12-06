@@ -402,7 +402,29 @@ class Firefly {
   hit(px, py) { return !this.on && dist(px, py, this.x, this.y) < 70; }
   force() { this.on = true; this.lit = 1; }
   update(dt) { this.lit += ((this.on ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 1.2)); }
-  at(t) { return { x: this.x + Math.sin(t * 0.7 + this.ph) * 26 * this.lit, y: this.y + Math.sin(t * 1.1 + this.ph * 2) * 14 * this.lit }; }
+  /** where it is: x, y on screen, and gy = the water surface under it (its double lies as far below gy as it flies above) */
+  at(t) {
+    const home = { x: this.x + Math.sin(t * 0.7 + this.ph) * 26 * this.lit, y: this.y + Math.sin(t * 1.1 + this.ph * 2) * 14 * this.lit, gy: MIRROR };
+    if (this.flyAt == null) return home;
+    const u = t - this.flyAt - this.i * FLY.gap; // a chain of lights: each one follows the one before
+    if (u <= 0 || u >= FLY.out + FLY.loop + FLY.back) return home;
+    const ring = th => ({ x: FLY.cx + FLY.rx * Math.cos(th), gy: FLY.cy + FLY.ry * Math.sin(th), h: FLY.h });
+    const hm = { x: home.x, gy: MIRROR, h: MIRROR - home.y }, start = ring(Math.PI);
+    let q;
+    if (u < FLY.out) { // out over the water to the broken moon, in a soft arc
+      const k = ease(u / FLY.out);
+      q = { x: lerp(hm.x, start.x, k), gy: lerp(hm.gy, start.gy, k), h: lerp(hm.h, start.h, k) + 50 * Math.sin(Math.PI * k) };
+    } else if (u < FLY.out + FLY.loop) { // one slow ring around the moon in the water
+      const k = (u - FLY.out) / FLY.loop;
+      q = ring(Math.PI + TAU * k); q.h += 10 * Math.sin(TAU * 2 * k);
+    } else { // home again, to the very same spot
+      const k = ease((u - FLY.out - FLY.loop) / FLY.back);
+      q = { x: lerp(start.x, hm.x, k), gy: lerp(start.gy, hm.gy, k), h: lerp(start.h, hm.h, k) + 50 * Math.sin(Math.PI * k) };
+    }
+    const bob = Math.sin(t * 3 + this.ph) * 4;
+    return { x: q.x, y: q.gy - q.h + bob, gy: q.gy };
+  }
+  flying(t) { return this.flyAt != null && t > this.flyAt && t < this.flyAt + this.i * FLY.gap + FLY.out + FLY.loop + FLY.back; }
   drawGlow(ctx, w, vis) { // additive
     if (vis <= 0.01) return;
     const p = this.at(w.t), pulse = 0.75 + 0.25 * Math.sin(w.t * 2.2 + this.ph);
@@ -419,16 +441,18 @@ class Firefly {
   drawReflection(ctx, w, vis) { // additive
     if (vis <= 0.01 || !this.on) return;
     const p = this.at(w.t), pulse = 0.75 + 0.25 * Math.sin(w.t * 2.2 + this.ph), l = this.lit * vis;
-    const ry = reflY(p.y);
+    const ry = p.gy + (p.gy - p.y) * 0.8; // mirrored around the water right under it, all along the flight
     if (!inWater(p.x, ry)) return;
-    const wob = Math.sin(w.t * 2 + this.ph) * 4;
-    drawGlow(ctx, p.x + 8 + wob, ry, 70, [255, 214, 120], 0.22 * l * pulse);
-    drawGlow(ctx, p.x + 8 + wob, ry, 16, [255, 240, 190], 0.55 * l * pulse);
+    const wob = Math.sin(w.t * 2 + this.ph) * 4, fb = this.flying(w.t) ? 1.4 : 1; // in flight the double glows a little brighter, so it's seen all the way
+    drawGlow(ctx, p.x + 8 + wob, ry, 70, [255, 214, 120], 0.22 * l * pulse * fb);
+    drawGlow(ctx, p.x + 8 + wob, ry, 16, [255, 240, 190], Math.min(0.85, 0.55 * l * pulse * fb));
   }
   draw(ctx, w, vis) {
     if (this.lit < 0.05 || vis <= 0.01) return;
     const p = this.at(w.t);
+    if (this.flying(w.t)) { const p2 = this.at(w.t + 0.05); if (Math.abs(p2.x - p.x) > 0.3) this.face = p2.x < p.x ? -1 : 1; } else this.face = 1;
     ctx.save(); ctx.globalAlpha *= this.lit * vis; ctx.translate(p.x, p.y);
+    if (this.face === -1) ctx.scale(-1, 1); // looks where it flies
     ctx.rotate(Math.sin(w.t * 1.4 + this.ph) * 0.12);
     SPR.draw(ctx, null, 'firefly', 0, 0, 54, 48);
     ctx.restore();
@@ -449,6 +473,8 @@ const DEER_NECK = {
   collar: [[0.17, 0.53], [0.52, 0.355], [0.5, 0.27], [0.17, 0.43]],
   pivot: [0.37, 0.45], bend: 0,
 };
+// once all four glow: they fly in a chain to the broken moon in the water, ring it once, and go home (once only)
+const FLY = { gap: 0.8, out: 2.6, loop: 5.2, back: 3, cx: 1030, cy: 800, rx: 140, ry: 42, h: 110 };
 const FIREFLIES = [[300, 446], [680, 408], [920, 432], [1330, 414]]; // x chosen so each double in the water falls between the lilies
 const STARS = [[250, 175], [400, 100], [560, 152], [720, 92], [860, 168]];
 const MOON = { x: 1010, y: 112 }, MOON_REFL = { x: 1010, y: 808 }; // the moon's double lies in open water, clear of the ducks
@@ -670,6 +696,10 @@ class LakeGame {
         if (!f || !f.hit(p.x, p.y)) return false;
         f.on = true;
         g.audio.play('seq-fireflies', g.fireflies.filter(x => x.on).length - 1);
+        if (g.fireflies.every(x => x.on)) { // the last one: soon all four fly to the moon together
+          const at = g.t + 1.6; g.fireflies.forEach(x => { x.flyAt = at; });
+          g.busyUntil = at + 3 * FLY.gap + FLY.out + FLY.loop + FLY.back + 0.5;
+        }
         g.particles.sparkles(f.x, f.y, 8, [255, 226, 140], 36);
         return true;
       },
@@ -812,7 +842,7 @@ class LakeGame {
       case 'pause': {
         const task = this.curTask();
         if (task && task.onUpdate) task.onUpdate(dt);
-        if (this.stateT >= (task.breathe ? 1 : CONFIG.pauseAfterAction) && this.t >= this.narrUntil) {
+        if (this.stateT >= (task.breathe ? 1 : CONFIG.pauseAfterAction) && this.t >= this.narrUntil && !(this.t < (this.busyUntil || 0))) { // busyUntil: a short show still going (the fireflies' flight)
           this.taskIdx++;
           this.setState(this.taskIdx < this.tasks[this.phase].length ? 'prompt' : 'waitPhase');
         }
@@ -858,7 +888,7 @@ class LakeGame {
     for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
     if (k === 1) { this.murk = this.murkT = 1; this.stirAt = -99; this.clearAt = null; this.wait = { k: 0, pauseUntil: 0, started: false, soundAt: -99, done: false }; }
     if (k >= 2) [this.mom, this.dad, ...this.ducklings].forEach(c => { c.sleepTarget = c.sleep = 1; });
-    this.particles.list.length = 0; this.ripples.list.length = 0;
+    this.particles.list.length = 0; this.ripples.list.length = 0; this.busyUntil = 0;
     this.quietUntil = this.t + 4;
     this.phase = k; this.phaseF = k; this.phaseT = 0; this.taskIdx = 0;
     this.running = true;
@@ -875,7 +905,7 @@ class LakeGame {
     if (this.state === 'active' || this.state === 'intro' || this.state === 'prompt') {
       if (this.state !== 'active') { t._said = true; this.narrUntil = 0; this.setState('active'); }
       t.force();
-    } else if (this.state === 'pause') this.stateT = CONFIG.pauseAfterAction;
+    } else if (this.state === 'pause') { this.stateT = CONFIG.pauseAfterAction; this.busyUntil = 0; }
     else if (this.state === 'transition') this.stateT = CONFIG.transitionSec[this.phase];
   }
 
@@ -1233,6 +1263,9 @@ class LakeGame {
     const { x, y } = MOON_REFL, sz = 118, N = 16, sh = im.height / N, S = this.scene;
     const wv = S.waveLevel(x - 200, x + 200);
     drawGlow(ctx, x, y, 170, [170, 190, 255], 0.2 * mk * (1 - 0.5 * wv));
+    // the fireflies ringing it light the broken moon warmly
+    let near = 0; for (const f of this.fireflies) if (f.flying(this.t)) { const p = f.at(this.t); near += clamp(1 - dist(p.x, p.gy, x, y) / 240); }
+    if (near > 0.01) drawGlow(ctx, x, y, 190, [255, 220, 150], 0.09 * Math.min(near, 3));
     ctx.save();
     if (wv < 0.04) { // calm: one whole moon in the water
       ctx.globalAlpha = mk * 0.8; ctx.translate(x, y); ctx.scale(1, -0.9);
