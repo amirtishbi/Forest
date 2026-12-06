@@ -1,6 +1,6 @@
 import sys,subprocess,re,os,glob,shutil,tempfile
 SKIP={'breeze','stream'}
-TARGET={'whisper':-31,'bubble':-31,'drag':-31,'flutter':-31,'splash':-31,'seeds':-31,'chime-soft':-28,'chime-transition':-27,'stroke-melody':-27,'settle':-29,'hop':-31,'ripple':-28}
+TARGET={'whisper':-31,'bubble':-31,'drag':-31,'flutter':-31,'splash':-31,'seeds':-31,'chime-soft':-28,'clouds':-28,'chime-transition':-27,'stroke-melody':-27,'settle':-29,'hop':-31,'ripple':-28}
 DEF=-26
 def mean(f):
     o=subprocess.run(['ffmpeg','-hide_banner','-i',f,'-af','volumedetect','-f','null','-'],capture_output=True,text=True).stderr

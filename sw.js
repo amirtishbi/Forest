@@ -1,5 +1,5 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-v92';
+const CACHE = 'goodnight-v93';
 const CORE = [
   './', './index.html', './forest.html', './sea.html', './snow.html', './mountain.html', './lake.html', './style.css', './manifest.json',
   './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/mountain.js', './js/lake.js', './js/nightlock.js', './js/menumusic.js', './js/lang.js',

@@ -714,7 +714,7 @@ class MountainGame {
       onUpdate() {
         if (!C().gone && C().light >= 1) {
           C().gone = true; C().held = false;
-          g.audio.play('chime-soft'); // a soft, bright chime as the sky clears (the old 'clouds' sound felt scary)
+          g.audio.play('clouds'); // soft, warm, low swell as the sky clears (replaced 6.12: the old one felt scary)
           g.particles.sparkles(PEAK.x, PEAK.y + 40, 14, [255, 236, 210], 80);
         }
       },
