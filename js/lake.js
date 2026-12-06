@@ -514,7 +514,7 @@ class LakeGame {
     this.dad = new Critter('duck-dad', 1412, 760, 152, 126, 1); this.dad.flip = -1; this.dad.floats = true;
     this.ducklings = DUCKLINGS.map(([x, y], i) => {
       const c = new Critter('duckling', x, y, 68, 58, 1); c.floats = true; c.i = i;
-      c.drag = new Draggable(x, y, NEST[i][0], NEST[i][1], { hitR: 70, snap: 140, travel: { speed: 95 }, onArrive: f => this.ducklingHome(c, f) });
+      c.drag = new Draggable(x, y, NEST[i][0], NEST[i][1], { hitR: 70, snap: 140, path: true, travel: { speed: 95 }, onArrive: f => this.ducklingHome(c, f) });
       return c;
     });
     this.deer = new Critter('deer', -160, DEER_SPOT.y, 172, 226, -1);
@@ -1205,6 +1205,7 @@ class LakeGame {
     }
     if (this.deer.shown) items.push([this.deer.y, () => this.deer.draw(ctx, w, true)]);
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    this.ducklings.forEach(c => c.drag.drawTrail(ctx, undefined, 10)); // the way the child draws
     // reeds in front, at the right edge of the lake
     ctx.save(); ctx.translate(1560, 912); ctx.rotate(Math.sin(this.t * 0.7) * 0.02); SPR.draw(ctx, w, 'reeds', 0, -120, 140, 250); ctx.restore();
 

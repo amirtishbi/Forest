@@ -453,7 +453,7 @@ class MountainGame {
     this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
     this.rock = { x: 1170, y: 868, wd: 230, ht: 114 };
     this.lizard = new Critter('lizard', 930, 884, 140, 96);
-    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, travel: { speed: 75 }, onArrive: f => this.lizardHome(f) });
+    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
     this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
     this.acorns = [[480, 842, 0], [770, 866, 1], [880, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
@@ -462,7 +462,7 @@ class MountainGame {
     this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
     this.cave = { x: 1430, y: 772, wd: 360, ht: 257 };
     this.bear = new Critter('bear', 1170, 742, 175, 147);
-    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, travel: { speed: 58 }, onArrive: f => this.bearHome(f) });
+    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, onArrive: f => this.bearHome(f) });
     this.bearT = -1;
     this.leaves = []; this.leafCalm = 0; this.windOn = 0;
     this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };
@@ -1061,7 +1061,7 @@ class MountainGame {
     if (this.lizT >= 0) this.lizT += dt;
     this.lizard.x = this.lizDrag.x; this.lizard.y = this.lizDrag.y;
     this.lizard.update(dt);
-    if (this.lizDrag.travelling || this.lizDrag.state === 'drag') { this.lizard.flip = -1; this.lizard.still = true; this.lizard.lean = Math.sin(this.t * 10) * 0.05; }
+    if (this.lizDrag.travelling) { this.lizard.flip = -this.lizDrag.tdir; this.lizard.still = true; this.lizard.lean = Math.sin(this.t * 10) * 0.05; }
     else { this.lizard.still = false; this.lizard.lean = 0; }
     this.squirrel.update(dt);
     if (this.squirrelHome) this.squirrel.scale += (0.8 - this.squirrel.scale) * (1 - Math.exp(-dt * 1.5));
@@ -1072,8 +1072,8 @@ class MountainGame {
     if (this.bearT >= 0) this.bearT += dt;
     this.bear.x = this.bearDrag.x; this.bear.y = this.bearDrag.y;
     this.bear.update(dt);
-    if (this.bearDrag.travelling || this.bearDrag.state === 'drag') { // a slow, heavy, sleepy walk
-      this.bear.flip = -1; this.bear.still = true;
+    if (this.bearDrag.travelling) { // a slow, heavy, sleepy walk along the way the child drew
+      this.bear.flip = -this.bearDrag.tdir; this.bear.still = true;
       this.bear.lean = Math.sin(this.t * 4.5) * 0.035; this.bear.lift = Math.abs(Math.sin(this.t * 4.5)) * 3;
     } else { this.bear.still = false; this.bear.lean = 0; if (!this.bear.go) this.bear.lift = 0; }
     this.stars.forEach(s => s.update(dt));
@@ -1159,6 +1159,7 @@ class MountainGame {
     if (!this.blanket.done) items.push([this.blanket.moving ? 2010 : this.blanket.y + 20, () => this.drawBlanket(ctx, w, acornA)]);
     items.push([this.bearDrag.moving ? 2005 : this.bear.y, () => this.bear.draw(ctx, w, this.bearT < 0)]);
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    this.lizDrag.drawTrail(ctx); this.bearDrag.drawTrail(ctx); // the way the child draws
 
     // the leaves: on the ground first, the ones in the air in front of everything
     const leafA = clamp((this.phaseF - 0.4) / 0.4) * (1 - 0.6 * clamp(S.snowLevel() * 1.3));

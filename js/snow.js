@@ -494,7 +494,7 @@ class SnowGame {
     // show the chick the way (drag at least half of it): it stays home, then waddles the whole way to mom,
     // leaving little footprints in the snow (two misses → one touch is enough)
     this.prints = []; this._printAt = null; this._printSide = 1;
-    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, tether: 22, travel: { speed: 88 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, path: true, travel: { speed: 88 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
     this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
@@ -654,13 +654,6 @@ class SnowGame {
 
   /** little three-toed prints pressed into the snow (toes point the way the chick walked) */
   drawPrints(ctx, w) {
-    const D = this.chickDrag;
-    if (D.state === 'drag') { // the way the finger shows: soft dots from the chick to the finger
-      const x0 = D.hx, y0 = D.hy + 40, x1 = D.px, y1 = D.py + 40, L = dist(x0, y0, x1, y1), n = Math.floor(L / 26);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let i = 2; i <= n; i++) { const k = i / Math.max(1, n); drawGlow(ctx, lerp(x0, x1, k), lerp(y0, y1, k), 10, [235, 242, 255], 0.5); }
-      ctx.restore();
-    }
     if (!this.prints.length) return;
     ctx.save(); ctx.lineCap = 'round';
     for (const p of this.prints) {
@@ -1280,7 +1273,7 @@ class SnowGame {
     this.owl.draw(ctx, w, false);
     SPR.draw(ctx, w, 'cave', 1430, 770 - 115, 360, 230);
 
-    // pressed into the snow: the chick's footprints, and while the finger shows the way, a faint dotted path
+    // pressed into the snow: the chick's footprints (the drawn way of light is drawn above, after the characters)
     this.drawPrints(ctx, w);
 
     // everything standing on the snow, back to front
@@ -1296,6 +1289,7 @@ class SnowGame {
     this.balls.forEach(b => { if (!b.drag.done) items.push([b.drag.moving ? 2002 : b.y + b.ht / 2, () => b.draw(ctx, w)]); });
     if (this.hare.on) items.push([this.hare.y, () => this.drawHare(ctx, w)]);
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    this.chickDrag.drawTrail(ctx, undefined, 40); // the way the child draws for the chick
 
     ctx.globalCompositeOperation = 'lighter';
     S.drawFlakes(ctx, w, 1 - 0.4 * this.dreamAmt);

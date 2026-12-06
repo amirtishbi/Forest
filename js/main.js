@@ -719,6 +719,7 @@ class Game {
     this.leaf.draw(ctx, w);
     this.berries.forEach(b => { if (!b.placed) b.draw(ctx, w); });
     this.bird.draw(ctx, w);
+    this.bird.drag.drawTrail(ctx); // the way the child draws for the bird
     this.nest.drawFront(ctx, w);
     this.particles.drawSolid(ctx);
     S.drawForeground(ctx, w);

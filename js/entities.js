@@ -409,6 +409,10 @@ class Draggable {
     this.onArrive = opt.onArrive;
     this.travel = opt.travel || null;
     this.tether = opt.tether || 0; // >0: the animal stays (almost) home while the finger shows the way, then walks it all
+    // path: the child draws the way with a finger (a soft trail of light); on lifting the finger the animal
+    // walks/flies/swims along exactly that drawn path (smoothed), joined to the target at the end
+    this.path = !!opt.path; if (this.path && !this.tether) this.tether = 22;
+    this.trail = []; this.trailA = 0; this.route = null;
     this.fails = 0; this.tk = 0;
     this.state = 'idle'; // idle | drag | glide | travel | return | done
     this.px = x; this.py = y; this.offx = 0; this.offy = 0;
@@ -424,10 +428,15 @@ class Draggable {
     this.state = 'drag';
     this.offx = this.x - px; this.offy = this.y - py;
     this.px = this.x; this.py = this.y;
+    if (this.path) { this.trail = [{ x: this.hx, y: this.hy }]; this.trailA = 1; this.route = null; }
   }
   move(px, py) {
     if (this.state !== 'drag') return;
     this.px = px + this.offx; this.py = py + this.offy;
+    if (this.path) { // a new trail point every few units, so the drawn way is kept as drawn
+      const l = this.trail[this.trail.length - 1];
+      if (!l || dist(l.x, l.y, this.px, this.py) >= 14) this.trail.push({ x: this.px, y: this.py });
+    }
   }
   up() {
     if (this.state !== 'drag') return;
@@ -452,10 +461,72 @@ class Draggable {
   startTravel() {
     this.state = 'travel'; this.tk = 0;
     this.fx = this.x; this.fy = this.y;
-    this.tdur = Math.max(1.4, dist(this.x, this.y, this.tx, this.ty) / this.travel.speed);
+    this.route = this.path && this.trail.length > 2 ? this.buildRoute() : null;
+    if (!this.route) this.trail = [];
+    const len = this.route ? this.route.len : dist(this.x, this.y, this.tx, this.ty);
+    this.tdur = Math.max(1.4, len / this.travel.speed);
     this.tdir = this.tx >= this.x ? 1 : -1;
   }
+  /** the drawn trail → a smooth walkable route: starts at the animal, ends exactly on the target */
+  buildRoute() {
+    let pts = [{ x: this.x, y: this.y }, ...this.trail.slice(1)];
+    // cut the trail where it comes closest to the target (a scribble past it is not walked)
+    let bi = pts.length - 1, bd = Infinity;
+    pts.forEach((p, i) => { const d = dist(p.x, p.y, this.tx, this.ty); if (d < bd) { bd = d; bi = i; } });
+    pts = pts.slice(0, bi + 1);
+    const last = pts[pts.length - 1], gap = dist(last.x, last.y, this.tx, this.ty);
+    for (let i = 1, n = Math.floor(gap / 30); i <= n; i++) pts.push({ x: lerp(last.x, this.tx, i / (n + 1)), y: lerp(last.y, this.ty, i / (n + 1)) });
+    pts.push({ x: this.tx, y: this.ty });
+    for (let it = 0; it < 3; it++) { // Chaikin: round off the corners of a child's line, keep both ends
+      const o = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        o.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+      }
+      o.push(pts[pts.length - 1]); pts = o;
+    }
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y));
+    return { pts, cum, len: cum[cum.length - 1] || 1 };
+  }
+  /** point on the route at distance s (and the walking direction there) */
+  routeAt(s) {
+    const { pts, cum } = this.route;
+    let i = 1; while (i < pts.length - 1 && cum[i] < s) i++;
+    const a = pts[i - 1], b = pts[i], f = clamp((s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), 0, 1);
+    return { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), dx: b.x - a.x };
+  }
+  /** the way the finger draws: soft dots of light; while the animal walks, the dots it has passed fade away */
+  drawTrail(ctx, rgb = [255, 178, 70], oy = 0) {
+    if (!this.path || this.trailA <= 0.01) return;
+    let pts, from = 0;
+    if (this.route) { pts = this.route.pts; from = this.state === 'travel' ? this.route.len * smoothWalk(this.tk) : this.route.len; }
+    else pts = this.trail;
+    if (pts.length < 2) return;
+    ctx.save(); ctx.translate(0, oy); // painted over (not added), so the warm light shows on snow and sand too
+    let acc = 0, next = 26;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], L = dist(a.x, a.y, b.x, b.y);
+      while (next <= acc + L) {
+        const f = (next - acc) / (L || 1), x = lerp(a.x, b.x, f), y = lerp(a.y, b.y, f);
+        const ahead = next - from; // dots behind the walker go out, the rest stay lit
+        const fade = this.route ? clamp(ahead / 40 + 1, 0, 1) : 1;
+        if (fade > 0) { // a soft golden bead of light with a halo — clear on white snow and on a dark night alike
+          const A = this.trailA * fade;
+          drawGlow(ctx, x, y, 22, rgb, 0.7 * A);
+          ctx.globalAlpha = 0.9 * A; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+          ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        next += 26;
+      }
+      acc += L;
+    }
+    ctx.restore();
+  }
   update(dt) {
+    if (this.path && this.state !== 'drag' && this.state !== 'travel') this.trailA = Math.max(0, this.trailA - dt * 1.5); // a missed or finished way fades
     if (this.state === 'drag') {
       let gx = this.px, gy = this.py;
       const d = dist(gx, gy, this.tx, this.ty);
@@ -471,9 +542,15 @@ class Draggable {
       this.x += (gx - this.x) * k; this.y += (gy - this.y) * k;
     } else if (this.state === 'travel') {
       this.tk = Math.min(1, this.tk + dt / this.tdur);
-      const k = this.travel.arc ? ease(this.tk) : smoothWalk(this.tk);
-      this.x = lerp(this.fx, this.tx, k);
-      this.y = lerp(this.fy, this.ty, k) - (this.travel.arc || 0) * Math.sin(Math.PI * k);
+      if (this.route) { // along the drawn way: soft start and stop, facing where it goes
+        const p = this.routeAt(this.route.len * smoothWalk(this.tk));
+        this.x = p.x; this.y = p.y;
+        if (Math.abs(p.dx) > 1.5) this.tdir = p.dx > 0 ? 1 : -1;
+      } else {
+        const k = this.travel.arc ? ease(this.tk) : smoothWalk(this.tk);
+        this.x = lerp(this.fx, this.tx, k);
+        this.y = lerp(this.fy, this.ty, k) - (this.travel.arc || 0) * Math.sin(Math.PI * k);
+      }
       if (this.tk >= 1) {
         this.x = this.tx; this.y = this.ty; this.state = 'done';
         if (this.onArrive) this.onArrive(false);
@@ -593,7 +670,7 @@ class Bird {
   constructor(x, y, tx, ty, onArrive) {
     this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0; this.eyes = new Eyes(0.3);
     this.drag = new Draggable(x, y, tx, ty, {
-      snap: 170, hitR: 64, travel: { speed: 230, arc: 80 }, // flies the rest of the way, in a soft arc
+      snap: 170, hitR: 64, path: true, travel: { speed: 230, arc: 80 }, // flies the rest of the way, in a soft arc
       onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; if (onArrive) onArrive(forced); },
     });
   }

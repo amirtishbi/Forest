@@ -579,7 +579,7 @@ class SeaStar {
   constructor() {
     this.sleep = 0; this.sleepTarget = 0; this.wig = 0;
     // drag it at least half the way and it crawls the rest by itself (two misses → one touch is enough)
-    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, travel: { speed: 105 }, onArrive: f => this.onArrive && this.onArrive(f) });
+    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, path: true, travel: { speed: 105 }, onArrive: f => this.onArrive && this.onArrive(f) });
     this.cph = 0;
   }
   get x() { return this.drag.x; } get y() { return this.drag.y; }
@@ -1391,6 +1391,7 @@ class SeaGame {
     if (this.blanket.drag.done) { this.seastar.draw(ctx, w); this.blanket.draw(ctx, w); }
     else if (this.blanket.drag.moving) { this.seastar.draw(ctx, w); this.blanket.draw(ctx, w); }
     else { this.blanket.draw(ctx, w); this.seastar.draw(ctx, w); }
+    this.seastar.drag.drawTrail(ctx, undefined, 20); // the way the child draws for the sea star
     this.crab.draw(ctx, w);
     this.particles.drawSolid(ctx);
 
