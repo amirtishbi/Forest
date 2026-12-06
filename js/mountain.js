@@ -431,7 +431,7 @@ class MountainGame {
     this.bearT = -1;
     this.leaves = []; this.leafCalm = 0; this.windOn = 0;
     this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };
-    this.stars = [[560, 230], [684, 150], [808, 72], [932, 150], [1056, 230]].map(([x, y], i) => new SkyStar(x, y, i));
+    this.stars = [[490, 180], [650, 104], [808, 58], [966, 104], [1126, 180]].map(([x, y], i) => new SkyStar(x, y, i));
     this.shooting = []; this.nextShoot = 30;
     const g2 = this;
     const inDream = o => ({ get sleep() { return g2.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
