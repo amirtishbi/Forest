@@ -128,6 +128,8 @@ class LakeScene {
     this.NB = 36; this.WX0 = -100; this.WBW = 1800 / 36;
     this.waves = new Float32Array(this.NB).fill(1); this.wavesT = new Float32Array(this.NB).fill(1);
   }
+  /** settling: the water clears from the top down — 1 where the clearing front has already passed */
+  clearF(y) { return this.clearLine == null ? 1 : clamp((this.clearLine - y) / 90); }
   randomWaterY(x, r = Math.random) { for (let i = 0; i < 30; i++) { const y = 520 + r() * 380; if (inWater(x, y)) return y; } return 700; }
 
   drawSky(ctx, w) {
@@ -204,8 +206,9 @@ class LakeScene {
       const st = clamp(1 - murk), an = w.t * s.v * (1 - 0.7 * st) + s.ph; // settling: the silt slows, shrinks and sinks
       for (let i = 0; i < 3; i++) {
         const a2 = an + i * 2.1, x = s.x + Math.cos(a2) * s.rr * (1 - 0.5 * st), y = s.y + 70 * st + Math.sin(a2) * s.rr * 0.35 * (1 - 0.5 * st);
-        drawGlow(ctx, x, y, s.s, w.tc([120, 96, 60]), 0.22 * murk);
-        drawGlow(ctx, x + 20, y - 6, s.s * 0.45, w.tc([196, 170, 120]), 0.16 * murk);
+        const left = 1 - this.clearF(y); // above the clearing front the silt is gone
+        drawGlow(ctx, x, y, s.s, w.tc([120, 96, 60]), 0.22 * murk * left);
+        drawGlow(ctx, x + 20, y - 6, s.s * 0.45, w.tc([196, 170, 120]), 0.16 * murk * left);
       }
     }
     ctx.restore();
@@ -218,7 +221,7 @@ class LakeScene {
     const c = mixRgb([255, 236, 200], [210, 224, 255], night);
     for (const g of this.glints) {
       g.k = (g.k + 0.0016) % 1;
-      const a = Math.sin(Math.PI * g.k) * (0.5 + 0.5 * Math.sin(w.t * 1.3 + g.ph));
+      const a = Math.sin(Math.PI * g.k) * (0.5 + 0.5 * Math.sin(w.t * 1.3 + g.ph)) * this.clearF(g.y);
       const x = g.x + Math.sin(w.t * 0.2 + g.ph) * 12, y = g.y;
       ctx.strokeStyle = rgba(c, 0.32 * a * amt);
       ctx.lineWidth = 2.2;
@@ -230,11 +233,12 @@ class LakeScene {
   drawSunRoad(ctx, w, murk) {
     const S = this.sun;
     if (S.a < 0.01) return;
-    const a = S.a * (1 - 0.75 * murk);
+    const a0 = S.a * (1 - 0.75 * (this.clearLine == null ? murk : 0));
     for (let y = MIRROR + 10; y < 900; y += 16) {
       const k = (y - MIRROR) / 400;
       const x = S.x + Math.sin(w.t * 1.1 + y * 0.07) * 14 * (0.4 + k);
       if (!inWater(x, y)) continue;
+      const a = a0 * (this.clearLine == null ? 1 : this.clearF(y)); // settling: the road returns as the water clears
       drawGlow(ctx, x, y, 70 * (1 - k * 0.4), [255, 214, 160], 0.2 * a * (1 - k * 0.7));
       ctx.strokeStyle = `rgba(255,236,200,${0.45 * a * (1 - k * 0.8)})`; ctx.lineWidth = 3;
       const L = 40 * (1 - k * 0.5) * (0.6 + 0.4 * Math.sin(w.t * 1.7 + y));
@@ -631,13 +635,13 @@ class LakeGame {
           w.k = Math.min(1, w.k + dt / (w.dur || CONFIG.waitSec));
         }
         if (w.k >= 1) {
-          w.done = true;
+          w.done = true; g.clearAt = g.t;
           g.audio.play('clear');
           g.particles.sparkles(820, 812, 16, [230, 245, 255], 160);
         }
       },
       get done() { return W().done && g.murk < 0.08; },
-      force() { Object.assign(W(), { k: 1, done: true, started: true }); g.murk = g.murkT = 0; },
+      force() { Object.assign(W(), { k: 1, done: true, started: true }); g.murk = g.murkT = 0; g.clearAt = null; },
     };
   }
 
@@ -852,7 +856,7 @@ class LakeGame {
   jumpTo(k) {
     this.build();
     for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
-    if (k === 1) { this.murk = this.murkT = 1; this.stirAt = -99; this.wait = { k: 0, pauseUntil: 0, started: false, soundAt: -99, done: false }; }
+    if (k === 1) { this.murk = this.murkT = 1; this.stirAt = -99; this.clearAt = null; this.wait = { k: 0, pauseUntil: 0, started: false, soundAt: -99, done: false }; }
     if (k >= 2) [this.mom, this.dad, ...this.ducklings].forEach(c => { c.sleepTarget = c.sleep = 1; });
     this.particles.list.length = 0; this.ripples.list.length = 0;
     this.quietUntil = this.t + 4;
@@ -1022,7 +1026,9 @@ class LakeGame {
     const W = this.wait;
     if (W.started) this.murkT = 1 - ease(W.k);
     this.murk += (this.murkT - this.murk) * (1 - Math.exp(-dt * (W.started ? 2.4 : 0.6)));
-    this.bottomA = (W.started || this.phase >= 2 ? 1 : 0) * clamp(1 - this.murk * 1.4);
+    // settling: a clearing front sinks from the far shore to the near shore (the murky water stays below it)
+    S.clearLine = W.started && this.phase === 1 && this.murk > 0.003 ? lerp(420, 1070, W.k) : null;
+    this.bottomA = (W.started || this.phase >= 2 ? 1 : 0) * (S.clearLine != null ? 1 : clamp(1 - this.murk * 1.4));
 
     // the animals
     this.frog.update(dt, this.t);
@@ -1128,7 +1134,7 @@ class LakeGame {
     S.drawClouds(ctx, w);
 
     // the lake: clear ↔ stirred, and what lives under its surface
-    S.drawLand(ctx, w, this.murk);
+    if (S.clearLine != null) this.drawLandSettling(ctx, w, S.clearLine); else S.drawLand(ctx, w, this.murk);
     this.drawBottom(ctx, w);
     S.drawSwirls(ctx, w, this.murk);
     ctx.globalCompositeOperation = 'lighter';
@@ -1139,7 +1145,8 @@ class LakeGame {
     ctx.globalCompositeOperation = 'source-over';
     const night = clamp((this.phaseF - 1.55) / 0.6);
     S.drawWaves(ctx, w, night * (1 - this.dreamAmt * 0.5));
-    S.drawGlints(ctx, w, (1 - this.murk) * (1 - night * 0.7));
+    S.drawGlints(ctx, w, (S.clearLine != null ? 1 : 1 - this.murk) * (1 - night * 0.7));
+    this.drawSheen(ctx);
     this.ripples.draw(ctx, w);
 
     // everything floating or standing, back to front
@@ -1257,14 +1264,47 @@ class LakeGame {
   drawBottom(ctx, w) {
     const a = this.bottomA || 0;
     if (a <= 0.01) return;
+    const S = this.scene, sharp = this.clearAt == null ? (this.wait.done || this.phase >= 2 ? 1 : 0) : clamp((this.t - this.clearAt - 0.6) / 2.6);
     ctx.save();
-    ctx.globalAlpha = 0.45 * a;
-    for (const [x, y] of BOTTOM.shells) SPR.draw(ctx, w, 'shell', x, y, 60, 34);
+    if (sharp < 0.99) ctx.filter = `blur(${(7 * (1 - ease(sharp)) * this.dpr * this.s).toFixed(1)}px)`; // seen through the water: soft, then sharp
+    for (const [x, y] of BOTTOM.shells) { ctx.globalAlpha = 0.45 * a * S.clearF(y); SPR.draw(ctx, w, 'shell', x, y, 60, 34); }
     BOTTOM.fish.forEach(([x, y, s], i) => {
+      ctx.globalAlpha = 0.45 * a * S.clearF(y);
       ctx.save(); ctx.translate(x + Math.sin(this.t * 0.4 + i) * 4, y + Math.sin(this.t * 0.6 + i * 2) * 2);
       if (i === 1) ctx.scale(-1, 1);
       SPR.draw(ctx, w, 'fish-sleep', 0, 0, 92 * s, 74 * s); ctx.restore();
     });
+    ctx.restore();
+  }
+  /** settling: the murky painting only below the clearing front, with a soft edge (the clear one shows above it) */
+  drawLandSettling(ctx, w, line) {
+    const S = this.scene, cv = this.cv;
+    S.layer(ctx, S.img(w, 'lake'), 1);
+    const im = S.img(w, 'lake-murky');
+    if (!im) return;
+    const mc = this._mc || (this._mc = document.createElement('canvas'));
+    if (mc.width !== cv.width || mc.height !== cv.height) { mc.width = cv.width; mc.height = cv.height; }
+    const m = mc.getContext('2d');
+    m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.globalAlpha = 1;
+    m.clearRect(0, 0, mc.width, mc.height);
+    m.setTransform(ctx.getTransform());
+    S.layer(m, im, Math.min(1, this.murk * 1.5));
+    m.globalCompositeOperation = 'destination-in';
+    const g = m.createLinearGradient(0, line - 90, 0, line + 90);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    m.fillStyle = g; m.fillRect(-2000, -1000, 5600, 3000);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(mc, 0, 0); ctx.restore();
+  }
+  /** once it's clear: one soft band of light glides down the water — the lake is a mirror again */
+  drawSheen(ctx) {
+    if (this.clearAt == null) return;
+    const k = (this.t - this.clearAt) / 2.6;
+    if (k <= 0 || k >= 1) return;
+    const y = lerp(470, 1000, ease(k)), a = 0.13 * Math.sin(Math.PI * k);
+    ctx.save(); waterPath(ctx); ctx.clip(); ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(0, y - 130, 0, y + 130);
+    g.addColorStop(0, 'rgba(255,240,220,0)'); g.addColorStop(0.5, `rgba(255,240,220,${a})`); g.addColorStop(1, 'rgba(255,240,220,0)');
+    ctx.fillStyle = g; ctx.fillRect(-100, y - 130, 1800, 260);
     ctx.restore();
   }
   /** hands off: a big ring in the middle of the lake fills while nobody touches */
