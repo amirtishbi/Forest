@@ -1,8 +1,8 @@
 /* לילה טוב ליער — offline service worker (stale-while-revalidate) */
-const CACHE = 'goodnight-v79';
+const CACHE = 'goodnight-v80';
 const CORE = [
   './', './index.html', './forest.html', './sea.html', './snow.html', './mountain.html', './lake.html', './style.css', './manifest.json',
-  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/mountain.js', './js/lake.js', './js/nightlock.js', './js/menumusic.js',
+  './js/particles.js', './js/audio.js', './js/entities.js', './js/scene.js', './js/lighting.js', './js/main.js', './js/sea.js', './js/snow.js', './js/mountain.js', './js/lake.js', './js/nightlock.js', './js/menumusic.js', './js/lang.js',
   './menu/covers/forest.webp', './menu/covers/sea.webp', './menu/covers/snow.webp', './menu/cloth.webp', './icons/worlds/mountain.webp', './icons/worlds/lake.webp', './menu/audio/music.mp3', './menu/audio/narration-1.mp3', './menu/audio/narration-2.mp3', './menu/audio/narration-3.mp3',
   './menu/room-day.webp', './menu/room-night.webp', './menu/window.webp', './menu/fox-sit.webp', './menu/fox-curl.webp', './menu/fox-curl-closed.webp', './js/room.js', './assets/img/sun.webp', './assets/img/moon.webp', './menu/audio/lamp.mp3', './menu/audio/book-1.mp3', './menu/audio/book-last-1.mp3', './menu/audio/book-2.mp3', './menu/audio/book-last-2.mp3', './menu/audio/book-3.mp3', './menu/audio/book-last-3.mp3', './menu/audio/book-4.mp3', './menu/audio/book-last-4.mp3', './menu/audio/book-5.mp3', './menu/audio/book-last-5.mp3', './menu/room-lamp.webp', './menu/room-shelf.webp', './menu/room-spines.webp',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',

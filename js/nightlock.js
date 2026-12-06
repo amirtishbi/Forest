@@ -64,14 +64,14 @@ window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appV
   function build() {
     if (el) return el;
     const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
-    el = document.createElement('div'); el.id = 'nightLock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'לילה טוב');
+    el = document.createElement('div'); el.id = 'nightLock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', window.tr ? tr('לילה טוב') : 'לילה טוב');
     el.innerHTML = `<div class="nl-wall"></div><div class="nl-shade"></div>
-      <div class="nl-win" id="nlMoon" aria-label="להורים: שתי אצבעות על הירח"></div>
+      <div class="nl-win" id="nlMoon" aria-label="${window.tr ? tr('להורים: שתי אצבעות על הירח') : 'להורים: שתי אצבעות על הירח'}"></div>
       <svg class="nl-ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="nl-bg" cx="20" cy="20" r="18" pathLength="100"/><circle class="nl-fg" cx="20" cy="20" r="18" pathLength="100"/></svg>
       <div class="nl-hint" aria-hidden="true"></div>
       <div class="nl-lamp" aria-hidden="true"></div>
-      <p class="nl-gn">לילה טוב</p>
-      <p class="nl-par">להורים: שתי אצבעות על הירח</p>`;
+      <p class="nl-gn">${window.tr ? tr('לילה טוב') : 'לילה טוב'}</p>
+      <p class="nl-par">${window.tr ? tr('להורים: שתי אצבעות על הירח') : 'להורים: שתי אצבעות על הירח'}</p>`;
     // a few quiet stars on the wall
     for (let i = 0; i < 14; i++) {
       const st = document.createElement('span'); st.className = 'nl-st';

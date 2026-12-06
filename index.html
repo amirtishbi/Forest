@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="לילה טוב">
   <title>להוריד הילוך · לילה טוב</title>
+  <script src="js/lang.js"></script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -38,6 +39,8 @@
       width: 38vmin; height: 55vmin; padding: 0; border: 0; cursor: pointer; background: none; /* drawn on #room — big: the day→night happens here */
     }
         .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 55.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 38vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
+        /* a full shelf (5+ books) reaches under the window: the label moves up onto the sill */
+        body.many .win-label { top: calc(max(3vmin, env(safe-area-inset-top)) + 41vmin); min-height: 0; }
     .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
     .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 4s ease; }
     .lamp { filter: brightness(.7) saturate(.7); transition: filter 4s ease; }
@@ -183,11 +186,12 @@
 
   <div class="plank" aria-hidden="true"></div>
   <nav class="shelf asleep" id="shelf">
-    <button class="book forest" type="button" data-world="forest" data-href="forest.html"><span class="pic"></span><span class="ttl">היער</span></button>
-    <button class="book sea" type="button" data-world="sea" data-href="sea.html"><span class="pic"></span><span class="ttl">הים</span></button>
-    <button class="book snow" type="button" data-world="snow" data-href="snow.html"><span class="pic"></span><span class="ttl">השלג</span></button>
-    <!-- ההר (mountain.html): הורד מהמדף עד שעמיר יקליט את הקריינות בעצמו -->
-    <!-- האגם (lake.html): הורד מהמדף 2.12.2026 עד שתוקלט קריינות -->
+    <!-- each book shows only in the languages it has narration for (data-langs); ההר והאגם בעברית — עד שעמיר יקליט -->
+    <button class="book forest" type="button" data-world="forest" data-href="forest.html" data-langs="he en"><span class="pic"></span><span class="ttl">היער</span></button>
+    <button class="book sea" type="button" data-world="sea" data-href="sea.html" data-langs="he en"><span class="pic"></span><span class="ttl">הים</span></button>
+    <button class="book snow" type="button" data-world="snow" data-href="snow.html" data-langs="he en"><span class="pic"></span><span class="ttl">השלג</span></button>
+    <button class="book mountain" type="button" data-world="mountain" data-href="mountain.html" data-langs="en"><span class="pic"></span><span class="ttl">ההר</span></button>
+    <button class="book lake" type="button" data-world="lake" data-href="lake.html" data-langs="en"><span class="pic"></span><span class="ttl">האגם</span></button>
     <span class="spines" aria-hidden="true"></span>
   </nav>
 
@@ -208,8 +212,8 @@
           <h3>שפה</h3>
           <p>הקריינות והטקסטים</p>
           <div class="pc-langs">
-            <button type="button" class="on" aria-pressed="true">עברית</button>
-            <button type="button" disabled aria-disabled="true">English <small>· בקרוב</small></button>
+            <button type="button" data-lang="he" lang="he">עברית</button>
+            <button type="button" data-lang="en" lang="en">English</button>
           </div>
         </section>
         <section class="pc-box">
@@ -257,7 +261,16 @@
       const hint = document.getElementById('hint');
       const hintName = document.getElementById('hintName');
       const veil = document.getElementById('veil');
+      // only the worlds narrated in this language stay on the shelf
+      shelf.querySelectorAll('.book').forEach(b => { if (!(b.dataset.langs || 'he').split(' ').includes(window.LANG || 'he')) b.remove(); });
       const books = [...shelf.querySelectorAll('.book')];
+      document.body.classList.toggle('many', books.length >= 5);
+      // language buttons in the parents' corner
+      document.querySelectorAll('.pc-langs [data-lang]').forEach(btn => {
+        const on = btn.dataset.lang === (window.LANG || 'he');
+        btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on);
+        btn.addEventListener('click', e => { e.stopPropagation(); if (!on) setLang(btn.dataset.lang); });
+      });
       // spoken names, recorded on record.html?world=menu (narration-1..3); silent until the files exist
       const VOICE = { forest: 1, sea: 2, snow: 3, mountain: 5, lake: 6 } // 4 = הפרפר, נגנז מהמדף 2.12.2026;
       const voices = {};
@@ -334,7 +347,7 @@
         const total = IMGS.length + 1 + Object.keys(VOICE).length + 2; let done = 0;
         const tick = () => { done++; fill.style.width = Math.min(100, done / total * 100) + '%'; };
         const img = src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; (i.decode ? i.decode().then(res, res) : null); }).then(tick);
-        const voice = ([w, n]) => fetch('menu/audio/narration-' + n + '.mp3')
+        const voice = ([w, n]) => fetch('menu/audio/' + (window.EN ? 'en/' : '') + 'narration-' + n + '.mp3')
           .then(r => r.ok ? r.blob() : null).then(b => { voices[w].src = b ? URL.createObjectURL(b) : ''; }).catch(() => {}).then(tick);
         // cached files arrive at once → no loading screen at all; it only shows if loading takes a moment
         const showTimer = setTimeout(() => loader.classList.remove('quiet'), 300);

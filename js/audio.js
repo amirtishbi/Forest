@@ -34,6 +34,7 @@ const PENTA_HI = [NOTE.G5, NOTE.A5, NOTE.B5, NOTE.D6, NOTE.E6];
    { audio: 'sea/audio/', sfx: [...], sfxGain: {...}, streamGain, noDrip, noCrickets } */
 const WORLD = window.WORLD || {};
 const AUDIO_BASE = WORLD.audio || 'assets/audio/';
+const NARR_BASE = AUDIO_BASE + (window.LANG === 'en' ? 'en/' : ''); // English narration lives in <audio>/en/ (js/lang.js)
 /* step sets: a row of identical items (flowers, stones, penguins, stars…) each gets its own
    little set of notes that grows with every item — sfx/seq-<set>-1.mp3 … seq-<set>-N.mp3.
    WORLD.seq = { flowers: 4, stars: 5, … }; play('seq-flowers', i) picks step i (the last one repeats). */
@@ -209,7 +210,7 @@ class AudioManager {
   /** download every audio file up front (no AudioContext needed yet) — drives the start-screen progress bar */
   prefetch(onFile) {
     const urls = [...Object.values(this.files),
-      ...Array.from({ length: this.NARR_COUNT }, (_, i) => `${AUDIO_BASE}narration-${i + 1}.mp3`),
+      ...Array.from({ length: this.NARR_COUNT }, (_, i) => `${NARR_BASE}narration-${i + 1}.mp3`),
       ...SFX_FILES.map(n => `${AUDIO_BASE}sfx/${n}.mp3`)];
     this.pre = {};
     return Promise.all(urls.map(u => (this.pre[u] = fetch(u)
@@ -239,7 +240,7 @@ class AudioManager {
     const loadNarr = async n => {
       for (const ext of ['mp3', 'm4a']) {
         try {
-          const ab = await this._ab(`${AUDIO_BASE}narration-${n}.${ext}`);
+          const ab = await this._ab(`${NARR_BASE}narration-${n}.${ext}`);
           if (!ab) continue;
           this.narr[n] = await this._decode(ab);
           return;
