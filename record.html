@@ -89,6 +89,8 @@
 <script>
 // Lines whose file is already in assets/audio are hidden automatically,
 // so this page always shows only what is still missing.
+// A line marked redo: true stays on the page even though its file exists (Amir re-records it);
+// the old file keeps playing in the game until the new one replaces it — then remove the flag.
 const FOREST_LINES = [
   { n: 8,  when: 'לפני הארנב',   kind: 'הזמנה', text: 'הארנב רוצה הביתה, אל המחילה. נראה לו את הדרך, אבן אחרי אבן.' },
   { n: 9,  when: 'אחרי הארנב',   kind: 'מנוחה', text: 'הופ... הופ... הארנב נכנס למחילה מתחת לעץ הגדול. שם חמים ושקט.' },
@@ -112,7 +114,7 @@ const WORLDS = {
   ] },
   forest: { title: 'לילה טוב ליער', audio: 'assets/audio/', db: 'forest-narration', lines: FOREST_LINES },
   sea: { title: 'לילה טוב לים', audio: 'sea/audio/', db: 'sea-narration', lines: [
-  { n: 1, when: 'פתיחה', kind: 'פתיחה', text: 'שלום. השמש יורדת לאט אל הים. בואו נעזור לחוף להתכונן ללילה.' },
+  { n: 1, redo: true, when: 'פתיחה (להקליט שוב)', kind: 'פתיחה', text: 'שלום. השמש יורדת לאט אל הים. בואו נעזור לחוף להתכונן ללילה.' },
   { n: 2, when: 'לפני הגלים', kind: 'הזמנה', text: 'הגלים עוד קצת שובבים. לטפו אותם לאט, מצד לצד.' },
   { n: 3, when: 'אחרי הגלים', kind: 'מנוחה', text: 'יפה. הגל נכנס... והגל יוצא. ככה, לאט.' },
   { n: 4, when: 'נשימה עם הים', kind: 'מנוחה', text: 'אפשר לנשום יחד עם הים. שואפים... ונושפים.' },
@@ -289,6 +291,7 @@ async function importOld() {
 async function alreadyInGame() {
   const have = new Set();
   await Promise.all(LINES.map(async L => {
+    if (L.redo) return; // to be re-recorded: keep it on the page
     for (const ext of ['mp3', 'm4a']) {
       try { const r = await fetch(`${WORLDS[L.w].audio}narration-${L.n}.${ext}`, { method: 'HEAD', cache: 'no-store' }); if (r.ok) { have.add(L.id); return; } } catch (e) { /* offline → keep it */ }
     }
