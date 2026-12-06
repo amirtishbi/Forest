@@ -410,13 +410,16 @@ class Firefly {
     const l = this.lit * vis;
     drawGlow(ctx, p.x + 8, p.y + 8, 90, [255, 214, 120], 0.35 * l * pulse);
     drawGlow(ctx, p.x + 8, p.y + 8, 22, [255, 246, 200], 0.8 * l * pulse);
-    // …and once more in the water
+  }
+  /** …and once more in the water — drawn in the water layer, so lilies and the pad cover it (never on top of them) */
+  drawReflection(ctx, w, vis) { // additive
+    if (vis <= 0.01 || !this.on) return;
+    const p = this.at(w.t), pulse = 0.75 + 0.25 * Math.sin(w.t * 2.2 + this.ph), l = this.lit * vis;
     const ry = reflY(p.y);
-    if (inWater(p.x, ry)) {
-      const wob = Math.sin(w.t * 2 + this.ph) * 4;
-      drawGlow(ctx, p.x + 8 + wob, ry, 70, [255, 214, 120], 0.22 * l * pulse);
-      drawGlow(ctx, p.x + 8 + wob, ry, 16, [255, 240, 190], 0.55 * l * pulse);
-    }
+    if (!inWater(p.x, ry)) return;
+    const wob = Math.sin(w.t * 2 + this.ph) * 4;
+    drawGlow(ctx, p.x + 8 + wob, ry, 70, [255, 214, 120], 0.22 * l * pulse);
+    drawGlow(ctx, p.x + 8 + wob, ry, 16, [255, 240, 190], 0.55 * l * pulse);
   }
   draw(ctx, w, vis) {
     if (this.lit < 0.05 || vis <= 0.01) return;
@@ -442,7 +445,7 @@ const DEER_NECK = {
   collar: [[0.17, 0.53], [0.52, 0.355], [0.5, 0.27], [0.17, 0.43]],
   pivot: [0.37, 0.45], bend: 0,
 };
-const FIREFLIES = [[300, 446], [580, 408], [1010, 432], [1330, 414]];
+const FIREFLIES = [[300, 446], [680, 408], [920, 432], [1330, 414]]; // x chosen so each double in the water falls between the lilies
 const STARS = [[250, 175], [400, 100], [560, 152], [720, 92], [860, 168]];
 const MOON = { x: 1010, y: 112 }, MOON_REFL = { x: 1010, y: 808 }; // the moon's double lies in open water, clear of the ducks
 const BOTTOM = { fish: [[620, 842, 0.9], [880, 862, 1], [1110, 846, 0.85]], shells: [[760, 884], [1010, 892], [470, 846]] };
@@ -1128,20 +1131,21 @@ class LakeGame {
     S.drawSunRoad(ctx, w, this.murk);
     this.drawMoonReflection(ctx, w);
     this.drawStarReflections(ctx, w);
+    { const ffv = clamp((this.phaseF - 1.6) / 0.5); this.fireflies.forEach(f => f.drawReflection(ctx, w, ffv)); }
     ctx.globalCompositeOperation = 'source-over';
     const night = clamp((this.phaseF - 1.55) / 0.6);
     S.drawWaves(ctx, w, night * (1 - this.dreamAmt * 0.5));
     S.drawGlints(ctx, w, (1 - this.murk) * (1 - night * 0.7));
     this.ripples.draw(ctx, w);
 
-    // the fish jumps (dusk)
-    if (this.fishLeap) {
-      const L = this.fishLeap, k = L.k, x = lerp(L.x0, L.x1, k), y = L.y - L.h * Math.sin(Math.PI * k);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.9 + 1.8 * k); SPR.draw(ctx, w, 'fish', 0, 0, 92, 74); ctx.restore();
-    }
-
     // everything floating or standing, back to front
     const items = [];
+    // the fish jumps (dusk) — it leaps from the near water, so it's drawn in front of the lilies, never hidden behind one
+    if (this.fishLeap) items.push([1995, () => {
+      const L = this.fishLeap; if (!L) return;
+      const k = L.k, x = lerp(L.x0, L.x1, k), y = L.y - L.h * Math.sin(Math.PI * k);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.9 + 1.8 * k); SPR.draw(ctx, w, 'fish', 0, 0, 92, 74); ctx.restore();
+    }]);
     items.push([this.pad.y - 2, () => { waterRing(ctx, w, this.pad.x, this.pad.y + 6, 66, 0.7, this.t); SPR.draw(ctx, w, 'lilypad', this.pad.x, this.pad.y - 12 + Math.sin(this.t * 0.8) * 2, 150, 83); }]);
     this.lilies.forEach(b => items.push([b.y - 1, () => b.draw(ctx, w, this.t)]));
     const F = this.frog;
@@ -1238,7 +1242,7 @@ class LakeGame {
     if (vis <= 0.01) return;
     for (const s of this.stars) {
       if (s.lit < 0.02) continue;
-      const wv = this.scene.waveAt(s.x), ry = reflY(s.y, 0.55);
+      const wv = this.scene.waveAt(s.x), ry = reflY(s.y, 0.8); // 0.8: lands below the lilies and the pad, in open water
       if (!inWater(s.x, ry)) continue;
       const wob = Math.sin(this.t * 2 + s.i) * (3 + 14 * wv);
       drawGlow(ctx, s.x + wob, ry, 34 * s.lit, [190, 205, 255], 0.35 * s.lit * vis * (1 - 0.5 * wv));
