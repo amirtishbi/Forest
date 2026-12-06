@@ -741,7 +741,6 @@ class SeaGame {
   taskWaves() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1400;
     return {
       before: 2, after: 3,
       focus: () => [],
@@ -770,13 +769,13 @@ class SeaGame {
         const d = dist(p.x, p.y, last.x, last.y);
         const speed = d / (Math.max(1, p.time - last.time) / 1000);
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
-        acc += d * slow; sinceFx += d;
+        acc += strokeDt(last, p, d); sinceFx += d;
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         // a smooth, glassy sheen is left on the water where the hand passed
         g._sheenD = (g._sheenD || 0) + d;
         if (g._sheenD > 40) { g._sheenD = 0; g.sheen.push({ x: p.x, y: p.y, a: 1 }); }
         // the waves under the finger flatten into smooth water
-        g.scene.smoothAt(p.x, p.y, 0.045 * Math.min(d, 60) / 10 * slow);
+        g.scene.smoothAt(p.x, p.y, 0.018 * Math.min(d, 60) / 10 * slow);
         // the crests near the finger melt into smooth water
         for (const c of g.scene.crests) {
           const x = ((c.x + g.t * 8 * c.s + 400) % 2400) - 400;
@@ -791,14 +790,15 @@ class SeaGame {
           g.particles.sparkles(p.x, p.y, 3, [225, 240, 255], 30);
         }
         // done when most of the sea is smooth — what the child sees is what counts
-        g.calm = Math.max(clamp(acc / (NEED * 3)), clamp(g.scene.smoothShare() / 0.7));
+        // done after STROKE_SEC of stroking, once a good part of the sea is visibly smooth (the rest settles by itself)
+        g.calm = acc >= STROKE_SEC && (g.scene.smoothShare() >= 0.35 || acc >= STROKE_SEC + 3) ? 1 : Math.min(0.99, acc / STROKE_SEC);
         g.audio.strokeTouch(slow); // the stroke plays the lullaby: it rises with the finger, rests with it
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = NEED; g.scene.crests.forEach(c => { c.gone = 1; }); g.scene.flat.forEach(f => f.fill(1)); },
+      force() { g.calm = 1; acc = STROKE_SEC; g.scene.crests.forEach(c => { c.gone = 1; }); g.scene.flat.forEach(f => f.fill(1)); },
     };
   }
 
@@ -1013,14 +1013,14 @@ class SeaGame {
       focus: () => (g.plank < 0.05 ? [{ x: 820, y: 640, r: 80 }] : []),
       down(p) {
         if (!inSea(p)) return false;
-        held = true; last = p; glowAt(p, 12); bump(0.1);
+        held = true; last = p; glowAt(p, 12); bump(0.02);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         return true;
       },
       move(p) {
         if (!held || !inSea(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        fx += d; bump(d / 3800);
+        fx += d; bump(strokeDt(last, p, d) / STROKE_SEC);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 45) { fx = 0; glowAt(p, 3); }
         if (!ended) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sea-stroke plays the lullaby too

@@ -554,8 +554,7 @@ class MountainGame {
   taskWind() {
     const g = this;
     let swiping = false, last = null, fx = 0, chimed = false, acc = 0;
-    const NEED = 1400; // same stroke length as the other worlds: then the wind lets go by itself
-    const enough = () => g.leafCalm >= 0.6 || acc >= NEED;
+    const enough = () => acc >= STROKE_SEC; // the same stroke time in every world: then the wind lets go by itself
     return {
       after: 10,
       focus: () => [],
@@ -570,7 +569,7 @@ class MountainGame {
         const vx = clamp((p.x - last.x) / dts, -900, 900), vy = clamp((p.y - last.y) / dts, -600, 600);
         let n = 0;
         for (const L of g.leaves) if (dist(L.x, L.y, p.x, p.y) < 190 && L.calm(vx, vy)) n++;
-        fx += d; acc += d * (d / dts < 1100 ? 1 : 0.7);
+        fx += d; acc += strokeDt(last, p, d);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 110) { fx = 0; g.particles.sparkles(p.x, p.y, 3, [255, 226, 170], 30); }
         g.audio.strokeTouch(clamp(d / 40, 0.5, 1));
@@ -584,7 +583,7 @@ class MountainGame {
       },
       get spent() { return enough(); },
       get done() { return enough() && g.leafCalm >= 0.97; },
-      force() { acc = NEED; g.leaves.forEach(L => { L.state = 'ground'; L.y = L.gy; }); g.leafCalm = 1; },
+      force() { acc = STROKE_SEC; g.leaves.forEach(L => { L.state = 'ground'; L.y = L.gy; }); g.leafCalm = 1; },
     };
   }
 
@@ -705,7 +704,7 @@ class MountainGame {
   /* --- winter 2 (WOW): stroke the sky — snow falls and covers the mountain where the hand goes --- */
   taskSnow() {
     const g = this, S = this.scene;
-    let held = false, last = null, fx = 0, fill = false;
+    let held = false, last = null, fx = 0, fill = false, st = 0;
     const paint = (p, amt) => {
       for (let i = 0; i < S.NB; i++) {
         const bx = S.SX0 + (i + 0.5) * S.SBW, d = Math.abs(bx - p.x);
@@ -723,7 +722,7 @@ class MountainGame {
       move(p) {
         if (!held) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        paint(p, d / 260); fx += d;
+        paint(p, d / 650); fx += d; st += strokeDt(last, p, d);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 40) {
           fx = 0;
@@ -734,7 +733,7 @@ class MountainGame {
       },
       up() { held = false; },
       onUpdate() {
-        if (!fill && S.snowLevel() > 0.75) { fill = true; held = false; g.audio.strokeEnd(); g.audio.play('snowfall'); g.snowWow = 0; }
+        if (!fill && st >= STROKE_SEC && (S.snowLevel() > 0.35 || st >= STROKE_SEC + 3)) { fill = true; held = false; g.audio.strokeEnd(); g.audio.play('snowfall'); g.snowWow = 0; }
         if (fill) for (let i = 0; i < S.NB; i++) S.snowT[i] += (1 - S.snowT[i]) * 0.012;
       },
       get spent() { return fill; },

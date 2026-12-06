@@ -242,6 +242,14 @@ class FireflySwarm {
    touch "caught" and that the light must fill all the way round: a dim full track (the whole way
    to go) + a thick bright arc that fills + a warm light growing inside + a glowing dot at the tip. */
 const HOLD_RING_R = 150;
+/* Stroking (ליטוף) lasts the same in every world: STROKE_SEC seconds of the finger actually moving.
+   strokeDt() returns how much stroke time one move event adds (pauses and a still finger add nothing). */
+const STROKE_SEC = 5;
+function strokeDt(last, p, d) {
+  if (!last || d < 0.5) return 0;
+  return Math.min(0.08, Math.max(0, (p.time - last.time) / 1000));
+}
+
 function drawHoldRing(ctx, x, y, k, a = 1, t = 0) {
   if (a <= 0.01) return;
   const TWO_PI = Math.PI * 2;

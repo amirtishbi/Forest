@@ -289,8 +289,8 @@ class Game {
         const dtm = Math.max(1, p.time - last.time) / 1000;
         const speed = d / dtm;
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed); // slow swipes count most (fast still counts, no fail)
-        acc += d * slow; sinceFx += d;
-        g.calm = clamp(acc / 1300);
+        acc += strokeDt(last, p, d); sinceFx += d;
+        g.calm = clamp(acc / STROKE_SEC);
         // visible answer: the treetop leans with the hand, a warm glow follows the finger, a few leaves drift down
         g.treeV = clamp((g.treeV || 0) + (p.x - last.x) * 0.00022 * slow, -0.06, 0.06);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
@@ -305,7 +305,7 @@ class Game {
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = 1300; },
+      force() { g.calm = 1; acc = STROKE_SEC; },
     };
   }
 

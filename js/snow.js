@@ -564,7 +564,6 @@ class SnowGame {
   taskSnow() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1400;
     return {
       before: 2, after: 3,
       focus: () => [],
@@ -580,8 +579,8 @@ class SnowGame {
         const d = dist(p.x, p.y, last.x, last.y);
         const speed = d / (Math.max(1, p.time - last.time) / 1000);
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
-        acc += d * slow; sinceFx += d;
-        g.calm = clamp(acc / NEED);
+        acc += strokeDt(last, p, d); sinceFx += d;
+        g.calm = clamp(acc / STROKE_SEC);
         const dts = Math.max(1, p.time - last.time) / 1000;
         g.touchGlow = { x: p.x, y: p.y, a: 1, vx: clamp((p.x - last.x) / dts, -700, 700), vy: clamp((p.y - last.y) / dts, -500, 500) };
         if (sinceFx > 110) {
@@ -596,7 +595,7 @@ class SnowGame {
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = NEED; },
+      force() { g.calm = 1; acc = STROKE_SEC; },
     };
   }
 
@@ -824,7 +823,7 @@ class SnowGame {
   /* --- 7: the WOW — stroke the night sky and the northern lights unfold under the finger --- */
   taskAurora() {
     const g = this, S = this.scene;
-    let held = false, last = null, fx = 0, fill = false;
+    let held = false, last = null, fx = 0, fill = false, st = 0;
     const inSky = p => p.y < HORIZON - 10;
     const paint = (p, amt) => {
       for (let i = 0; i < S.NB; i++) {
@@ -850,7 +849,7 @@ class SnowGame {
       move(p) {
         if (!held || !inSky(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        paint(p, d / 520); fx += d;
+        paint(p, d / 1300); fx += d; st += strokeDt(last, p, d);
         g.touchGlow = { x: p.x, y: p.y, a: 1 }; S.touch = { x: p.x, a: 1 };
         if (fx > 60) { fx = 0; g.particles.sparkles(p.x, p.y, 2, [150, 255, 200], 26); }
         if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
@@ -858,7 +857,7 @@ class SnowGame {
       },
       up() { held = false; },
       onUpdate() {
-        if (!fill && S.auroraLevel() > 0.8) {
+        if (!fill && st >= STROKE_SEC && (S.auroraLevel() > 0.4 || st >= STROKE_SEC + 3)) {
           fill = true; held = false; g.audio.strokeEnd(); g.audio.play('aurora');
           S.wave = { k: 0 }; // the WOW: two waves of colour run across the whole sky
         }

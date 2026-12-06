@@ -589,7 +589,6 @@ class GardenGame {
   taskStroke() {
     const g = this;
     let swiping = false, last = null, acc = 0, sinceFx = 0;
-    const NEED = 1400;
     return {
       before: 6, after: 7,
       focus: () => [],
@@ -603,8 +602,8 @@ class GardenGame {
         const d = dist(p.x, p.y, last.x, last.y);
         const speed = d / (Math.max(1, p.time - last.time) / 1000);
         const slow = speed < 1100 ? 1 : Math.max(0.7, 1100 / speed);
-        acc += d * slow; sinceFx += d;
-        g.calm = clamp(acc / NEED);
+        acc += strokeDt(last, p, d); sinceFx += d;
+        g.calm = clamp(acc / STROKE_SEC);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         // the flowers under the hand lean along with it
         const dx = p.x - last.x;
@@ -621,7 +620,7 @@ class GardenGame {
       },
       up() { swiping = false; },
       get done() { return g.calm >= 1; },
-      force() { g.calm = 1; acc = NEED; },
+      force() { g.calm = 1; acc = STROKE_SEC; },
     };
   }
 
@@ -783,7 +782,7 @@ class GardenGame {
       move(p) {
         if (!held || !inSky(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        g.lightAcc += d; fx += d;
+        g.lightAcc += strokeDt(last, p, d) * CONFIG.lightNeed / STROKE_SEC; fx += d;
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 70) { fx = 0; g.spawnLight(p.x, p.y); g.particles.sparkles(p.x, p.y, 2, [210, 220, 255], 24); }
         if (!full) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too

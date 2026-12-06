@@ -711,7 +711,7 @@ class LakeGame {
   /* --- night 2 (WOW): the moon is broken in the waves — stroke the water slowly, and it becomes whole --- */
   taskMoon() {
     const g = this, S = this.scene;
-    let held = false, last = null, fx = 0, fill = false;
+    let held = false, last = null, fx = 0, fill = false, st = 0;
     const calmAt = (p, amt) => {
       for (let i = 0; i < S.NB; i++) {
         const bx = S.WX0 + (i + 0.5) * S.WBW, d = Math.abs(bx - p.x);
@@ -736,7 +736,8 @@ class LakeGame {
       move(p) {
         if (!held) return;
         const d = dist(p.x, p.y, last.x, last.y), dts = Math.max(1, p.time - last.time) / 1000, sp = d / dts;
-        if (sp > 1700) stir(p, d / 1600); else calmAt(p, d / 380);
+        if (sp > 1700) stir(p, d / 1600); else calmAt(p, d / 950);
+        st += strokeDt(last, p, d);
         fx += d;
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 90) { fx = 0; g.particles.sparkles(p.x, p.y, 3, [220, 232, 255], 26); }
@@ -745,7 +746,7 @@ class LakeGame {
       },
       up() { held = false; },
       onUpdate() {
-        if (!fill && moonCalm() < 0.22) {
+        if (!fill && st >= STROKE_SEC && (moonCalm() < 0.5 || st >= STROKE_SEC + 3)) {
           fill = true; held = false; g.moonWhole = true;
           g.audio.strokeEnd(); g.audio.play('moon');
           g.particles.sparkles(MOON_REFL.x, MOON_REFL.y, 16, [220, 232, 255], 120);
