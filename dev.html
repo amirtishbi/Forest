@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b1a33">
+<title>🛠 מצב מפתח · לילה טוב</title>
+<style>
+  :root { --bg:#1b1a33; --card:#262449; --ink:#f3eedf; --muted:#b9b3d6; --gold:#f2c46d; --red:#e86a6a; --line:#3b3870; --ok:#7fcf9a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { padding: 0 12px calc(90px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0 8px; }
+  h1 { margin: 0 0 8px; font-size: 1.25rem; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+  h1 .sp { flex: 1; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; font: inherit; font-weight: 600; border: 0; border-radius: 99px; padding: 8px 14px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .tab.on { background: var(--gold); color: #2a2208; }
+  .tab .n { background: var(--red); color: #fff; border-radius: 99px; padding: 0 7px; margin-inline-start: 5px; font-size: .8rem; }
+  .seg { display: inline-flex; background: var(--card); border-radius: 99px; padding: 3px; }
+  .seg button { font: inherit; font-size: .85rem; border: 0; background: none; color: var(--muted); padding: 5px 11px; border-radius: 99px; cursor: pointer; }
+  .seg button.on { background: var(--line); color: #fff; }
+  h2 { font-size: 1.02rem; color: var(--gold); margin: 18px 0 8px; }
+  .hint { color: var(--muted); font-size: .88rem; line-height: 1.5; margin: 4px 0 8px; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; }
+  .jump a { text-decoration: none; background: var(--card); color: var(--ink); border-radius: 12px; padding: 10px 14px; font-weight: 600; }
+  .item { display: flex; align-items: flex-start; gap: 10px; background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; border: 2px solid transparent; }
+  .item.marked { border-color: #6b3a3a; }
+  .item.playing { border-color: var(--gold); }
+  .num { flex: none; min-width: 32px; height: 32px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-weight: 700; font-size: .9rem; }
+  .body { flex: 1; min-width: 0; }
+  .when { color: var(--muted); font-size: .8rem; }
+  .text { font-size: 1.04rem; line-height: 1.55; margin-top: 2px; }
+  .text.en { direction: ltr; text-align: left; }
+  .text.miss { color: var(--muted); font-style: italic; }
+  .btns { flex: none; display: flex; gap: 6px; }
+  .ib { width: 42px; height: 42px; border-radius: 50%; border: 0; font-size: 18px; cursor: pointer; background: var(--line); color: #fff; position: relative; }
+  .ib.flag { background: #5a2f3a; }
+  .ib .c { position: absolute; top: -4px; left: -4px; background: var(--red); color: #fff; font-size: 11px; border-radius: 99px; min-width: 18px; height: 18px; line-height: 18px; }
+  .sname { font-family: ui-monospace, Menlo, monospace; direction: ltr; text-align: left; font-size: .95rem; }
+  .err { color: var(--red); font-size: .8rem; }
+  .mk { background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 10px; }
+  .mk .tags { color: var(--gold); font-weight: 600; font-size: .9rem; }
+  .mk .meta { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+  .mk .note { margin-top: 4px; }
+  .del { flex: none; align-self: flex-start; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--line); color: #fff; cursor: pointer; }
+  pre { white-space: pre-wrap; background: #141331; border-radius: 12px; padding: 12px; font: .9rem/1.55 system-ui, Arial, sans-serif; color: #e7e3ff; max-height: 40vh; overflow: auto; }
+  .dock { position: fixed; inset-inline: 0; bottom: 0; background: rgba(20,19,40,.97); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .dock .in { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  .dock button { flex: 1; font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 13px 8px; cursor: pointer; background: var(--line); color: #fff; }
+  .dock .main { background: var(--gold); color: #2a2208; }
+  .dock .danger.armed { background: var(--red); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+  .gate { text-align: center; padding: 80px 20px; color: var(--muted); }
+  .gate a { color: var(--gold); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="js/devtools.js"></script>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  if (!window.DEV || !DEV.on) {
+    app.innerHTML = '<div class="gate">🌙<br><br>העמוד הזה לא זמין.<br><br><a href="./">חזרה</a></div>';
+    return;
+  }
+  const W = DEV.WORLDS, ORDER = ['forest', 'sea', 'snow', 'mountain', 'lake', 'menu'];
+  let lang = 'he';
+  try { lang = localStorage.getItem('forestDevLang') || 'he'; } catch (e) {}
+  const h = (tag, attrs = {}, kids = []) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn); else if (v !== null && v !== undefined) e.setAttribute(k, v); } kids.forEach(k => k && e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k)); return e; };
+  const view = () => (location.hash.slice(1) || 'forest');
+
+  /* ---------- one player for everything ---------- */
+  const player = new Audio();
+  let playingKey = null, playingBtn = null;
+  function play(key, urls, btn, row) {
+    if (playingKey === key) { stopPlay(); return; }
+    stopPlay();
+    playingKey = key; playingBtn = btn; btn.textContent = '⏸'; row.classList.add('playing');
+    let k = 0;
+    const tryNext = () => {
+      if (k >= urls.length) { btn.textContent = '✕'; row.querySelector('.err') || row.querySelector('.body').appendChild(h('div', { class: 'err', text: 'אין קובץ' })); playingKey = null; row.classList.remove('playing'); return; }
+      player.src = urls[k++]; player.play().catch(() => {});
+    };
+    player.onerror = tryNext;
+    player.onended = () => stopPlay();
+    tryNext();
+  }
+  function stopPlay() {
+    player.pause();
+    if (playingBtn) { playingBtn.textContent = '▶'; const r = playingBtn.closest('.item'); if (r) r.classList.remove('playing'); }
+    playingKey = null; playingBtn = null;
+  }
+
+  /* ---------- sounds of a world: read its window.WORLD (no list to keep in sync) ---------- */
+  const sfxCache = {};
+  let defaultSfx = null;
+  async function fetchText(u) { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.text() : ''; } catch (e) { return ''; } }
+  function sounds(w) {
+    if (sfxCache[w]) return sfxCache[w];
+    sfxCache[w] = (async () => {
+      if (w === 'menu') {
+        const names = ['music', 'lamp', 'book-1', 'book-last-1', 'book-2', 'book-last-2', 'book-3', 'book-last-3', 'book-4', 'book-last-4', 'book-5', 'book-last-5'];
+        return names.map(n => ({ name: n, url: `menu/audio/${n}.mp3` }));
+      }
+      const html = await fetchText(W[w].page);
+      const m = html.match(/<script>\s*(?:\/\/[^\n]*\n\s*)*window\.WORLD\s*=([\s\S]*?)<\/script>/);
+      let world = {};
+      if (m) { try { const fake = {}; new Function('window', 'window.WORLD =' + m[1])(fake); world = fake.WORLD || {}; } catch (e) { /* keep defaults */ } }
+      if (!world.sfx) {
+        if (!defaultSfx) { const a = await fetchText('js/audio.js'); const d = a.match(/WORLD\.sfx \|\| \[([\s\S]*?)\]\)/); defaultSfx = d ? [...d[1].matchAll(/'([^']+)'/g)].map(x => x[1]) : []; }
+        world.sfx = defaultSfx;
+      }
+      const base = world.audio || W[w].audio;
+      const seq = Object.entries(world.seq || {}).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => `seq-${k}-${j + 1}`));
+      return [{ name: 'music-loop', url: base + 'music-loop.mp3' }].concat([...world.sfx, ...seq].map(n => ({ name: n, url: `${base}sfx/${n}.mp3` })));
+    })();
+    return sfxCache[w];
+  }
+
+  /* ---------- marks helpers ---------- */
+  const countFor = (w, t) => DEV.marks().filter(m => m.world === w && m.target && m.target.type === t.type && (t.type === 'line' ? m.target.n === t.n && (m.lang || 'he') === lang : m.target.name === t.name)).length;
+  function markItem(w, t, row, flagBtn) {
+    DEV.openSheet({ world: w, lang, phaseName: '', from: 'dev' }, [t], {
+      pick: 0, onSaved: () => { const c = countFor(w, t); setBadge(flagBtn, c); row.classList.toggle('marked', c > 0); renderTabs(); },
+    });
+  }
+  function setBadge(btn, c) { const old = btn.querySelector('.c'); if (old) old.remove(); if (c) btn.appendChild(h('span', { class: 'c', text: String(c) })); }
+
+  /* ---------- header ---------- */
+  const header = h('header');
+  const tabs = h('div', { class: 'tabs' });
+  const seg = h('div', { class: 'seg' }, [
+    h('button', { type: 'button', text: 'עברית', 'data-l': 'he' }),
+    h('button', { type: 'button', text: 'English', 'data-l': 'en' }),
+  ]);
+  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lang = b.dataset.l; try { localStorage.setItem('forestDevLang', lang); } catch (e2) {} render(); });
+  header.append(h('h1', {}, ['🛠 מצב מפתח', h('span', { class: 'sp' }), seg]), tabs);
+  const main = h('main');
+  const dock = h('div', { class: 'dock' }, [h('div', { class: 'in' })]);
+  app.append(header, main, dock);
+
+  function renderTabs() {
+    tabs.textContent = '';
+    const v = view(), n = DEV.marks().length;
+    ORDER.forEach(w => tabs.appendChild(h('button', { class: 'tab' + (v === w ? ' on' : ''), type: 'button', text: `${W[w].icon} ${W[w].name}`, on: { click: () => { location.hash = w; } } })));
+    const r = h('button', { class: 'tab' + (v === 'report' ? ' on' : ''), type: 'button', on: { click: () => { location.hash = 'report'; } } }, ['📋 דוח']);
+    if (n) r.appendChild(h('span', { class: 'n', text: String(n) }));
+    tabs.appendChild(r);
+    [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.l === lang));
+  }
+
+  /* ---------- a world ---------- */
+  async function renderWorld(w) {
+    const Wd = W[w];
+    main.textContent = '';
+    const langQ = lang === 'en' ? '&lang=en' : '';
+    if (w === 'menu') {
+      main.append(h('h2', { text: 'פתיחה' }), h('div', { class: 'jump' }, [
+        h('a', { href: './', text: 'למדף' }), h('a', { href: './?unlock', text: '🔓 פתח נעילת לילה' }),
+      ]));
+    } else {
+      main.append(h('h2', { text: 'לקפוץ לשלב' }),
+        h('p', { class: 'hint', text: 'נפתח העולם, לוחצים "התחל" ונוחתים ישר בשלב. בתוך העולם: 🛠 למעלה לקפיצה בין משימות, ⚑ למטה לסימון מהיר.' }),
+        h('div', { class: 'jump' }, ['שקיעה', 'דמדומים', 'לילה', 'חלום'].map((t, p) => h('a', { href: `${Wd.page}?devJump=${p}${langQ}`, text: `${p + 1}. ${t}` }))));
+    }
+    // narration
+    main.appendChild(h('h2', { text: lang === 'en' ? 'משפטים — אנגלית' : 'משפטים — עברית' }));
+    const linesBox = h('div', {}, [h('div', { class: 'hint', text: 'טוען…' })]);
+    main.appendChild(linesBox);
+    // sounds
+    main.appendChild(h('h2', { text: 'צלילים ומוזיקה' }));
+    const sfxBox = h('div', {}, [h('div', { class: 'hint', text: 'טוען…' })]);
+    main.appendChild(sfxBox);
+
+    const L = await DEV.lines(w);
+    if (view() !== w) return;
+    linesBox.textContent = '';
+    if (!L.size) linesBox.appendChild(h('div', { class: 'empty', text: 'אין משפטים' }));
+    for (const [n, x] of L) {
+      const text = lang === 'en' ? x.en : x.he;
+      const t = { type: 'line', n, text: text || '' };
+      const row = h('div', { class: 'item' });
+      const pb = h('button', { class: 'ib', type: 'button', text: '▶', 'aria-label': 'נגן' });
+      const fb = h('button', { class: 'ib flag', type: 'button', text: '⚑', 'aria-label': 'סמן' });
+      const dir = Wd.audio + (lang === 'en' ? 'en/' : '');
+      pb.addEventListener('click', () => play(`${w}-${lang}-${n}`, [`${dir}narration-${n}.mp3`, `${dir}narration-${n}.m4a`], pb, row));
+      fb.addEventListener('click', () => markItem(w, t, row, fb));
+      row.append(h('div', { class: 'num', text: String(n) }), h('div', { class: 'body' }, [
+        x.when ? h('div', { class: 'when', text: x.when + (x.kind ? ' · ' + x.kind : '') }) : null,
+        h('div', { class: 'text' + (lang === 'en' ? ' en' : '') + (text ? '' : ' miss'), text: text || (lang === 'en' ? '(no English text)' : '(אין נוסח עברי בדף)') }),
+      ]), h('div', { class: 'btns' }, [pb, fb]));
+      const c = countFor(w, t); setBadge(fb, c); row.classList.toggle('marked', c > 0);
+      linesBox.appendChild(row);
+    }
+
+    const S = await sounds(w);
+    if (view() !== w) return;
+    sfxBox.textContent = '';
+    S.forEach(s => {
+      const t = { type: 'sfx', name: s.name };
+      const row = h('div', { class: 'item' });
+      const pb = h('button', { class: 'ib', type: 'button', text: '▶', 'aria-label': 'נגן' });
+      const fb = h('button', { class: 'ib flag', type: 'button', text: '⚑', 'aria-label': 'סמן' });
+      pb.addEventListener('click', () => play(`${w}-sfx-${s.name}`, [s.url], pb, row));
+      fb.addEventListener('click', () => markItem(w, t, row, fb));
+      row.append(h('div', { class: 'num', text: '🔊' }), h('div', { class: 'body' }, [h('div', { class: 'sname', text: s.name })]), h('div', { class: 'btns' }, [pb, fb]));
+      const c = countFor(w, t); setBadge(fb, c); row.classList.toggle('marked', c > 0);
+      sfxBox.appendChild(row);
+    });
+  }
+
+  /* ---------- report ---------- */
+  function renderReport() {
+    main.textContent = '';
+    const list = DEV.marks();
+    main.appendChild(h('h2', { text: `הדוח (${list.length})` }));
+    if (!list.length) { main.appendChild(h('div', { class: 'empty', text: 'עוד אין סימונים. ⚑ ליד משפט או צליל, או בתוך העולם.' })); return; }
+    main.appendChild(h('p', { class: 'hint', text: 'מעתיקים, מדביקים לי בצ\'אט, ואני מטפל. אחרי שטיפלתי — "נקה הכול".' }));
+    main.appendChild(h('pre', { text: DEV.report() }));
+    main.appendChild(h('h2', { text: 'כל הסימונים' }));
+    list.slice().reverse().forEach(m => {
+      const Wm = W[m.world] || { icon: '•', name: m.world };
+      const meta = [Wm.icon + ' ' + Wm.name, m.lang === 'en' ? 'אנגלית' : null, m.phaseName, m.task ? 'משימה ' + m.task : null, m.clock].filter(Boolean).join(' · ');
+      const del = h('button', { class: 'del', type: 'button', text: '✕', 'aria-label': 'מחק' });
+      del.addEventListener('click', () => { DEV.delMark(m.id); render(); });
+      main.appendChild(h('div', { class: 'mk' }, [h('div', { class: 'body' }, [
+        h('div', { class: 'tags', text: (m.tags && m.tags.length ? m.tags.join(' · ') + ' — ' : '') + DEV.targetLabel(m.target, m.lang) }),
+        h('div', { class: 'meta', text: meta }),
+        m.note ? h('div', { class: 'note', text: m.note }) : null,
+      ]), del]));
+    });
+  }
+
+  function renderDock() {
+    const inn = dock.firstChild; inn.textContent = '';
+    const n = DEV.marks().length;
+    const copy = h('button', { class: 'main', type: 'button', text: `📋 העתק דוח (${n})` });
+    copy.addEventListener('click', async () => {
+      const text = DEV.report();
+      try { await navigator.clipboard.writeText(text); DEV.toast('הועתק ✓ — עכשיו להדביק לי'); }
+      catch (e) { const ta = h('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); DEV.toast('הועתק ✓'); }
+    });
+    inn.appendChild(copy);
+    if (navigator.share) {
+      const sh = h('button', { type: 'button', text: '↗ שתף' });
+      sh.addEventListener('click', () => navigator.share({ text: DEV.report() }).catch(() => {}));
+      inn.appendChild(sh);
+    }
+    if (view() === 'report' && n) {
+      const clr = h('button', { class: 'danger', type: 'button', text: '🗑 נקה הכול' });
+      let armed = 0;
+      clr.addEventListener('click', () => {
+        if (!armed) { armed = setTimeout(() => { armed = 0; clr.classList.remove('armed'); clr.textContent = '🗑 נקה הכול'; }, 3000); clr.classList.add('armed'); clr.textContent = 'בטוח? לחיצה נוספת'; return; }
+        clearTimeout(armed); DEV.clear(); render(); DEV.toast('נוקה');
+      });
+      inn.appendChild(clr);
+    }
+  }
+
+  function render() {
+    stopPlay();
+    renderTabs(); renderDock();
+    const v = view();
+    if (v === 'report') renderReport(); else renderWorld(W[v] ? v : 'forest');
+  }
+  window.addEventListener('hashchange', render);
+  window.addEventListener('storage', e => { if (e.key === 'forestDevMarks') render(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderTabs(); renderDock(); if (view() === 'report') renderReport(); } });
+  render();
+})();
+</script>
+</body>
+</html>

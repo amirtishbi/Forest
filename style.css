@@ -83,6 +83,8 @@ h1 {
 @keyframes twinkle { to { opacity: .35; } }
 
 /* ---------- dev tools ---------- */
+/* the old corner dot is gone for everyone; developer mode lives in js/devtools.js (?dev=shoreket) */
+#devToggle, #devPanel { display: none !important; }
 #devToggle {
   position: fixed; left: 6px; bottom: 6px; z-index: 20; width: 14px; height: 14px; padding: 0;
   border: 0; border-radius: 50%; background: rgba(255,255,255,.07); cursor: pointer;
