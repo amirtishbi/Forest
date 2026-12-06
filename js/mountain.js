@@ -62,7 +62,7 @@ function getPalette(f) {
   for (const k in A) o[k] = mixRgb(A[k], B[k], t);
   return o;
 }
-SPR.depth.mountain = 1.5; SPR.depth['mountain-autumn'] = 1.5; SPR.depth.stream = 1.5; SPR.depth['stream-water'] = 1.5; SPR.depth['mountain-winter'] = 1.3;
+SPR.depth.mountain = 1.5; SPR.depth['mountain-autumn'] = 1.5; SPR.depth.stream = 1.5; SPR.depth['tree-snow'] = 1.3; SPR.depth['cave-snow'] = 1.3; SPR.depth['stream-water'] = 1.5; SPR.depth['mountain-winter'] = 1.3;
 SPR.depth.tree = 1.5; SPR.depth['tree-autumn'] = 1.5; SPR.depth.cave = 1.4; SPR.depth.rock = 1.4;
 
 function breathAt(t) { // 0 (out) … 1 (in)
@@ -445,6 +445,7 @@ class MountainGame {
     const A = this.audio, g = this, S = this.scene;
     S.snowT.fill(0); S.snow.fill(0); S.shimmer.length = 0;
     this.melt = { on: false, k: 0, f: 0 };
+    this.treeSnow = 0; this.caveSnow = 0; // snow piling up on the tree and on the cave (follows the snow on the ground, slowly)
     this.capA = 1; this.streamOn = 0.25;
     this.tree = { x: 230, y: 745, wd: 400, ht: 412, shake: 0 };
     this.hollow = { x: 262, y: 748 };
@@ -713,7 +714,7 @@ class MountainGame {
       onUpdate() {
         if (!C().gone && C().light >= 1) {
           C().gone = true; C().held = false;
-          g.audio.play('clouds');
+          g.audio.play('chime-soft'); // a soft, bright chime as the sky clears (the old 'clouds' sound felt scary)
           g.particles.sparkles(PEAK.x, PEAK.y + 40, 14, [255, 236, 210], 80);
         }
       },
@@ -1049,6 +1050,9 @@ class MountainGame {
     this.capA = M.on ? 1 - ease(M.k) : 1;
     this.streamOn += ((M.on ? 1 : 0) * (1 - 0.7 * clamp(S.snowLevel() * 1.5)) - this.streamOn) * (1 - Math.exp(-dt * 0.8));
     S.updateStream(dt, this.streamOn);
+    { const pile = 1 - Math.exp(-dt * 0.4); // slower than the ground: it settles and builds up over a few seconds
+      this.treeSnow += (S.snowAt(this.tree.x) - this.treeSnow) * pile;
+      this.caveSnow += (S.snowAt(this.cave.x) - this.caveSnow) * pile; }
 
     // the animals
     this.rabbit.update(dt);
@@ -1136,6 +1140,7 @@ class MountainGame {
     // the cave, the tree and the warm rock
     const cv = this.cave;
     SPR.draw(ctx, w, 'cave', cv.x, cv.y - cv.ht / 2, cv.wd, cv.ht);
+    { const s = cv.wd / 360; this.drawPiled(ctx, w, 'cave-snow', cv.x - cv.wd / 2 - 33.3 * s, cv.y - cv.ht - 145 * s, 427 * s, this.caveSnow); }
     this.drawTree(ctx, w);
     const R = this.rock;
     groundShadow(ctx, w, R.x, R.y - 6, R.wd * 0.46, 12, 0.18);
@@ -1217,22 +1222,26 @@ class MountainGame {
     ctx.save(); ctx.translate(T.x, T.y); ctx.rotate(sway); ctx.translate(-T.x, -T.y);
     if (au < 0.995) SPR.draw(ctx, w, 'tree', T.x, T.y - T.ht / 2, T.wd, T.ht);
     if (au > 0.005) { ctx.globalAlpha = au; SPR.draw(ctx, w, 'tree-autumn', T.x, T.y - T.ht / 2, T.wd, T.ht); ctx.globalAlpha = 1; }
-    // winter: snow settles on the crown too
-    const sn = this.scene.snowAt(T.x);
-    if (sn > 0.01 && SPR.img['tree-autumn']) {
-      const im = SPR.img['tree-autumn'];
-      const c = this._snowTree || (this._snowTree = document.createElement('canvas'));
-      if (c.width !== im.width) { c.width = im.width; c.height = im.height; }
-      const g = c.getContext('2d');
-      g.globalCompositeOperation = 'copy'; g.drawImage(SPR.tinted('tree-autumn', w.tint), 0, 0);
-      g.globalCompositeOperation = 'source-atop';
-      const gr = g.createLinearGradient(0, 0, 0, im.height);
-      gr.addColorStop(0, rgba(w.tc([250, 252, 255]), 0.85)); gr.addColorStop(0.55, rgba(w.tc([240, 244, 255]), 0.55)); gr.addColorStop(0.7, rgba(w.tc([240, 244, 255]), 0));
-      g.fillStyle = gr; g.fillRect(0, 0, im.width, im.height);
-      const k = Math.min(T.wd / im.width, T.ht / im.height);
-      ctx.globalAlpha = sn; ctx.drawImage(c, T.x - im.width * k / 2, T.y - im.height * k, im.width * k, im.height * k); ctx.globalAlpha = 1;
-    }
+    // winter: snow piles up on the crown and the branches, from the top down (a painted snow layer)
+    const s = T.wd / 420;
+    this.drawPiled(ctx, w, 'tree-snow', T.x - T.wd / 2 - 46 * s, T.y - T.ht - 50 * s, 512 * s, this.treeSnow);
     ctx.restore();
+  }
+
+  /** a painted snow layer that settles gradually: it shows from the top down with a soft edge, and thickens */
+  drawPiled(ctx, w, name, x, y, size, k) {
+    if (!(k > 0.005) || !SPR.has(name)) return;
+    const im = w.tint ? SPR.tinted(name, w.tint) : SPR.img[name];
+    if (k >= 0.999) { ctx.drawImage(im, x, y, size, size); return; }
+    const c = (this._pile || (this._pile = {}))[name] || (this._pile[name] = document.createElement('canvas'));
+    if (c.width !== im.width) { c.width = im.width; c.height = im.height; }
+    const g = c.getContext('2d'), H = c.height, f = k * 1.3 * H, soft = 0.3 * H;
+    g.globalCompositeOperation = 'copy'; g.drawImage(im, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    const gr = g.createLinearGradient(0, f - soft, 0, f);
+    gr.addColorStop(0, `rgba(0,0,0,${0.35 + 0.65 * k})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, H);
+    ctx.drawImage(c, x, y, size, size);
   }
 
   drawHedgehog(ctx, w) {
