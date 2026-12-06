@@ -22,7 +22,8 @@ const CONFIG = {
   breathIn: 4, breathOut: 6,    // be a mountain: in 4s, out 6s
   restCycles: 1,                // rest: one full breath after the line ends (the cue starts with the line)
   holdSec: 3.5,                 // press-and-hold the mountain while the clouds pass
-  meltSec: 4,
+  meltSec: 3,                   // the snow cap melts away
+  flowSec: 5,                   // then the meltwater runs from the peak down to the meadow
 };
 
 /* 24 narration points (mountain/audio/narration-N.mp3)
@@ -41,9 +42,13 @@ const BG = { x0: -50, w: 1700, y0: -60 }; // the painted mountain (1536 × 1024)
 const BK = BG.w / 1536;
 const PEAK = { x: 808, y: 136 };
 const IX = x => BG.x0 + x * BK, IY = y => BG.y0 + y * BK;
-// the little stream down the left slope (painted in the picture), in world units
+// the meltwater stream (its own painted layer, mountain/img/stream.webp, revealed when the snow melts):
+// from the peak down the slope and across the meadow, widening toward the child. Picture px → world units.
+const STREAM_W = y => 12 + Math.pow(Math.max(0, y - 250) / 774, 1.6) * 150;   // water width in picture px
 const STREAM = [[722, 248], [700, 268], [690, 292], [662, 322], [642, 350], [620, 380], [584, 402], [556, 424],
-  [520, 446], [480, 470], [432, 500], [400, 522], [372, 546], [346, 570]].map(([x, y]) => ({ x: IX(x), y: IY(y) }));
+  [520, 446], [490, 475], [465, 510], [452, 550], [458, 590], [478, 635], [505, 690], [540, 745], [572, 800],
+  [600, 860], [628, 930], [655, 1024]].map(([x, y]) => ({ x: IX(x), y: IY(y), w: STREAM_W(y) * BK }));
+const STREAM_IMG = { x: 298, y: 190, w: 615, h: 834 };   // where the stream layer sits in the picture
 
 const PAL = [
   { skyTop: '#9c8cc8', skyMid: '#f3b18c', skyBot: '#ffe2b0', tint: [255, 246, 232] },
@@ -57,7 +62,7 @@ function getPalette(f) {
   for (const k in A) o[k] = mixRgb(A[k], B[k], t);
   return o;
 }
-SPR.depth.mountain = 1.5; SPR.depth['mountain-autumn'] = 1.5; SPR.depth['mountain-winter'] = 1.3;
+SPR.depth.mountain = 1.5; SPR.depth['mountain-autumn'] = 1.5; SPR.depth.stream = 1.5; SPR.depth['stream-water'] = 1.5; SPR.depth['mountain-winter'] = 1.3;
 SPR.depth.tree = 1.5; SPR.depth['tree-autumn'] = 1.5; SPR.depth.cave = 1.4; SPR.depth.rock = 1.4;
 
 function breathAt(t) { // 0 (out) … 1 (in)
@@ -202,10 +207,11 @@ class MountainScene {
     return c;
   }
 
-  drawLand(ctx, w, autumn, capA) {
+  drawLand(ctx, w, autumn, capA, flow) {
     const spring = this.img(w, 'mountain'), fall = this.img(w, 'mountain-autumn'), winter = this.img(w, 'mountain-winter');
     if (autumn < 0.995) this.layer(ctx, spring, 1);
     if (autumn > 0.005) this.layer(ctx, fall, autumn);
+    this.drawStreamLayer(ctx, w, autumn, flow);
     // spring: the last snow on the peak (melts at the child's touch)
     if (capA > 0.005) {
       const c = this.cap(w);
@@ -244,20 +250,48 @@ class MountainScene {
     }
   }
 
+  /** the meltwater stream: with its grassy, pebbly banks in spring, only the water in autumn.
+      While it is still flowing (flow < 1) only the part above the water front shows, with a soft edge. */
+  drawStreamLayer(ctx, w, autumn, flow) {
+    if (!(flow > 0.001)) return;
+    const X = IX(STREAM_IMG.x), Y = IY(STREAM_IMG.y), W = STREAM_IMG.w * BK, H = STREAM_IMG.h * BK;
+    const parts = [[this.img(w, 'stream'), 1 - autumn], [this.img(w, 'stream-water'), autumn]];
+    if (flow >= 1) {
+      for (const [im, a] of parts) if (im && a > 0.005) { ctx.save(); ctx.globalAlpha *= a; ctx.drawImage(im, X, Y, W, H); ctx.restore(); }
+      return;
+    }
+    // the water front: everything above it shows, a soft 60px edge below it
+    const fy = (this.streamAt(flow).y - Y) / BK, soft = 60;
+    const c = this._flowC || (this._flowC = document.createElement('canvas'));
+    if (c.width !== STREAM_IMG.w) { c.width = STREAM_IMG.w; c.height = STREAM_IMG.h; }
+    const g = c.getContext('2d');
+    for (const [im, a] of parts) {
+      if (!im || a <= 0.005) continue;
+      g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'destination-in';
+      const gr = g.createLinearGradient(0, fy - soft, 0, fy);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+      ctx.save(); ctx.globalAlpha *= a; ctx.drawImage(c, X, Y, W, H); ctx.restore();
+    }
+  }
+
   /** soft glints running down the stream (always a little motion in the picture) */
   updateStream(dt, on) {
-    if (on > 0.05 && Math.random() < dt * 5 * on) this.shimmer.push({ k: 0, v: rand(0.07, 0.11), o: rand(-5, 5) });
+    if (on > 0.05 && Math.random() < dt * 9 * on) this.shimmer.push({ k: 0, v: rand(0.05, 0.08), o: rand(-0.32, 0.32) });
     this.shimmer = this.shimmer.filter(s => (s.k += dt * s.v) < 1);
   }
   streamAt(k) {
     const f = k * (STREAM.length - 1), i = Math.min(STREAM.length - 2, Math.floor(f)), t = f - i;
-    return { x: lerp(STREAM[i].x, STREAM[i + 1].x, t), y: lerp(STREAM[i].y, STREAM[i + 1].y, t) };
+    return { x: lerp(STREAM[i].x, STREAM[i + 1].x, t), y: lerp(STREAM[i].y, STREAM[i + 1].y, t), w: lerp(STREAM[i].w, STREAM[i + 1].w, t) };
   }
-  drawStream(ctx, w, on) {
-    if (on < 0.01) return;
+  drawStream(ctx, w, on, flow) {
+    if (on < 0.01 || !(flow > 0)) return;
     for (const s of this.shimmer) {
-      const p = this.streamAt(s.k), a = Math.sin(Math.PI * s.k) * on;
-      drawGlow(ctx, p.x + s.o, p.y, 9, w.tc([230, 245, 255]), 0.55 * a);
+      if (s.k > flow) continue; // no glints below the water front
+      const p = this.streamAt(s.k), a = Math.sin(Math.PI * Math.min(1, s.k * 1.15)) * on;
+      drawGlow(ctx, p.x + s.o * p.w, p.y, 6 + p.w * 0.08, w.tc([230, 245, 255]), 0.5 * a);
     }
   }
 
@@ -410,18 +444,18 @@ class MountainGame {
     this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
     const A = this.audio, g = this, S = this.scene;
     S.snowT.fill(0); S.snow.fill(0); S.shimmer.length = 0;
-    this.melt = { on: false, k: 0 };
+    this.melt = { on: false, k: 0, f: 0 };
     this.capA = 1; this.streamOn = 0.25;
     this.tree = { x: 230, y: 745, wd: 400, ht: 412, shake: 0 };
     this.hollow = { x: 262, y: 748 };
-    this.rabbit = new Critter('rabbit', 560, 712, 92, 103);
-    this.buds = [[470, 586, 0], [650, 548, 1], [850, 578, 2]].map(([x, y, i]) => new Bud(x, y, i));
+    this.rabbit = new Critter('rabbit', 650, 712, 92, 103);
+    this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
     this.rock = { x: 1170, y: 868, wd: 230, ht: 114 };
     this.lizard = new Critter('lizard', 930, 884, 140, 96);
     this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, travel: { speed: 75 }, onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
     this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
-    this.acorns = [[530, 840, 0], [670, 866, 1], [810, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
+    this.acorns = [[480, 842, 0], [770, 866, 1], [880, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
     this.squirrelHome = false;
     this.hedgehog = { x: 128, y: 878, sleep: 0, sleepTarget: 0, eyes: new Eyes(0.7), get pos() { return { x: this.x, y: this.y - 70 }; } };
     this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
@@ -490,8 +524,8 @@ class MountainGame {
         g.particles.sparkles(PEAK.x, PEAK.y + 60, 14, [240, 248, 255], 70);
         return true;
       },
-      get done() { return M().on && M().k >= 1; },
-      force() { M().on = true; M().k = 1; },
+      get done() { return M().on && M().k >= 1 && M().f >= 1; },
+      force() { M().on = true; M().k = 1; M().f = 1; },
     };
   }
 
@@ -1002,12 +1036,18 @@ class MountainGame {
 
     // spring: the snow cap melts into the stream
     const M = this.melt;
-    if (M.on && M.k < 1) {
-      M.k = Math.min(1, M.k + dt / CONFIG.meltSec);
-      if (Math.random() < dt * 10) { const q = S.streamAt(rand(0, M.k)); this.particles.add({ x: q.x + rand(-6, 6), y: q.y, vx: rand(-8, 8), vy: rand(10, 30), max: rand(1, 1.8), size: rand(5, 9), rgb: [230, 244, 255], type: 'spark', drag: 0.96 }); }
+    if (M.on && M.k < 1) M.k = Math.min(1, M.k + dt / CONFIG.meltSec);
+    if (M.on && M.f < 1) {
+      // the meltwater runs down: slow at first by the peak, quicker down the slope, gentle into the meadow
+      M.ft = (M.ft || 0) + dt;
+      M.f = ease(clamp((M.ft - 0.6) / CONFIG.flowSec));
+      if (M.f > 0 && Math.random() < dt * 16) {
+        const q = S.streamAt(clamp(M.f - rand(0, 0.03)));
+        this.particles.add({ x: q.x + rand(-0.4, 0.4) * q.w, y: q.y, vx: rand(-10, 10), vy: rand(-18, 6), max: rand(0.9, 1.6), size: rand(4, 7 + q.w * 0.05), rgb: [235, 246, 255], type: 'spark', drag: 0.95 });
+      }
     }
     this.capA = M.on ? 1 - ease(M.k) : 1;
-    this.streamOn += ((M.on ? 1 : 0.25) * (1 - 0.7 * clamp(S.snowLevel() * 1.5)) - this.streamOn) * (1 - Math.exp(-dt * 0.8));
+    this.streamOn += ((M.on ? 1 : 0) * (1 - 0.7 * clamp(S.snowLevel() * 1.5)) - this.streamOn) * (1 - Math.exp(-dt * 0.8));
     S.updateStream(dt, this.streamOn);
 
     // the animals
@@ -1087,9 +1127,9 @@ class MountainGame {
     this.drawMoon(ctx, w);
     S.drawClouds(ctx, w);
 
-    S.drawLand(ctx, w, this.autumn, this.capA);
+    S.drawLand(ctx, w, this.autumn, this.capA, this.melt.f);
     ctx.globalCompositeOperation = 'lighter';
-    S.drawStream(ctx, w, this.streamOn);
+    S.drawStream(ctx, w, this.streamOn, this.melt.f);
     ctx.globalCompositeOperation = 'source-over';
     this.drawGreyClouds(ctx, w);
 
