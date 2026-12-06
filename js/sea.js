@@ -250,6 +250,24 @@ class SeaScene {
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /** the moon's path of light on the water (a painted layer, mountain-stream style): it is laid down from the
+      far horizon toward the shore, then stays and shimmers — horizontal slices sway a little and twinkle */
+  drawMoonPath(ctx, w, k) {
+    if (!(k > 0.001) || !SPR.has('moonpath')) return;
+    const im = SPR.img.moonpath, X = 1150, W = 500, Y0 = HORIZON + 6, H = SHORE - 2 - Y0;
+    const front = Y0 + (H + 40) * k, N = 18, a0 = 0.95 * Math.max(0.6, this.moon ? this.moon.a : 1);
+    ctx.save(); this.clipOutRocks(ctx); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < N; i++) {
+      const y = Y0 + H * i / N, h = H / N + 0.6;
+      if (y > front) break;
+      const edge = clamp((front - y) / 40);                     // soft leading edge
+      const dx = Math.sin(w.t * 0.8 + i * 1.3) * (1.5 + i * 0.5);
+      ctx.globalAlpha = a0 * edge * (0.82 + 0.18 * Math.sin(w.t * 1.6 + i * 2.1));
+      ctx.drawImage(im, 0, im.height * i / N, im.width, im.height / N, X - W / 2 + dx, y, W, h);
+    }
+    ctx.restore();
+  }
+
   flatAt(i, x) {
     const f = this.flat[i], u = (x - this.FLAT_X0) / this.FLAT_BIN, j = Math.floor(u);
     if (j < 0 || j >= f.length - 1) return f[clamp(j, 0, f.length - 1)];
@@ -709,6 +727,7 @@ class SeaGame {
     this.crab = new Crab(1290, 862);
     this.turtle = new Turtle();
     this.lighthouse = new Lighthouse();
+    this.moonPath = { start: -1, k: 0 }; // once the lighthouse is lit, the moon paints a path of light across the sea to the shore
     this.stars = [[150, 150], [380, 70], [610, 200], [880, 95], [1340, 215]].map(([x, y], i) => new SkyStar(x, y, i));
     const inDream = o => ({ get sleep() { return g.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
     this.bubbles = [
@@ -1280,6 +1299,9 @@ class SeaGame {
     this.crab.update(dt, w);
     this.turtle.update(dt, w, rock);
     this.lighthouse.update(dt, w);
+    const MP = this.moonPath;
+    if (this.lighthouse.on && MP.start < 0) MP.start = this.t;
+    if (MP.start >= 0) MP.k = ease(clamp((this.t - MP.start - 1.2) / 5)); // from the horizon down to the child, ~5s
     this.stars.forEach(s => s.update(dt));
     this.bubbles.forEach(b => {
       b.update(dt, w);
@@ -1334,6 +1356,7 @@ class SeaGame {
     S.drawBeach(ctx, w);
     ctx.save(); S.clipOutRocks(ctx); // the sea stays behind the painted rocks
     S.drawWater(ctx, w, this.choppy);
+    S.drawMoonPath(ctx, w, this.moonPath.k);
     // stars mirrored in the sea
     ctx.globalCompositeOperation = 'lighter';
     for (const s of this.stars) {

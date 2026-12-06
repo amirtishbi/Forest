@@ -491,8 +491,10 @@ class SnowGame {
     this.bear = new Bear();
     this.mom = new Sleeper('penguin', 930, 790, 100, 140);
     this.chick = new Sleeper('chick', 1530, 836, 72, 84);
-    // drag the chick at least half the way and it waddles the rest to mom (two misses → one touch is enough)
-    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, travel: { speed: 85 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    // show the chick the way (drag at least half of it): it stays home, then waddles the whole way to mom,
+    // leaving little footprints in the snow (two misses → one touch is enough)
+    this.prints = []; this._printAt = null; this._printSide = 1;
+    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, tether: 22, travel: { speed: 88 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
     this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
@@ -648,6 +650,30 @@ class SnowGame {
     Object.defineProperty(t, 'done', { get: () => g.chickDrag.done && g.hugT >= CONFIG.hugSec });
     const f = t.force; t.force = () => { f(); g.hugT = 99; };
     return t;
+  }
+
+  /** little three-toed prints pressed into the snow (toes point the way the chick walked) */
+  drawPrints(ctx, w) {
+    const D = this.chickDrag;
+    if (D.state === 'drag') { // the way the finger shows: soft dots from the chick to the finger
+      const x0 = D.hx, y0 = D.hy + 40, x1 = D.px, y1 = D.py + 40, L = dist(x0, y0, x1, y1), n = Math.floor(L / 26);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let i = 2; i <= n; i++) { const k = i / Math.max(1, n); drawGlow(ctx, lerp(x0, x1, k), lerp(y0, y1, k), 10, [235, 242, 255], 0.5); }
+      ctx.restore();
+    }
+    if (!this.prints.length) return;
+    ctx.save(); ctx.lineCap = 'round';
+    for (const p of this.prints) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.5); ctx.rotate(p.ang);
+      for (const [col, lw, oy] of [[w.col([255, 255, 255], 0.45 * p.a), 2.2, 2.2], [w.col([100, 114, 176], 0.55 * p.a), 3.6, 0]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+        for (const t of [-0.6, 0, 0.6]) { ctx.moveTo(0, oy); ctx.lineTo(Math.cos(t) * 12, oy + Math.sin(t) * 12); }
+        ctx.moveTo(0, oy); ctx.lineTo(-5, oy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   /** the chick comes home: it shuffles close, mother and chick lean into a hug, then stay snuggled */
@@ -1141,10 +1167,19 @@ class SnowGame {
     this.chickDrag.update(dt); this.updateHug(dt);
     this.chick.x = this.chickDrag.x + this.hugDx; this.chick.y = this.chickDrag.y + 40;
     if (this.chickDrag.travelling) { // a little waddle: rock side to side with a tiny hop on every step
+      // footprints pressed into the snow, one per little step, left–right
+      const fx = this.chick.x, fy = this.chickDrag.y + 40, lp = this._printAt;
+      if (!lp) this._printAt = { x: fx, y: fy };
+      else if (dist(fx, fy, lp.x, lp.y) >= 24) {
+        const dx = fx - lp.x, dy = fy - lp.y, L = Math.hypot(dx, dy) || 1, s = this._printSide = -this._printSide;
+        this.prints.push({ x: fx - dy / L * 8 * s, y: fy + dx / L * 4 * s, ang: Math.atan2(dy, dx), a: 0 });
+        this._printAt = { x: fx, y: fy };
+      }
       const ph = this.t * 9;
       this.chick.lean = Math.sin(ph) * 0.12;
       this.chick.y -= Math.abs(Math.sin(ph)) * 4;
     } else if (this.hugT < 0) this.chick.lean = 0;
+    this.prints.forEach(p => { p.a = Math.min(1, p.a + dt * 2.5); });
     this.scarf.drag.tx = 1012 + this.hugDx; this.scarf.drag.ty = 818;
     this.balls.forEach(b => b.drag.update(dt));
     this.snowman.sleep += (this.snowman.sleepTarget - this.snowman.sleep) * (1 - Math.exp(-dt * 0.6));
@@ -1244,6 +1279,9 @@ class SnowGame {
     SPR.draw(ctx, w, 'pine', 640, 560 - 70, 100, 140);
     this.owl.draw(ctx, w, false);
     SPR.draw(ctx, w, 'cave', 1430, 770 - 115, 360, 230);
+
+    // pressed into the snow: the chick's footprints, and while the finger shows the way, a faint dotted path
+    this.drawPrints(ctx, w);
 
     // everything standing on the snow, back to front
     const items = [];

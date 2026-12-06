@@ -408,6 +408,7 @@ class Draggable {
     this.hitR = opt.hitR || 60;
     this.onArrive = opt.onArrive;
     this.travel = opt.travel || null;
+    this.tether = opt.tether || 0; // >0: the animal stays (almost) home while the finger shows the way, then walks it all
     this.fails = 0; this.tk = 0;
     this.state = 'idle'; // idle | drag | glide | travel | return | done
     this.px = x; this.py = y; this.offx = 0; this.offy = 0;
@@ -461,6 +462,10 @@ class Draggable {
       if (d < this.snap) { // magnetic pull
         const m = (1 - d / this.snap) * 0.65;
         gx = lerp(gx, this.tx, m); gy = lerp(gy, this.ty, m);
+      }
+      if (this.tether) { // only a small lean toward the finger: the walk itself starts from home
+        const dx = this.px - this.hx, dy = this.py - this.hy, L = Math.hypot(dx, dy) || 1, m = Math.min(this.tether, L * 0.15);
+        gx = this.hx + dx / L * m; gy = this.hy + dy / L * m;
       }
       const k = 1 - Math.exp(-dt * 8); // a little floaty, never twitchy
       this.x += (gx - this.x) * k; this.y += (gy - this.y) * k;
