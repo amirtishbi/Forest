@@ -607,18 +607,19 @@ class Draggable {
     this.px = x; this.py = y; this.offx = 0; this.offy = 0;
   }
   get done() { return this.state === 'done'; }
-  get moving() { return this.state === 'drag' || this.state === 'glide' || this.state === 'return' || this.state === 'travel'; }
+  get moving() { return this.state === 'drag' || this.state === 'glide' || this.state === 'return' || this.state === 'travel' || this.state === 'fly'; }
   get travelling() { return this.state === 'travel'; }
   /** after two misses one touch is enough */
   get tapMode() { return !!this.travel && this.fails >= 2; }
   hit(px, py) {
-    if (this.state === 'done' || this.state === 'glide' || this.state === 'travel' || this.state === 'rest') return false;
+    if (this.state === 'done' || this.state === 'glide' || this.state === 'travel' || this.state === 'rest' || this.state === 'fly') return false;
     if (dist(px, py, this.x, this.y) < this.hitR) { this._tgt = false; return true; }
-    // an animal that goes by itself (travel): a touch on its glowing target sends it there too (7.12.2026)
-    this._tgt = !!this.travel && this.state === 'idle' && dist(px, py, this.tx, this.ty) < Math.max(this.snap * 0.8, 95);
+    // a touch on the glowing target sends it there too — an animal walks, an object floats in (7.12.2026)
+    this._tgt = this.state === 'idle' && dist(px, py, this.tx, this.ty) < Math.max(this.snap * 0.8, 95);
     return this._tgt;
   }
   down(px, py) {
+    if (this._tgt && !this.travel) { this._tgt = false; this.startFly(); return; }
     if (this.tapMode || this._tgt) { this._tgt = false; this.trail = []; this.startTravel(); return; }
     this.state = 'drag';
     this.offx = this.x - px; this.offy = this.y - py;
@@ -646,8 +647,19 @@ class Draggable {
       this.startTravel();
       return;
     }
-    // generous: near the target OR at least halfway there → glide home to target
-    this.state = remain < this.snap * 1.15 || remain < total * 0.5 ? 'glide' : 'return';
+    // an object: one try is enough too, like showing an animal the way (7.12.2026, Amir: "a success every time").
+    // Near the target it glides in; from anywhere else — a short drag, the wrong way, even just a touch —
+    // it floats to its place by itself in a soft arc, and never goes back home.
+    if (remain < this.snap * 1.15) this.state = 'glide';
+    else this.startFly();
+  }
+  /** an object floats to its place in a soft arc (a little faster from far, never a long wait) */
+  startFly() {
+    this.state = 'fly'; this.tk = 0;
+    this.fx = this.x; this.fy = this.y;
+    const L = dist(this.x, this.y, this.tx, this.ty);
+    this.tdur = clamp(L / 520, 0.8, 1.5);
+    this.farc = Math.min(110, 30 + L * 0.18);
   }
   /** did the finger get the animal far enough? Counts progress along the way, so dropping it right on the
    *  parent — or a little past the target — is a success too (a straight-line distance check called that a miss) */
@@ -823,6 +835,15 @@ class Draggable {
       }
     } else if (this.state === 'rest') {
       if ((this.restT -= dt) <= 0) { this.state = 'return'; this.route = null; this.trail = []; }
+    } else if (this.state === 'fly') {
+      this.tk = Math.min(1, this.tk + dt / this.tdur);
+      const k = ease(this.tk);
+      this.x = lerp(this.fx, this.tx, k);
+      this.y = lerp(this.fy, this.ty, k) - this.farc * Math.sin(Math.PI * k);
+      if (this.tk >= 1) {
+        this.x = this.tx; this.y = this.ty; this.state = 'done';
+        if (this.onArrive) this.onArrive(false);
+      }
     } else if (this.state === 'glide') {
       const k = 1 - Math.exp(-dt * 1.7);
       this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k;
