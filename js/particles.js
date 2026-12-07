@@ -245,6 +245,15 @@ const HOLD_RING_R = 150;
 /* Stroking (ליטוף) lasts the same in every world: STROKE_SEC seconds of the finger actually moving.
    strokeDt() returns how much stroke time one move event adds (pauses and a still finger add nothing). */
 const STROKE_SEC = 5;
+/* Lifting the finger in the middle of a stroke (7.12.2026, Amir): from 75% of the stroke time on it already counts
+   (returns true → the task finishes as if the child had gone on); below that the stroking hand shows again at once,
+   so the child sees right away to keep going. */
+const STROKE_ENOUGH = 0.75;
+function strokeLift(task, frac) {
+  if (frac >= STROKE_ENOUGH) return true;
+  if (task) task._acted = false;
+  return false;
+}
 function strokeDt(last, p, d) {
   if (!last || d < 0.5) return 0;
   return Math.min(0.08, Math.max(0, (p.time - last.time) / 1000));

@@ -1,6 +1,6 @@
 'use strict';
 Object.assign(SPR.walk, { bird: { n: 9, m: 0.25 } }); // painted wing beats while it flies (from an AI video, 7.12.2026)
-Object.assign(SPR.walk, { bunny: { n: 11, m: 0.25, fps: 6 } }); // one painted hop per jump between the stones (AI video, 7.12.2026)
+Object.assign(SPR.walk, { bunny: { n: 28, m: 0.25 } }); // one painted hop per jump: starts and ends on the painted pose, played along the hop (AI video, 7.12.2026)
 Object.assign(CLIPS, { // painted one-shot clips (AI video, 7.12.2026) — see CLIPS in entities.js
   'bird-nap': { base: 'bird', n: 41, m: 0.25, fps: 8, sleep: true },
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
@@ -310,7 +310,13 @@ class Game {
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
-      up() { swiping = false; },
+      up() {
+        swiping = false;
+        if (g.calm < 1 && strokeLift(this, acc / STROKE_SEC)) {
+          acc = STROKE_SEC; g.calm = 1;
+          if (!this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+        }
+      },
       get done() { return g.calm >= 1; },
       force() { g.calm = 1; acc = STROKE_SEC; },
     };

@@ -596,7 +596,13 @@ class SnowGame {
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
-      up() { swiping = false; },
+      up() {
+        swiping = false;
+        if (g.calm < 1 && strokeLift(this, acc / STROKE_SEC)) {
+          acc = STROKE_SEC; g.calm = 1;
+          if (!this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+        }
+      },
       get done() { return g.calm >= 1; },
       force() { g.calm = 1; acc = STROKE_SEC; },
     };
@@ -875,7 +881,7 @@ class SnowGame {
         if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
         last = p;
       },
-      up() { held = false; },
+      up() { held = false; if (!fill && strokeLift(this, st / STROKE_SEC)) st = STROKE_SEC + 3; },
       onUpdate() {
         if (!fill && st >= STROKE_SEC && (S.auroraLevel() > 0.4 || st >= STROKE_SEC + 3)) {
           fill = true; held = false; g.audio.strokeEnd(); g.audio.play('aurora');

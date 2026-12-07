@@ -77,6 +77,8 @@ if os.environ.get('LOOP'):  # a fixed range instead of a searched loop: LOOP=i:j
     i, j = (int(v) if v else d0 for v, d0 in zip(os.environ['LOOP'].split(':'), (0, n)))
     close, pose, motion = d(i, j - 1), 0.0, 0.0
 pick = list(range(i, j, int(os.environ.get('STEP', 2))))
+if os.environ.get('FRAMES'):  # stitched ranges, e.g. FRAMES=8:37,66:93 — a hop that starts and ends on the painted pose
+    pick = [k for r in os.environ['FRAMES'].split(',') for k in range(*map(int, r.split(':')))][::int(os.environ.get('STEP', 2))]
 strip = Image.new('RGBA', (outW * len(pick), outH))
 for k, fi in enumerate(pick):
     a = np.asarray(frames[fi]).astype(np.float32)

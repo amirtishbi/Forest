@@ -643,7 +643,13 @@ class MountainGame {
         last = p;
         if (enough() && !chimed) { chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
-      up() { swiping = false; },
+      up() {
+        swiping = false;
+        if (!enough() && strokeLift(this, acc / STROKE_SEC)) {
+          acc = STROKE_SEC;
+          if (!chimed) { chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+        }
+      },
       onUpdate() {
         // once the hand has calmed enough, the wind lets go by itself: the last leaves float down
         if (enough()) for (const L of g.leaves) if (L.state === 'wild' && Math.random() < 0.04) L.calm(rand(-40, 40), 0);
@@ -800,7 +806,7 @@ class MountainGame {
         if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1));
         last = p;
       },
-      up() { held = false; },
+      up() { held = false; if (!fill && strokeLift(this, st / STROKE_SEC)) st = STROKE_SEC + 3; },
       onUpdate() {
         if (!fill && st >= STROKE_SEC && (S.snowLevel() > 0.35 || st >= STROKE_SEC + 3)) { fill = true; held = false; g.audio.strokeEnd(); g.audio.play('snowfall'); g.snowWow = 0; }
         if (fill) for (let i = 0; i < S.NB; i++) S.snowT[i] += (1 - S.snowT[i]) * 0.012;

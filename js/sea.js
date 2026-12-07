@@ -817,7 +817,13 @@ class SeaGame {
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
-      up() { swiping = false; },
+      up() {
+        swiping = false;
+        if (g.calm < 1 && strokeLift(this, acc / STROKE_SEC)) {
+          acc = STROKE_SEC + 3; g.calm = 1; // the rest of the sea settles by itself
+          if (!this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+        }
+      },
       get done() { return g.calm >= 1; },
       force() { g.calm = 1; acc = STROKE_SEC; g.scene.crests.forEach(c => { c.gone = 1; }); g.scene.flat.forEach(f => f.fill(1)); },
     };
@@ -1047,7 +1053,7 @@ class SeaGame {
         if (!ended) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sea-stroke plays the lullaby too
         last = p;
       },
-      up() { held = false; },
+      up() { held = false; if (g.plank < 1 && strokeLift(this, g.plank)) bump(1); },
       get spent() { return g.plank >= 1; },
       get done() { return g.plank >= 1 && g.jellies.every(j => j.k > 0.5); },
       force() { g.plank = 1; g.jellies.forEach(j => { j.up = true; j.k = 1; }); },

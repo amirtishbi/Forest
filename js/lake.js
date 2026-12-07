@@ -745,7 +745,7 @@ class LakeGame {
         if (!fill) g.audio.strokeTouch(clamp(d / 40, 0.5, 1));
         last = p;
       },
-      up() { held = false; },
+      up() { held = false; if (!fill && strokeLift(this, st / STROKE_SEC)) st = STROKE_SEC + 3; },
       onUpdate() {
         if (!fill && st >= STROKE_SEC && (moonCalm() < 0.5 || st >= STROKE_SEC + 3)) {
           fill = true; held = false; g.moonWhole = true;

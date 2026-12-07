@@ -618,7 +618,13 @@ class GardenGame {
         last = p;
         if (g.calm >= 1 && !this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
       },
-      up() { swiping = false; },
+      up() {
+        swiping = false;
+        if (g.calm < 1 && strokeLift(this, acc / STROKE_SEC)) {
+          acc = STROKE_SEC; g.calm = 1;
+          if (!this._chimed) { this._chimed = true; g.audio.strokeEnd(); g.audio.play('calm'); }
+        }
+      },
       get done() { return g.calm >= 1; },
       force() { g.calm = 1; acc = STROKE_SEC; },
     };
@@ -788,7 +794,7 @@ class GardenGame {
         if (!full) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sky-stroke plays the lullaby too
         last = p;
       },
-      up() { held = false; },
+      up() { held = false; if (!full && strokeLift(this, g.lightAcc / CONFIG.lightNeed)) g.lightAcc = CONFIG.lightNeed; },
       onUpdate() {
         if (!full && g.lightAcc >= CONFIG.lightNeed) {
           full = true; g.audio.strokeEnd(); g.audio.play('glow');

@@ -806,10 +806,27 @@ class Sunflower {
   tap() { this.tapped = true; }
   force() { this.tapped = true; this.fold = 1; }
   update(dt, w) {
-    this.fold += ((this.tapped ? 1 : 0) - this.fold) * (1 - Math.exp(-dt * 0.6));
+    this.fold = this.tapped ? Math.min(1, this.fold + dt / 3.2) : Math.max(0, this.fold - dt / 3.2); // closes evenly over ~3 s, so the folding is seen
     const sw = Math.sin(w.t * 0.9 + this.seed * 1.7) * (2 + 3 * w.wind);
     this.hx = this.x + sw;
     this.hy = this.y - this.h + this.fold * 8;
+  }
+  /** the open painting while it closes (7.12.2026): the petals fold in around the dark centre and the head bows
+      toward where the closed bud hangs; the stem stays as it is. Sprite pixels: head centre (113, 117), head above y 235. */
+  drawClosing(ctx, w, cx, cy, H, c) {
+    const im = SPR.img.sunflower;
+    if (!im) return;
+    const src = w && w.tint ? SPR.tinted('sunflower', w.tint) : im;
+    const k = Math.min(110 / im.width, H / im.height), dw = im.width * k, dh = im.height * k;
+    const x0 = cx - dw / 2, y0 = cy + H / 2 - dh, cut = 235, hcx = 113, hcy = 117;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, cut, im.width, im.height - cut, x0, y0 + cut * k, dw, (im.height - cut) * k); // the stem
+    ctx.save();
+    ctx.translate(x0 + hcx * k + 50 * k * c, y0 + hcy * k - 20 * k * c); // the head moves toward where the closed bud hangs
+    ctx.rotate(0.55 * c);
+    ctx.scale(1 - 0.65 * c, 1 - 0.45 * c); // petals fold inward
+    ctx.drawImage(src, 0, 0, im.width, cut, -hcx * k, -hcy * k, dw, cut * k);
+    ctx.restore();
   }
   draw(ctx, w) {
     const { x, y, hx, hy } = this;
@@ -817,8 +834,9 @@ class Sunflower {
     if (SPR.has('sunflower')) { // the head closes slowly: a soft cross-fade and a small bow, no jump (7.12.2026)
       const c = ease(clamp((f - 0.15) / 0.7)), cx = (hx + x) / 2, cy = y + 5 - (this.h + 70) / 2, H = this.h + 70;
       ctx.save(); ctx.translate(x, y); ctx.rotate(-0.05 * Math.sin(Math.PI * f) + (hx - x) * 0.002); ctx.translate(-x, -y);
-      if (c < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - c; SPR.draw(ctx, w, 'sunflower', cx, cy, 110, H); ctx.restore(); }
-      if (c > 0.01) { ctx.save(); ctx.globalAlpha *= c; SPR.draw(ctx, w, 'sunflower-closed', cx, cy, 110, H); ctx.restore(); }
+      const xf = ease(clamp((c - 0.62) / 0.38)); // the closed bud takes over only once the petals have mostly folded
+      if (xf < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - xf; this.drawClosing(ctx, w, cx, cy, H, c); ctx.restore(); }
+      if (xf > 0.01) { ctx.save(); ctx.globalAlpha *= xf; SPR.draw(ctx, w, 'sunflower-closed', cx, cy, 110, H); ctx.restore(); }
       ctx.restore();
       return;
     }
@@ -921,7 +939,8 @@ class Bird {
       ctx.restore();
       return;
     }
-    if (SPR.has('bird')) { drawWithClip(ctx, w, this, d.x, d.y + bob, 90, 70, () => (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, d.y + bob, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, d.y + bob, 90, 70, v, lid))); return; }
+    const sink = this.inNest ? 14 * ease(clamp(this.nestT / 0.7)) : 0; // it settles down into the nest, not on top of it (7.12.2026)
+    if (SPR.has('bird')) { const by = d.y + bob + sink; drawWithClip(ctx, w, this, d.x, by, 90, 70, () => (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, by, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, by, 90, 70, v, lid))); return; }
     ctx.save();
     ctx.translate(d.x, d.y + bob);
     ctx.scale(br, br);
@@ -1117,9 +1136,11 @@ class Bunny {
     if (this.hop) {
       const h = this.hop;
       h.t += dt / h.dur;
-      const k = Math.min(1, h.t), e = ease(k);
+      const k = Math.min(1, h.t);
+      // with the painted hop (7.12.2026): crouch, leap (k 0.17–0.45 — that is when it really travels), land, settle on the new stone
+      const P = SPR.hasWalk('bunny'), kl = clamp((k - 0.17) / 0.28), e = P ? ease(kl) : ease(k);
       this.x = lerp(h.fx, h.tx, e); this.y = lerp(h.fy, h.ty, e);
-      this.lift = Math.sin(Math.PI * k) * (h.last ? 30 : 42) * (this.walkK > 0.5 ? 0.5 : 1); // the painted hop carries part of the jump
+      this.lift = P ? Math.sin(Math.PI * kl) * (h.last ? 16 : 22) : Math.sin(Math.PI * k) * (h.last ? 30 : 42);
       this.scale = h.last ? 1 - clamp((k - 0.6) / 0.4) * 0.35 : 1;
       if (k >= 1) {
         this.lift = 0; this.hop = null; this.step++; this.scale = 1;
@@ -1128,6 +1149,7 @@ class Bunny {
       }
     }
     SPR.walkStep(this, !!this.hop, dt, 'bunny'); // painted hops (AI video, 7.12.2026)
+    if (this.hop && SPR.walk.bunny) this.walkT = Math.min(0.999, this.hop.t) * SPR.walk.bunny.n / 12; // one painted hop, frame by frame along this jump
     if (this.inBurrow) this.burrowT += dt;
     const s = (this.inBurrow && this.burrowT > 1.2) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.1));
@@ -1137,9 +1159,11 @@ class Bunny {
     if (this.inBurrow) return this.drawBurrow(ctx, w);
     const v = this.hop ? 0 : w.breath(2.3, 0);
     if (SPR.has('bunny')) {
-      const wk = this.walkK || 0, cy = this.y - 40 - this.lift;
-      if (wk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - wk; SPR.drawLive(ctx, w, 'bunny', this.x, cy, 90, 100, v, this.eyes.lid); ctx.restore(); }
-      if (wk > 0.01) SPR.drawWalk(ctx, w, 'bunny', this.walkT || 0, this.x, cy, 90, 100, wk);
+      const wk = this.walkK || 0, sc = this.scale || 1;
+      ctx.save(); ctx.translate(this.x, this.y - this.lift); ctx.scale(sc, sc); // it gets smaller on the last hop, into the burrow
+      if (wk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - wk; SPR.drawLive(ctx, w, 'bunny', 0, -40, 90, 100, v, this.eyes.lid); ctx.restore(); }
+      if (wk > 0.01) SPR.drawWalk(ctx, w, 'bunny', this.walkT || 0, 0, -40, 90, 100, wk);
+      ctx.restore();
       return;
     }
     ctx.fillStyle = 'rgba(0,0,0,0.15)';
@@ -1172,6 +1196,20 @@ class Bunny {
   drawBurrow(ctx, w) {
     const { x, y } = this.burrow;
     const br = 1 + 0.05 * w.breathe * this.sleep;
+    if (SPR.has('bunny-sleep')) {
+      // going in (7.12.2026): it lands at the mouth, sinks softly into the burrow while it fades,
+      // and only then the curled-up sleeper shows inside — no jump from one drawing to the other
+      const t = this.burrowT, go = ease(clamp(t / 1.1)), show = ease(clamp((t - 0.55) / 0.9));
+      if (go < 1) {
+        ctx.save(); ctx.globalAlpha *= 1 - go;
+        const sc = 0.65 * (1 - 0.35 * go);
+        ctx.translate(x, y + 6 + 14 * go); ctx.scale(sc, sc); // from where the last hop landed (feet at y + 6), at its size
+        SPR.drawLive(ctx, w, 'bunny', 0, -40, 90, 100, 0, this.eyes.lid);
+        ctx.restore();
+      }
+      if (show > 0) { ctx.save(); ctx.globalAlpha *= show; SPR.drawLive(ctx, w, 'bunny-sleep', x, y - 10, 60, 50, w.breath(2.3, 1)); ctx.restore(); }
+      return;
+    }
     if (!SPR.drawLive(ctx, w, 'bunny-sleep', x, y - 10, 60, 50, w.breath(2.3, 1))) {
       ctx.save();
       ctx.translate(x, y + 2); ctx.scale(br * 0.85, br * 0.85);
