@@ -329,6 +329,7 @@ Object.assign(CLIPS, {
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
   'rabbit-sniff': { base: 'rabbit', n: 41, m: 0.25, fps: 12 },
   'squirrel-nibble': { base: 'squirrel', n: 41, m: 0.25, fps: 12 },
+  'bud-open': { base: 'bud', n: 41, m: 0.25, fps: 12 }, // played by the opening, not by time
 });
 Object.assign(LIVE, {
   rabbit: { eyes: [[91, 131, 15, 16, 1.32]], belly: 0.7 },
@@ -389,7 +390,7 @@ class Bud {
   constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.open = false; this.k = 0; this.px = x; this.py = y - 40; }
   hit(px, py) { return !this.open && dist(px, py, this.px, this.py) < 62; }
   force() { this.open = true; this.k = 1; }
-  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 2.2); }
+  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / (SPR.has('bud-open') ? 3 : 2.2)); } // the painted bloom takes 3 s
   /** the bud swells, then the flower unfolds out of it from the stem up (7.12.2026: slower, like a real flower opening) */
   draw(ctx, w, a) {
     if (a <= 0.01) return;
@@ -397,6 +398,14 @@ class Bud {
     const swell = clamp(k / 0.35), open = clamp((k - 0.2) / 0.8);
     const back = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2); // ease out with a soft overshoot
     ctx.save(); ctx.globalAlpha *= a; ctx.translate(this.x, this.y); ctx.rotate(sway);
+    if (SPR.has('bud-open') && CLIPS['bud-open']) { // the painted blooming (AI video bud → flower, 7.12.2026), frame by frame with k
+      const C = CLIPS['bud-open'];
+      if (k <= 0.002) SPR.draw(ctx, w, 'bud', 0, -40, 64, 80);
+      else if (k >= 0.998) SPR.draw(ctx, w, 'flower', 0, -40, 64, 80);
+      else drawClip(ctx, w, 'bud-open', k * C.n / C.fps, 0, -40, 64, 80, 1);
+      ctx.restore();
+      return;
+    }
     if (open < 0.99) { // the bud: swells and fades as the petals come out
       const a0 = ctx.globalAlpha, sb = 1 + 0.16 * Math.sin(Math.PI * 0.5 * swell);
       ctx.globalAlpha = a0 * (1 - ease(open));

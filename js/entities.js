@@ -831,6 +831,16 @@ class Sunflower {
   draw(ctx, w) {
     const { x, y, hx, hy } = this;
     const f = this.fold;
+    if (SPR.has('sunflower') && SPR.has('sunflower-close') && CLIPS['sunflower-close']) {
+      // the painted closing (AI video open → closed, 7.12.2026): the frame follows the fold, it ends on the closed painting
+      const cx = (hx + x) / 2, cy = y + 5 - (this.h + 70) / 2, H = this.h + 70, C = CLIPS['sunflower-close'];
+      ctx.save(); ctx.translate(x, y); ctx.rotate((hx - x) * 0.002); ctx.translate(-x, -y);
+      if (f <= 0.002) SPR.draw(ctx, w, 'sunflower', cx, cy, 110, H);
+      else if (f >= 0.998) SPR.draw(ctx, w, 'sunflower-closed', cx, cy, 110, H);
+      else drawClip(ctx, w, 'sunflower-close', f * C.n / C.fps, cx, cy, 110, H, 1);
+      ctx.restore();
+      return;
+    }
     if (SPR.has('sunflower')) { // the head closes slowly: a soft cross-fade and a small bow, no jump (7.12.2026)
       const c = ease(clamp((f - 0.15) / 0.7)), cx = (hx + x) / 2, cy = y + 5 - (this.h + 70) / 2, H = this.h + 70;
       ctx.save(); ctx.translate(x, y); ctx.rotate(-0.05 * Math.sin(Math.PI * f) + (hx - x) * 0.002); ctx.translate(-x, -y);

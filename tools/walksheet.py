@@ -29,9 +29,13 @@ def key(im):
     a = np.asarray(im.convert('RGB')).astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     green = g - np.maximum(r, b)
+    if os.environ.get('KEY') == 'blue':  # blue screen, for green/pink plants (7.12.2026): the same maths with b in g's place
+        green = b - np.maximum(r, g)
     alpha = 1 - np.clip((green - 18) / 50.0, 0, 1)
     alpha[(g < 40)] = np.maximum(alpha[(g < 40)], 0)  # very dark pixels are never background
     g2 = np.minimum(g, np.maximum(r, b) + 6)  # despill: no green fringe
+    if os.environ.get('KEY') == 'blue':
+        alpha[(b < 40)] = np.maximum(alpha[(b < 40)], 0); b = np.minimum(b, np.maximum(r, g) + 6); g2 = g
     out = np.dstack([r, g2, b, alpha * 255]).clip(0, 255).astype(np.uint8)
     return Image.fromarray(out, 'RGBA')
 
@@ -44,7 +48,7 @@ outW = int(OUTW * (1 + 2 * M)); outH = int(round(outW * (B - T) / (R - L)))
 frames = []
 for fn in files:
     im = Image.open(f'{tmp}/{fn}')
-    pad = Image.new('RGB', (VW + 2000, VH + 2000), (0, 255, 0)); pad.paste(im, (1000, 1000))
+    pad = Image.new('RGB', (VW + 2000, VH + 2000), (0, 0, 255) if os.environ.get('KEY') == 'blue' else (0, 255, 0)); pad.paste(im, (1000, 1000))
     crop = pad.crop((box[0] + 1000, box[1] + 1000, box[2] + 1000, box[3] + 1000)).resize((outW, outH), Image.LANCZOS)
     frames.append(key(crop))
 

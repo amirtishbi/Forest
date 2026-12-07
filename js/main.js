@@ -5,6 +5,7 @@ Object.assign(CLIPS, { // painted one-shot clips (AI video, 7.12.2026) — see C
   'bird-nap': { base: 'bird', n: 41, m: 0.25, fps: 8, sleep: true },
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
   'owl-fluff': { base: 'owl', n: 41, m: 0.25, fps: 12 },
+  'sunflower-close': { base: 'sunflower', n: 37, m: 0.25, fps: 12 }, // played by the fold, not by time
 });
 /* ============================================================
    לילה טוב ליער — Goodnight Forest · game flow, input, render
