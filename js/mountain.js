@@ -320,6 +320,74 @@ class MountainScene {
    ============================================================ */
 /* living characters of the mountain (eyes in sprite pixels, see LIVE in entities.js; the hedgehog comes from the forest) */
 Object.assign(SPR.walk, { bear: { n: 14, m: 0.25 }, lizard: { n: 13, m: 0.4 } }); // walk cycles (AI video, 7.12.2026)
+Object.assign(SPR.walk, { rabbit: { n: 15, m: 0.25 }, squirrel: { n: 13, m: 0.25 } }); // hop / scamper while they move (AI video, 7.12.2026)
+
+/* ---------- painted one-shot clips from AI video (7.12.2026, "ALL IN" on the mountain) ----------
+   A strip "<clip>.webp" of n frames in the sprite's own box (padded by m), played once:
+   falling asleep (the video's last frame is the sleep painting, so it ends there without a jump),
+   or a small action in place that starts and ends on the awake painting (sniff, nibble).
+   Made with tools/walksheet.py (LOOP=0:121 STEP=3). */
+const CLIPS = {
+  'bear-nap': { base: 'bear', n: 41, m: 0.25, fps: 8, sleep: true },
+  'lizard-nap': { base: 'lizard', n: 41, m: 0.25, fps: 8, sleep: true },
+  'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
+  'rabbit-sniff': { base: 'rabbit', n: 41, m: 0.25, fps: 12 },
+  'squirrel-nibble': { base: 'squirrel', n: 41, m: 0.25, fps: 12 },
+};
+/** start a clip on o (anything with sleep/sleepTarget); returns false when its strip isn't loaded */
+function clipStart(o, name, onEnd) {
+  if (!CLIPS[name] || !SPR.has(name)) return false;
+  o.clip = { name, t: 0, k: o.clip ? o.clip.k : 0, onEnd, ended: false };
+  return true;
+}
+/** fade a running clip out quickly (when the animal is sent somewhere) */
+function clipStop(o) { if (o.clip) { o.clip.ended = true; o.clip.fast = true; } }
+function clipTick(o, dt) {
+  const c = o.clip;
+  if (!c) return;
+  const C = CLIPS[c.name], dur = C.n / C.fps;
+  c.t += dt;
+  if (!c.ended && c.t >= dur) {
+    c.ended = true;
+    if (C.sleep) { o.sleep = 1; o.sleepTarget = 1; } // the last frame is the sleep painting
+    if (c.onEnd) c.onEnd(o);
+  }
+  c.k = clamp(c.k + (c.ended ? -dt / (c.fast ? 0.15 : 0.35) : dt / 0.2));
+  if (c.ended && c.k <= 0) o.clip = null;
+}
+/** draws frame (clip time) in the same box as SPR.draw, alpha k, night tint per frame */
+function drawClip(ctx, w, name, t, cx, cy, wd, ht, k) {
+  const C = CLIPS[name], sheet = SPR.img[name], im = SPR.img[C.base];
+  if (!sheet || !im || k <= 0.01) return;
+  const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
+  const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = C.m;
+  const fw = sheet.width / C.n, fh = sheet.height;
+  const i = Math.min(C.n - 1, Math.floor(t * C.fps));
+  let src = sheet, sx = i * fw;
+  if (w && w.tint) {
+    const e = SPR.depth[C.base] || SPR.depth.default;
+    const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
+    const off = drawClip.off || (drawClip.off = document.createElement('canvas'));
+    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
+    const g = off.getContext('2d');
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
+    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'source-over';
+    src = off; sx = 0;
+  }
+  ctx.save(); ctx.globalAlpha *= k;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, sx, 0, fw, fh, x0 - m * dw, y0 - m * dh, dw * (1 + 2 * m), dh * (1 + 2 * m));
+  ctx.restore();
+}
+/** the usual painting (drawStill) cross-faded with a running clip */
+function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
+  const c = o.clip, k = c ? c.k : 0;
+  if (k < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - k; drawStill(); ctx.restore(); }
+  if (k > 0.01) drawClip(ctx, w, c.name, c.t, cx, cy, wd, ht, k);
+}
 Object.assign(LIVE, {
   rabbit: { eyes: [[91, 131, 15, 16, 1.32]], belly: 0.7 },
   lizard: { eyes: [[87, 83, 16, 16, 1.35]], belly: 0.62 },
@@ -340,18 +408,21 @@ class Critter {
   blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
   /** hop/run to (tx, ty) in `dur` seconds with `hops` little jumps */
   moveTo(tx, ty, dur, hops = 3, h = 26, done) {
+    clipStop(this);
     this.go = { x0: this.x, y0: this.y, tx, ty, k: 0, dur, hops, h, done };
     if (Math.abs(tx - this.x) > 4) this.flip = tx < this.x ? 1 : -1;
   }
   update(dt) {
     this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6));
     this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2);
+    clipTick(this, dt);
+    if (this.autoWalk) this.walking = SPR.walkStep(this, !!this.go, dt); // painted hops/scamper while it moves
     const m = this.go;
     if (m) {
       m.k = Math.min(1, m.k + dt / m.dur);
       const e = smoothWalk(m.k);
       this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
-      this.lift = Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h;
+      this.lift = Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h * (this.walking ? 0.55 : 1); // the painted hop carries part of the jump
       if (m.k >= 1) { this.go = null; this.lift = 0; if (m.done) m.done(this); }
     }
   }
@@ -365,7 +436,8 @@ class Critter {
     ctx.scale(this.flip * sc, sc);
     const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.go || this.still;
-    SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    drawWithClip(ctx, w, this, 0, -this.ht / 2, this.wd, this.ht, () =>
+      SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, this.sleep, still ? 0 : w.breath(this.x * 0.01, this.sleep), lid));
     ctx.restore();
   }
 }
@@ -375,13 +447,24 @@ class Bud {
   constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.open = false; this.k = 0; this.px = x; this.py = y - 40; }
   hit(px, py) { return !this.open && dist(px, py, this.px, this.py) < 62; }
   force() { this.open = true; this.k = 1; }
-  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 1.4); }
+  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 2.2); }
+  /** the bud swells, then the flower unfolds out of it from the stem up (7.12.2026: slower, like a real flower opening) */
   draw(ctx, w, a) {
     if (a <= 0.01) return;
-    const sway = Math.sin(w.t * 0.9 + this.i * 2) * 0.04, pop = 1 + 0.18 * Math.sin(Math.PI * this.k);
-    ctx.save(); ctx.globalAlpha *= a; ctx.translate(this.x, this.y); ctx.rotate(sway); ctx.scale(pop, pop);
-    if (this.k < 0.99) { ctx.globalAlpha *= 1; const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - this.k); SPR.draw(ctx, w, 'bud', 0, -40, 64, 80); ctx.globalAlpha = a0; }
-    if (this.k > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * this.k; SPR.draw(ctx, w, 'flower', 0, -40, 64, 80); ctx.globalAlpha = a0; }
+    const k = this.k, sway = Math.sin(w.t * 0.9 + this.i * 2) * 0.05 + Math.sin(w.t * 2.1 + this.i) * 0.012;
+    const swell = clamp(k / 0.35), open = clamp((k - 0.2) / 0.8);
+    const back = t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2); // ease out with a soft overshoot
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(this.x, this.y); ctx.rotate(sway);
+    if (open < 0.99) { // the bud: swells and fades as the petals come out
+      const a0 = ctx.globalAlpha, sb = 1 + 0.16 * Math.sin(Math.PI * 0.5 * swell);
+      ctx.globalAlpha = a0 * (1 - ease(open));
+      ctx.save(); ctx.scale(sb, sb); SPR.draw(ctx, w, 'bud', 0, -40, 64, 80); ctx.restore(); ctx.globalAlpha = a0;
+    }
+    if (open > 0.01) { // the flower: grows from the stem, the head widens a little before the height catches up
+      const a0 = ctx.globalAlpha, e = back(open);
+      ctx.globalAlpha = a0 * clamp(open * 2.2);
+      ctx.save(); ctx.scale(0.3 + 0.7 * e, 0.45 + 0.55 * ease(open)); SPR.draw(ctx, w, 'flower', 0, -40, 64, 80); ctx.restore(); ctx.globalAlpha = a0;
+    }
     ctx.restore();
   }
 }
@@ -450,17 +533,17 @@ class MountainGame {
     this.capA = 1; this.streamOn = 0.25;
     this.tree = { x: 230, y: 745, wd: 400, ht: 412, shake: 0 };
     this.hollow = { x: 262, y: 748 };
-    this.rabbit = new Critter('rabbit', 650, 712, 92, 103);
+    this.rabbit = new Critter('rabbit', 650, 712, 92, 103); this.rabbit.autoWalk = true;
     this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
     this.rock = { x: 1000, y: 868, wd: 230, ht: 114 };
     this.lizard = new Critter('lizard', 1555, 888, 140, 96);
     this.lizDrag = new Draggable(1555, 888, 995, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, maxDur: 8, zone: (x, y) => ({ x: clamp(x, 770, 1580), y: clamp(y, 760, 892) }), mark: { kind: 'paws', step: 22, scale: 0.8, spread: 8, rgb: [96, 70, 34] }, /* from the bottom-right corner across the meadow — at least twice the old way (NEW-SCREEN rule 24) */ onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
-    this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
+    this.squirrel = new Critter('squirrel', 380, 820, 108, 107); this.squirrel.autoWalk = true;
     this.acorns = [[480, 842, 0], [770, 866, 1], [880, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
     this.squirrelHome = false;
     this.hedgehog = { x: 128, y: 878, sleep: 0, sleepTarget: 0, eyes: new Eyes(0.7), get pos() { return { x: this.x, y: this.y - 70 }; } };
-    this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
+    this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { if (f || !clipStart(this.hedgehog, 'hedgehog-nap')) this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
     this.cave = { x: 1430, y: 772, wd: 360, ht: 257 };
     this.bear = new Critter('bear', 905, 742, 175, 147);
     this.bearDrag = new Draggable(905, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, maxDur: 9, zone: (x, y) => ({ x: clamp(x, 770, 1590), y: clamp(y, 730, 892) }), mark: { kind: 'paws', step: 36, scale: 1.6, rgb: [70, 44, 24] }, /* on the meadow */ onArrive: f => this.bearHome(f) });
@@ -550,7 +633,7 @@ class MountainGame {
         g.particles.petals(b.px, b.py, [255, 214, 226]);
         // the rabbit hops over and sits beside the flower
         R().moveTo(b.x + 62, b.y + 26, 1.9, 3, 28, r => {
-          r.flip = 1; r.wig = 0.5;
+          r.flip = 1; clipStart(r, 'rabbit-sniff') || (r.wig = 0.5); // she sniffs the new flower
           if (n === 1 && !saidMid) { saidMid = true; g.narrate(4, 'prompt'); }
         });
         return true;
@@ -640,7 +723,8 @@ class MountainGame {
         g.audio.play('seq-acorns', n - 1);
         g.particles.sparkles(a.x, a.y - 22, 8, [255, 220, 160], 30);
         Q().moveTo(a.x + 40, a.y - 4, 1.4, 5, 14, s => {
-          a.taken = true; s.wig = 0.6; s.flip = 1;
+          a.taken = true; s.flip = 1;
+          if (n === 3 || !clipStart(s, 'squirrel-nibble')) s.wig = 0.6; // a little nibble (the last one he carries straight home)
           g.particles.sparkles(a.x, a.y - 22, 6, [255, 226, 170], 24);
           if (n === 3) setTimeout(() => {
             Q().moveTo(g.hollow.x, g.hollow.y, 2.4, 7, 14, s2 => {
@@ -733,7 +817,8 @@ class MountainGame {
   }
   bearHome(forced) {
     this.bearT = forced ? 99 : 0;
-    this.bear.flip = 1; this.bear.sleepTarget = 1;
+    this.bear.flip = 1;
+    if (forced || !clipStart(this.bear, 'bear-nap')) this.bear.sleepTarget = 1; // he lies down and curls up (painted clip ends asleep)
     if (!forced) { this.audio.play('home'); this.particles.sparkles(1432, 700, 12, [255, 236, 210], 50); }
   }
 
@@ -862,7 +947,7 @@ class MountainGame {
     const next = this.phase + 1;
     this.setState('transition');
     this.narrate(NARRATION.transition[next - 1], 'big');
-    if (next === 1) { this.lizard.sleepTarget = 1; this.windOn = 1; } // autumn: the lizard sleeps on its rock, the wind comes up
+    if (next === 1) { if (!clipStart(this.lizard, 'lizard-nap')) this.lizard.sleepTarget = 1; this.windOn = 1; } // autumn: the lizard sleeps on its rock, the wind comes up
     if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
     else this.enterDream(CONFIG.transitionSec[2]);
   }
@@ -1068,6 +1153,7 @@ class MountainGame {
     this.squirrel.update(dt);
     if (this.squirrelHome) this.squirrel.scale += (0.8 - this.squirrel.scale) * (1 - Math.exp(-dt * 1.5));
     const H = this.hedgehog;
+    clipTick(H, dt);
     H.sleep += (H.sleepTarget - H.sleep) * (1 - Math.exp(-dt * 0.6));
     this.blanket.update(dt);
     this.bearDrag.update(dt);
@@ -1221,14 +1307,32 @@ class MountainGame {
   drawTree(ctx, w) {
     const T = this.tree, au = this.autumn;
     const wild = this.leaves.length ? 1 - this.leafCalm : 0;
-    const sway = Math.sin(this.t * 0.6) * 0.006 + Math.sin(this.t * 2.2) * 0.03 * wild * clamp(this.phaseF - 0.4) + Math.sin(T.shake * 14) * 0.03 * T.shake;
-    groundShadow(ctx, w, T.x, T.y - 8, 150, 16, 0.18);
-    ctx.save(); ctx.translate(T.x, T.y); ctx.rotate(sway); ctx.translate(-T.x, -T.y);
-    if (au < 0.995) SPR.draw(ctx, w, 'tree', T.x, T.y - T.ht / 2, T.wd, T.ht);
-    if (au > 0.005) { ctx.globalAlpha = au; SPR.draw(ctx, w, 'tree-autumn', T.x, T.y - T.ht / 2, T.wd, T.ht); ctx.globalAlpha = 1; }
-    // winter: snow piles up on the crown and the branches, from the top down (a painted snow layer)
+    // the crown bends in the wind (the trunk stays rooted): a soft breeze in spring/summer, gusts in the autumn wind
+    // while the leaves are wild, a shake when touched, and stiller once snow lies on it (7.12.2026)
+    const breeze = (Math.sin(this.t * 0.7) * 0.016 + Math.sin(this.t * 1.9 + 1) * 0.006) * (1 - 0.7 * (this.treeSnow || 0));
+    const B = breeze + (Math.sin(this.t * 2.2) * 0.05 + Math.sin(this.t * 3.7) * 0.015) * wild * clamp(this.phaseF - 0.4) + Math.sin(T.shake * 14) * 0.05 * T.shake;
+    groundShadow(ctx, w, T.x + B * T.wd * 0.3, T.y - 8, 150, 16, 0.18);
+    if (au < 0.995) this.drawBent(ctx, w, 'tree', B, 1);
+    if (au > 0.005) this.drawBent(ctx, w, 'tree-autumn', B, au);
+    // winter: snow piles up on the crown and the branches, from the top down (a painted snow layer), leaning with the crown
     const s = T.wd / 420;
+    ctx.save(); ctx.translate(T.x, T.y); ctx.transform(1, 0, -B * 0.6 * T.wd / T.ht, 1, 0, 0); ctx.translate(-T.x, -T.y);
     this.drawPiled(ctx, w, 'tree-snow', T.x - T.wd / 2 - 46 * s, T.y - T.ht - 50 * s, 512 * s, this.treeSnow);
+    ctx.restore();
+  }
+  /** the tree painting in thin horizontal bands, each shifted by bend·width·h² (h = height above the roots, 0…1) */
+  drawBent(ctx, w, name, B, a) {
+    const T = this.tree, im = SPR.img[name];
+    if (!im || a <= 0.01) return;
+    const src = w && w.tint && !SPR.selfLit[name] ? SPR.tinted(name, w.tint) : im;
+    const k = Math.min(T.wd / im.width, T.ht / im.height), dw = im.width * k, dh = im.height * k;
+    const x0 = T.x - dw / 2, y0 = T.y - dh, N = 30, sh = im.height / N, bh = dh / N;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    for (let i = 0; i < N; i++) {
+      const h = 1 - (i + 0.5) / N, off = B * dw * h * h;
+      ctx.drawImage(src, 0, i * sh, im.width, Math.min(sh + 1, im.height - i * sh), x0 + off, y0 + i * bh, dw, bh + 0.6);
+    }
     ctx.restore();
   }
 
@@ -1252,7 +1356,7 @@ class MountainGame {
     const H = this.hedgehog;
     groundShadow(ctx, w, H.x, H.y - 2, 60, 8);
     const lid = H.eyes.at(w), v = w.breath(1.3, H.sleep);
-    SPR.drawLivePair(ctx, w, 'hedgehog', 'hedgehog-sleep', H.x, H.y - 46, 150, 92, H.sleep, v, lid);
+    drawWithClip(ctx, w, H, H.x, H.y - 46, 150, 92, () => SPR.drawLivePair(ctx, w, 'hedgehog', 'hedgehog-sleep', H.x, H.y - 46, 150, 92, H.sleep, v, lid));
     if (this.blanket.done) this.drawBlanket(ctx, w, 1);
   }
   drawBlanket(ctx, w, a) {

@@ -73,7 +73,10 @@ for i in range(4, min(n - 16, IMAX)):
         sc = close * 4 + pose * POSEW - motion * 1.5
         if best is None or sc < best[0]: best = (sc, i, j, close, pose, motion)
 sc, i, j, close, pose, motion = best
-pick = list(range(i, j, 2))
+if os.environ.get('LOOP'):  # a fixed range instead of a searched loop: LOOP=i:j (e.g. a one-shot "falls asleep" clip, or a whole idle clip that starts and ends on the sprite)
+    i, j = (int(v) if v else d0 for v, d0 in zip(os.environ['LOOP'].split(':'), (0, n)))
+    close, pose, motion = d(i, j - 1), 0.0, 0.0
+pick = list(range(i, j, int(os.environ.get('STEP', 2))))
 strip = Image.new('RGBA', (outW * len(pick), outH))
 for k, fi in enumerate(pick):
     a = np.asarray(frames[fi]).astype(np.float32)
