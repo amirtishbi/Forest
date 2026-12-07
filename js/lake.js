@@ -1027,7 +1027,7 @@ class LakeGame {
     const task = this.state === 'active' ? this.curTask() : null;
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises (quiet while a task or a voice runs)
     for (const c of [this.frog, this.mom, this.dad, this.deer, ...this.ducklings]) {
       if (c === this.deer && !c.shown) continue;

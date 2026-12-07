@@ -543,7 +543,7 @@ class Game {
     // after a stroking task is complete the screen stays quiet until the next task — no sparkles that feel like "keep going"
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.tryEaster(p)) return;
     this.particles.sparkles(p.x, p.y, 4, [255, 240, 210], 25); // a tiny "hello" sparkle, silent
   }

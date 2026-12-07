@@ -810,7 +810,7 @@ class SnowGame {
     const g = this, M = () => g.moonCloud;
     const C = () => ({ x: 1185 + 520 * ease(M().k), y: 172 });
     return {
-      before: 17, after: 18,
+      before: 17, after: 18, hold: true,
       focus: () => (M().gone ? [] : [{ x: C().x, y: C().y, r: 95, strong: true }]),
       hint(ctx, w, a) {
         const t = g.curTask();
@@ -819,7 +819,7 @@ class SnowGame {
         const idle = g.t - Math.max(g.lastAct || 0, g.activeAt || 0);
         const vis = a * clamp((idle - 1.2) / 1.2);
         if (vis < 0.01) return;
-        const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65);
+        const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = M().light + (1 - M().light) * clamp((cyc - 0.15) / 0.65);
         const c = C();
         if (press) {
           drawHoldRing(ctx, c.x, c.y, fill, 0.85 * vis, w.t);
@@ -833,7 +833,7 @@ class SnowGame {
         g.audio.play('beacon-fill');
         return true;
       },
-      up() { M().held = false; if (!M().gone) g.audio.fadeCurrent(); },
+      up() { M().held = false; if (!M().gone) { g.audio.fadeCurrent(); const t = g.curTask(); if (t) t._acted = false; } },
       get done() { return M().gone; },
       force() { M().gone = true; M().light = 1; M().k = 1; },
       onUpdate() {
@@ -1053,7 +1053,7 @@ class SnowGame {
     // after a stroking task is complete the screen stays quiet until the next task — no sparkles that feel like "keep going"
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises
     if (dist(p.x, p.y, this.branchPos.x, this.branchPos.y) < 120 && this.branchShake < 0.2) { this.shakeBranch(); return; }
     if (this.owl.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.owl.blink()) this.particles.sparkles(this.owl.x, this.owl.y - 40, 4, [255, 245, 225], 20); return; }
@@ -1190,8 +1190,9 @@ class SnowGame {
     this.stars.forEach(s => s.update(dt));
     const M = this.moonCloud;
     if (M.held && !M.gone) M.light = Math.min(1, M.light + dt / CONFIG.holdSec);
-    else if (!M.gone) M.light = Math.max(0, M.light - dt / 1.5); // finger lifted: the ring and the glow fade away
+    // finger lifted: the ring keeps its progress (standing rule, 2.12.2026) — no draining
     if (M.gone) M.k = Math.min(1, M.k + dt / 7);
+    else M.k = Math.max(M.k, M.light * 0.25); // the cloud starts sliding off the moon from the first moment (7.12.2026)
     // aurora: the finger's glow fades; the big wave runs out and sprinkles light dust over the snow
     if (S.touch) S.touch.a *= Math.exp(-dt * 1.6);
     if (S.wave && S.wave.k < 1) {
@@ -1393,8 +1394,9 @@ class SnowGame {
   }
   drawMoonProgress(ctx, w) {
     const M = this.moonCloud;
-    if (M.gone || (!M.held && M.light < 0.01)) return;
-    drawHoldRing(ctx, 1185, 172, M.light, 1, w.t);
+    const cur = this.state === 'active' && this.curTask() && this.curTask().hold;
+    if (M.gone || (!cur && !M.held && M.light < 0.01)) return;
+    drawHoldRing(ctx, 1185, 172, M.light, M.held ? 1 : 0.6 + 0.15 * Math.sin(w.t * 2.4), w.t);
   }
 
   /** soft lines join the lit stars, and a little bear of light appears around them */

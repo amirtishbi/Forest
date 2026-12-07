@@ -900,7 +900,7 @@ class SeaGame {
   taskLighthouse() {
     const g = this, L = () => g.lighthouse;
     return {
-      before: 17, after: 18,
+      before: 17, after: 18, hold: true,
       focus: () => (L().on ? [] : [{ x: L().x, y: L().base - L().h * 0.45, r: 80, strong: true }]),
       hint(ctx, w, a) {
         const t = g.curTask();
@@ -912,7 +912,7 @@ class SeaGame {
         // the hand presses and STAYS, while a ring of light fills around the lamp
         const cyc = (w.t % 5) / 5;
         const press = cyc > 0.15 && cyc < 0.85;
-        const fill = clamp((cyc - 0.15) / 0.65);
+        const fill = L().light + (1 - L().light) * clamp((cyc - 0.15) / 0.65); // the demo continues from the child's own progress
         const px = L().x, py = L().base - L().h * 0.45;
         if (press) {
           drawHoldRing(ctx, L().lamp.x, L().lamp.y, fill, 0.85 * vis, w.t);
@@ -926,7 +926,7 @@ class SeaGame {
         g.audio.play('beacon-fill');
         return true;
       },
-      up() { L().held = false; if (!L().on) g.audio.fadeCurrent(); },
+      up() { L().held = false; if (!L().on) { g.audio.fadeCurrent(); const t = g.curTask(); if (t) t._acted = false; } }, // let go too soon → the hand shows "keep holding" again
       get done() { return L().on; },
       force() { L().force(); },
       onUpdate() {
@@ -1190,7 +1190,7 @@ class SeaGame {
     // after a stroking task is complete the screen stays quiet until the next task — no sparkles that feel like "keep going"
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     if (this.bottle.hit(p.x, p.y) && this.bottle.glow < 0.3) {
       this.bottle.glow = 1; this.audio.play('sparkle', 0, 0.7, 'surprise');
       this.particles.sparkles(this.bottle.cx, this.bottle.cy - 20, 10, [255, 230, 170]); return;
@@ -1464,8 +1464,10 @@ class SeaGame {
   /** while the child holds the lighthouse: a ring of light fills around the lamp */
   drawLighthouseProgress(ctx, w) {
     const L = this.lighthouse;
-    if (L.on || (!L.held && L.light < 0.01)) return;
-    drawHoldRing(ctx, L.lamp.x, L.lamp.y, L.light, 1, w.t);
+    const cur = this.state === 'active' && this.curTask() && this.curTask().hold;
+    if (L.on || (!cur && !L.held && L.light < 0.01)) return;
+    // the empty ring waits there from the start, so it's clear there is something to fill (7.12.2026)
+    drawHoldRing(ctx, L.lamp.x, L.lamp.y, L.light, L.held ? 1 : 0.6 + 0.15 * Math.sin(w.t * 2.4), w.t);
   }
 
   drawHalos(ctx, w) {

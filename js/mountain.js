@@ -739,14 +739,14 @@ class MountainGame {
   taskClouds() {
     const g = this, C = () => g.grey;
     return {
-      before: 15, after: 16, after2: 17,
+      before: 15, after: 16, after2: 17, hold: true,
       focus: () => (C().gone ? [] : [{ x: g.holdPt.x, y: g.holdPt.y, r: 100, strong: true }]),
       hint(ctx, w, a) {
         if (C().held || !g.handIdle(g.curTask())) return;
         const idle = g.t - Math.max(g.lastAct || 0, g.activeAt || 0);
         const vis = a * clamp((idle - 1.2) / 1.2);
         if (vis < 0.01) return;
-        const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = clamp((cyc - 0.15) / 0.65), c = g.holdPt;
+        const cyc = (w.t % 5) / 5, press = cyc > 0.15 && cyc < 0.85, fill = C().light + (1 - C().light) * clamp((cyc - 0.15) / 0.65), c = g.holdPt;
         if (press) {
           drawHoldRing(ctx, c.x, c.y, fill, 0.85 * vis, w.t);
         }
@@ -758,7 +758,7 @@ class MountainGame {
         C().held = true; g.audio.play('beacon-fill');
         return true;
       },
-      up() { C().held = false; if (!C().gone) g.audio.fadeCurrent(); },
+      up() { C().held = false; if (!C().gone) { g.audio.fadeCurrent(); const t = g.curTask(); if (t) t._acted = false; } },
       onUpdate() {
         if (!C().gone && C().light >= 1) {
           C().gone = true; C().held = false;
@@ -987,7 +987,7 @@ class MountainGame {
     const task = this.state === 'active' ? this.curTask() : null;
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises (quiet while a task or a voice runs)
     const T = this.tree;
     if (dist(p.x, p.y, T.x, T.y - 260) < 150 && T.shake < 0.2) { this.shakeTree(); return; }
@@ -1145,7 +1145,7 @@ class MountainGame {
     if (C.startAt >= 0) C.in = Math.min(1, C.in + dt / 4);
     if (C.held && !C.gone) C.light = Math.min(1, C.light + dt / CONFIG.holdSec);
     // let go midway: the ring keeps what it filled, the child presses again to finish it
-    C.k = C.gone ? Math.min(1, C.k + dt / 7) : Math.max(C.k, C.light * 0.22);
+    C.k = C.gone ? Math.min(1, C.k + dt / 7) : Math.max(C.k, C.light * 0.45); // the clouds clearly start parting from the first moment (7.12.2026)
     this.overcast = C.in * (1 - ease(C.k)) * 0.8;
 
     // winter snow: the bins settle softly toward where the hand went
@@ -1349,9 +1349,10 @@ class MountainGame {
   }
   drawHoldProgress(ctx, w) {
     const C = this.grey;
-    if (C.gone || (!C.held && C.light < 0.01)) return;
+    const cur = this.state === 'active' && this.curTask() && this.curTask().hold;
+    if (C.gone || (!cur && !C.held && C.light < 0.01)) return;
     const c = this.holdPt;
-    drawHoldRing(ctx, c.x, c.y, C.light, 1, w.t);
+    drawHoldRing(ctx, c.x, c.y, C.light, C.held ? 1 : 0.6 + 0.15 * Math.sin(w.t * 2.4), w.t);
   }
 
   /** soft lines join the lit stars into a little mountain of light over the peak */

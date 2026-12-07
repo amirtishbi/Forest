@@ -969,7 +969,7 @@ class GardenGame {
     // after a stroking task is complete the screen stays quiet until the next task — no sparkles that feel like "keep going"
     const cur = this.curTask();
     if (cur && cur.move && (cur.spent || cur.done)) return;
-    if (task && !task.spent && task.down(p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
+    if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // a few quiet surprises — each answers once, then rests
     const D = this.dandelion;
     if (dist(p.x, p.y, D.x, D.y - 120) < 60 && D.blown < 0.05 && this.phaseF < 2.2) { this.blowDandelion(); return; }

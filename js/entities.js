@@ -565,6 +565,23 @@ function resampleLine(pts, step) {
   out.push(last);
   return out;
 }
+/* ---------- generous touch (7.12.2026, playtest: tap areas should be bigger) ----------
+   If a touch misses what the task expects, it is moved onto the nearest glowing focus mark when it landed
+   close enough (≥ 2.2 × the mark's radius, at least 120 units) — so "almost" counts on a phone. */
+const TOUCH_REACH = 2.2, TOUCH_MIN = 120;
+function taskDown(task, p) {
+  if (task.down(p)) return true;
+  const pts = typeof task.focus === 'function' ? task.focus() : null;
+  if (!pts || !pts.length) return false;
+  let best = null, bd = Infinity;
+  for (const f of pts) {
+    if (!f || f.x == null) continue;
+    const d = dist(p.x, p.y, f.x, f.y);
+    if (d < Math.max(TOUCH_MIN, (f.r || 50) * TOUCH_REACH) && d < bd) { bd = d; best = f; }
+  }
+  return !!best && task.down({ ...p, x: best.x, y: best.y });
+}
+
 class Draggable {
   constructor(x, y, tx, ty, opt = {}) {
     this.hx = x; this.hy = y;
@@ -594,9 +611,15 @@ class Draggable {
   get travelling() { return this.state === 'travel'; }
   /** after two misses one touch is enough */
   get tapMode() { return !!this.travel && this.fails >= 2; }
-  hit(px, py) { return this.state !== 'done' && this.state !== 'glide' && this.state !== 'travel' && this.state !== 'rest' && dist(px, py, this.x, this.y) < this.hitR; }
+  hit(px, py) {
+    if (this.state === 'done' || this.state === 'glide' || this.state === 'travel' || this.state === 'rest') return false;
+    if (dist(px, py, this.x, this.y) < this.hitR) { this._tgt = false; return true; }
+    // an animal that goes by itself (travel): a touch on its glowing target sends it there too (7.12.2026)
+    this._tgt = !!this.travel && this.state === 'idle' && dist(px, py, this.tx, this.ty) < Math.max(this.snap * 0.8, 95);
+    return this._tgt;
+  }
   down(px, py) {
-    if (this.tapMode) { this.startTravel(); return; }
+    if (this.tapMode || this._tgt) { this._tgt = false; this.trail = []; this.startTravel(); return; }
     this.state = 'drag';
     this.offx = this.x - px; this.offy = this.y - py;
     this.px = this.x; this.py = this.y;
@@ -617,8 +640,10 @@ class Draggable {
     const total = dist(this.hx, this.hy, this.tx, this.ty);
     const remain = dist(this.x, this.y, this.tx, this.ty);
     if (this.travel) { // at least half the way (by the finger, not the magnet) → the animal goes on by itself
-      if (this.reached(this.px, this.py, total)) this.startTravel();
-      else { this.state = 'return'; this.fails++; }
+      // one try is enough (7.12.2026, after the playtest: leading the animal frustrated her): a drawn way that got
+      // far enough is walked as drawn; any other try still counts — the animal goes straight to its target by itself
+      if (!this.reached(this.px, this.py, total)) { this.trail = []; this.fails++; }
+      this.startTravel();
       return;
     }
     // generous: near the target OR at least halfway there → glide home to target
