@@ -451,9 +451,9 @@ class MountainGame {
     this.hollow = { x: 262, y: 748 };
     this.rabbit = new Critter('rabbit', 650, 712, 92, 103);
     this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
-    this.rock = { x: 1170, y: 868, wd: 230, ht: 114 };
-    this.lizard = new Critter('lizard', 930, 884, 140, 96);
-    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, zone: (x, y) => ({ x: clamp(x, 770, 1580), y: clamp(y, 760, 892) }), mark: { kind: 'paws', step: 22, scale: 0.8, spread: 8, rgb: [96, 70, 34] }, /* on the meadow, right of the stream */ onArrive: f => this.lizardHome(f) });
+    this.rock = { x: 1000, y: 868, wd: 230, ht: 114 };
+    this.lizard = new Critter('lizard', 1555, 888, 140, 96);
+    this.lizDrag = new Draggable(1555, 888, 995, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, maxDur: 8, zone: (x, y) => ({ x: clamp(x, 770, 1580), y: clamp(y, 760, 892) }), mark: { kind: 'paws', step: 22, scale: 0.8, spread: 8, rgb: [96, 70, 34] }, /* from the bottom-right corner across the meadow — at least twice the old way (NEW-SCREEN rule 24) */ onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
     this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
     this.acorns = [[480, 842, 0], [770, 866, 1], [880, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
@@ -461,8 +461,8 @@ class MountainGame {
     this.hedgehog = { x: 128, y: 878, sleep: 0, sleepTarget: 0, eyes: new Eyes(0.7), get pos() { return { x: this.x, y: this.y - 70 }; } };
     this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
     this.cave = { x: 1430, y: 772, wd: 360, ht: 257 };
-    this.bear = new Critter('bear', 1170, 742, 175, 147);
-    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, zone: (x, y) => ({ x: clamp(x, 770, 1590), y: clamp(y, 730, 892) }), mark: { kind: 'paws', step: 36, scale: 1.6, rgb: [70, 44, 24] }, /* on the meadow */ onArrive: f => this.bearHome(f) });
+    this.bear = new Critter('bear', 905, 742, 175, 147);
+    this.bearDrag = new Draggable(905, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, maxDur: 9, zone: (x, y) => ({ x: clamp(x, 770, 1590), y: clamp(y, 730, 892) }), mark: { kind: 'paws', step: 36, scale: 1.6, rgb: [70, 44, 24] }, /* on the meadow */ onArrive: f => this.bearHome(f) });
     this.bearT = -1;
     this.leaves = []; this.leafCalm = 0; this.windOn = 0;
     this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };
@@ -561,7 +561,7 @@ class MountainGame {
 
   /* --- summer: drag the lizard (half way is enough) to the warm, sunny rock --- */
   taskLizard() {
-    const g = this, t = this.dragTask(() => this.lizDrag, () => ({ x: 1165, y: 812, r: 62 }), 6, 7, 'drag');
+    const g = this, t = this.dragTask(() => this.lizDrag, () => ({ x: 995, y: 812, r: 62 }), 6, 7, 'drag');
     Object.defineProperty(t, 'done', { get: () => g.lizDrag.done && g.lizT >= 2.2 });
     const f = t.force; t.force = () => { f(); g.lizT = 99; };
     return t;
@@ -569,7 +569,7 @@ class MountainGame {
   lizardHome(forced) {
     this.lizT = forced ? 99 : 0;
     this.lizard.flip = 1;
-    if (!forced) { this.audio.play('warm'); this.particles.sparkles(1165, 790, 12, [255, 226, 150], 50); }
+    if (!forced) { this.audio.play('warm'); this.particles.sparkles(995, 790, 12, [255, 226, 150], 50); }
   }
 
   /* --- summer rest: be a mountain — breathe with it --- */
@@ -1172,7 +1172,7 @@ class MountainGame {
 
     // light pass
     ctx.globalCompositeOperation = 'lighter';
-    if (this.lizT >= 0 && this.phaseF < 1) drawGlow(ctx, 1165, 800, 150, [255, 210, 140], 0.22 * clamp(this.lizT / 1.5) * (1 - clamp(this.phaseF))); // warm sun on the rock
+    if (this.lizT >= 0 && this.phaseF < 1) drawGlow(ctx, 995, 800, 150, [255, 210, 140], 0.22 * clamp(this.lizT / 1.5) * (1 - clamp(this.phaseF))); // warm sun on the rock
     if (this.bearT >= 0) drawGlow(ctx, 1432, 712, 110, [255, 200, 150], 0.12 * clamp(this.bearT / 2)); // the cave is warm inside
     this.particles.drawGlow(ctx);
     if (this.touchGlow && this.touchGlow.a > 0.01) drawGlow(ctx, this.touchGlow.x, this.touchGlow.y, 85, [255, 244, 225], this.touchGlow.a * 0.8);
@@ -1198,7 +1198,7 @@ class MountainGame {
       moon: { ...this.moonPos, a: mk * (1 - 0.7 * (this.overcast || 0)) },
       extra: add => {
         if (this.bearT >= 0) add(1432, 712, 200, [255, 190, 130], 0.25 * clamp(this.bearT / 2));
-        if (this.lizT >= 0 && f < 1) add(1165, 800, 220, [255, 214, 150], 0.35 * (1 - f));
+        if (this.lizT >= 0 && f < 1) add(995, 800, 220, [255, 214, 150], 0.35 * (1 - f));
       },
     });
   }
