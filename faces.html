@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b1a33">
+<title>🙂 חיוכים · מצב מפתח</title>
+<style>
+  :root { --bg:#1b1a33; --card:#262449; --ink:#f3eedf; --muted:#b9b3d6; --gold:#f2c46d; --red:#e86a6a; --line:#3b3870; --ok:#7fcf9a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { padding: 0 12px calc(110px + env(safe-area-inset-bottom)); max-width: 980px; margin: 0 auto; }
+  header { padding: 12px 0 4px; }
+  h1 { margin: 0 0 4px; font-size: 1.25rem; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+  h1 a { color: var(--muted); font-size: .9rem; text-decoration: none; margin-inline-start: auto; }
+  .hint { color: var(--muted); font-size: .88rem; line-height: 1.5; margin: 2px 0 6px; }
+  h2 { font-size: 1.05rem; color: var(--gold); margin: 20px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .card { background: var(--card); border-radius: 16px; padding: 10px; border: 2px solid transparent; }
+  .card.need { border-color: var(--red); }
+  .card.ok { border-color: #3f7a55; }
+  .pics { display: flex; gap: 6px; background: #d9d3c4; border-radius: 12px; padding: 6px; }
+  .pics div { flex: 1; text-align: center; }
+  .pics img { width: 100%; height: 150px; object-fit: contain; display: block; }
+  .pics .face img { height: 150px; object-fit: contain; border-radius: 8px; }
+  .pics small { color: #5a5468; font-size: .7rem; }
+  .name { font-weight: 700; margin: 8px 2px 6px; font-size: 1.05rem; }
+  .btns { display: flex; gap: 6px; }
+  .btns button { flex: 1; font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 4px; background: var(--line); color: var(--ink); cursor: pointer; }
+  .btns button.on.y { background: #3f7a55; }
+  .btns button.on.n { background: var(--red); }
+  textarea { width: 100%; margin-top: 6px; font: inherit; font-size: .9rem; background: #1f1d3d; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; resize: vertical; min-height: 36px; }
+  .bar { position: fixed; inset: auto 0 0 0; background: rgba(27,26,51,.96); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: center; align-items: center; }
+  .bar button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 16px; background: var(--gold); color: #2a2208; cursor: pointer; }
+  .bar button.sec { background: var(--card); color: var(--ink); }
+  .bar .count { color: var(--muted); font-size: .9rem; }
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ok); color: #10301d; padding: 8px 16px; border-radius: 12px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🙂 חיוכים לדמויות <a href="dev.html">‹ מצב מפתח</a></h1>
+  <p class="hint">כל דמות ערה בכל העולמות: תמונה מלאה ותקריב לפנים. סמנו "מחייך" או "צריך חיוך", ואפשר להוסיף הערה. הסימונים נשמרים במכשיר. בסוף לוחצים "העתק דיווח" ושולחים לי.</p>
+</header>
+<main id="main"></main>
+<div class="bar">
+  <span class="count" id="count"></span>
+  <button id="copy" type="button">📋 העתק דיווח</button>
+  <button id="share" type="button" class="sec">שתף</button>
+  <button id="reset" type="button" class="sec">נקה</button>
+</div>
+<div class="toast" id="toast">הועתק ✓</div>
+<script>
+'use strict';
+/* face = crop of the drawing's visible box, in fractions [left, top, right, bottom] — a close-up of the face */
+const WORLDS = [
+  ['🌲 היער', [
+    ['assets/img/bunny', 'ארנבון', [0, .1, .55, .65]],
+    ['assets/img/bird', 'ציפור', [.35, .05, 1, .6]],
+    ['assets/img/hedgehog', 'קיפוד (גם בהר)', [.55, .3, 1, .85]],
+    ['assets/img/owl', 'ינשוף', [.15, .1, .85, .6]],
+  ]],
+  ['🌊 הים', [
+    ['sea/img/crab', 'סרטן', [.15, .15, .85, .75]],
+    ['sea/img/turtle', 'צב', [0, 0, .45, .6]],
+    ['sea/img/seastar', 'כוכב ים', [.2, .25, .8, .75]],
+    ['sea/img/seagull', 'שחף', [0, .05, .6, .55]],
+  ]],
+  ['❄️ השלג', [
+    ['snow/img/bear', 'דובי', [.15, 0, .85, .55]],
+    ['snow/img/penguin', 'פינגווין (אמא + 5)', [.25, .05, .8, .4]],
+    ['snow/img/chick', 'אפרוח', [.1, .05, .9, .55]],
+    ['snow/img/seal', 'כלב ים', [0, .05, .55, .85]],
+    ['snow/img/owl', 'ינשוף שלג', [.15, .1, .85, .6]],
+    ['snow/img/fox', 'שועל (ברקע)', [.15, 0, .85, .55]],
+    ['snow/img/snowman-head', 'איש שלג', [0, 0, 1, 1]],
+  ]],
+  ['⛰️ ההר', [
+    ['mountain/img/rabbit', 'ארנבת', [0, .1, .55, .62]],
+    ['mountain/img/lizard', 'לטאה', [0, 0, .5, .7]],
+    ['mountain/img/squirrel', 'סנאי', [0, .1, .5, .55]],
+    ['mountain/img/bear', 'דוב', [0, .15, .45, .65]],
+  ]],
+  ['🦌 האגם', [
+    ['lake/img/deer', 'איילה', [0, 0, .55, .35]],
+    ['lake/img/duck-mom', 'אמא ברווז', [.45, 0, 1, .5]],
+    ['lake/img/duck-dad', 'אבא ברווז', [.45, 0, 1, .5]],
+    ['lake/img/duckling', 'ברווזון', [.35, 0, 1, .7]],
+    ['lake/img/frog', 'צפרדע', [.4, 0, 1, .6]],
+    ['lake/img/fish', 'דג', [.5, .15, 1, .8]],
+  ]],
+  ['📚 המדף', [
+    ['menu/fox-sit', 'השועל המארח', [.15, 0, .85, .55]],
+  ]],
+];
+const KEY = 'forestFaces';
+let st = {};
+try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} count(); };
+const main = document.getElementById('main');
+const h = (t, a = {}, k = []) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (n === 'text') e.textContent = v; else if (n === 'on') Object.entries(v).forEach(([ev, f]) => e.addEventListener(ev, f)); else e.setAttribute(n, v); } k.forEach(c => e.appendChild(c)); return e; };
+
+/** a close-up of the face: crop the drawing's non-transparent box, then the face fraction */
+function faceOf(src, fr) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      let W = im.naturalWidth, H = im.naturalHeight;
+      if (W > H * 3) W = H; // a frame strip: first frame only
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      let d; try { d = x.getImageData(0, 0, W, H).data; } catch (e) { return res(src); }
+      let l = W, t = H, r = 0, b = 0;
+      for (let y = 0; y < H; y += 2) for (let i = 0; i < W; i += 2) if (d[(y * W + i) * 4 + 3] > 20) { if (i < l) l = i; if (i > r) r = i; if (y < t) t = y; if (y > b) b = y; }
+      const bw = r - l, bh = b - t;
+      const sx = l + fr[0] * bw, sy = t + fr[1] * bh, sw = (fr[2] - fr[0]) * bw, sh = (fr[3] - fr[1]) * bh;
+      const o = document.createElement('canvas'), k = Math.min(1, 600 / Math.max(sw, sh));
+      o.width = Math.round(sw * k); o.height = Math.round(sh * k);
+      o.getContext('2d').drawImage(c, sx, sy, sw, sh, 0, 0, o.width, o.height);
+      res(o.toDataURL('image/png'));
+    };
+    im.onerror = () => res(src);
+    im.src = src;
+  });
+}
+
+const all = [];
+for (const [world, list] of WORLDS) {
+  main.appendChild(h('h2', { text: world }));
+  const grid = h('div', { class: 'grid' });
+  main.appendChild(grid);
+  for (const [path, name, fr] of list) {
+    const id = path, src = path + '.webp';
+    all.push([world, name, id]);
+    const s = st[id] || (st[id] = { v: '', note: '' });
+    const faceImg = h('img', { alt: name + ' — תקריב' });
+    faceOf(src, fr).then(u => { faceImg.src = u; });
+    const card = h('div', { class: 'card' }, [
+      h('div', { class: 'pics' }, [
+        h('div', {}, [h('img', { src, alt: name, loading: 'lazy' }), h('small', { text: 'מלא' })]),
+        h('div', { class: 'face' }, [faceImg, h('small', { text: 'פנים' })]),
+      ]),
+      h('div', { class: 'name', text: name }),
+    ]);
+    const yes = h('button', { type: 'button', class: 'y', text: '🙂 מחייך' });
+    const no = h('button', { type: 'button', class: 'n', text: '✏️ צריך חיוך' });
+    const note = h('textarea', { placeholder: 'הערה (לא חובה)…', rows: '1' });
+    note.value = s.note || '';
+    const paint = () => {
+      yes.classList.toggle('on', s.v === 'ok'); no.classList.toggle('on', s.v === 'need');
+      card.classList.toggle('ok', s.v === 'ok'); card.classList.toggle('need', s.v === 'need');
+    };
+    yes.addEventListener('click', () => { s.v = s.v === 'ok' ? '' : 'ok'; paint(); save(); });
+    no.addEventListener('click', () => { s.v = s.v === 'need' ? '' : 'need'; paint(); save(); });
+    note.addEventListener('input', () => { s.note = note.value; save(); });
+    card.append(h('div', { class: 'btns' }, [yes, no]), note);
+    paint();
+    grid.appendChild(card);
+  }
+}
+function count() {
+  const need = all.filter(([, , id]) => st[id] && st[id].v === 'need').length;
+  const done = all.filter(([, , id]) => st[id] && st[id].v).length;
+  document.getElementById('count').textContent = `${done}/${all.length} · צריך חיוך: ${need}`;
+}
+function report() {
+  const L = ['🙂 דיווח חיוכים — לילה טוב', ''];
+  const need = all.filter(([, , id]) => st[id].v === 'need');
+  const ok = all.filter(([, , id]) => st[id].v === 'ok');
+  const open = all.filter(([, , id]) => !st[id].v);
+  const line = ([w, n, id]) => `- ${n} (${w.replace(/^\S+\s/, '')}) [${id}]${st[id].note ? ' — ' + st[id].note.trim() : ''}`;
+  L.push(`צריך חיוך (${need.length}):`, ...(need.length ? need.map(line) : ['- אין']), '');
+  L.push(`מחייך, להשאיר (${ok.length}):`, ...(ok.length ? ok.map(line) : ['- אין']));
+  if (open.length) L.push('', `לא סומן (${open.length}):`, ...open.map(line));
+  return L.join('\n');
+}
+const toast = (t) => { const e = document.getElementById('toast'); e.textContent = t; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 1600); };
+document.getElementById('copy').addEventListener('click', async () => {
+  const t = report();
+  try { await navigator.clipboard.writeText(t); toast('הועתק ✓'); }
+  catch (e) { const a = h('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); toast('הועתק ✓'); }
+});
+document.getElementById('share').addEventListener('click', () => {
+  const t = report();
+  if (navigator.share) navigator.share({ text: t }).catch(() => {}); else location.href = 'https://wa.me/?text=' + encodeURIComponent(t);
+});
+document.getElementById('reset').addEventListener('click', () => { if (!confirm('לנקות את כל הסימונים?')) return; st = {}; save(); location.reload(); });
+count();
+</script>
+</body>

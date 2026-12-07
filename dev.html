@@ -137,12 +137,12 @@
     const langQ = lang === 'en' ? '&lang=en' : '';
     if (w === 'menu') {
       main.append(h('h2', { text: 'פתיחה' }), h('div', { class: 'jump' }, [
-        h('a', { href: './', text: 'למדף' }), h('a', { href: './?unlock', text: '🔓 פתח נעילת לילה' }), h('a', { href: 'paths.html', text: '🐾 תרגול שבילים' }),
+        h('a', { href: './', text: 'למדף' }), h('a', { href: './?unlock', text: '🔓 פתח נעילת לילה' }), h('a', { href: 'paths.html', text: '🐾 תרגול שבילים' }), h('a', { href: 'faces.html', text: '🙂 חיוכים' }),
       ]));
     } else {
       main.append(h('h2', { text: 'לקפוץ לשלב' }),
         h('p', { class: 'hint', text: 'נפתח העולם, לוחצים "התחל" ונוחתים ישר בשלב. בתוך העולם: 🛠 למעלה לקפיצה בין משימות, ⚑ למטה לסימון מהיר.' }),
-        h('div', { class: 'jump' }, [...['שקיעה', 'דמדומים', 'לילה', 'חלום'].map((t, p) => h('a', { href: `${Wd.page}?devJump=${p}${langQ}`, text: `${p + 1}. ${t}` })), h('a', { href: 'paths.html', text: '🐾 תרגול שבילים' })]));
+        h('div', { class: 'jump' }, [...['שקיעה', 'דמדומים', 'לילה', 'חלום'].map((t, p) => h('a', { href: `${Wd.page}?devJump=${p}${langQ}`, text: `${p + 1}. ${t}` })), h('a', { href: 'paths.html', text: '🐾 תרגול שבילים' }), h('a', { href: 'faces.html', text: '🙂 חיוכים' })]));
     }
     // narration
     main.appendChild(h('h2', { text: lang === 'en' ? 'משפטים — אנגלית' : 'משפטים — עברית' }));
