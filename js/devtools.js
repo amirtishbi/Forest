@@ -101,6 +101,8 @@
   #dvFab,#dvFlag{position:fixed;z-index:60;width:46px;height:46px;border-radius:50%;border:0;font-size:22px;line-height:46px;padding:0;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   #dvFab{left:10px;top:10px;background:rgba(20,22,52,.85);color:#fff}
   #dvFlag{left:10px;bottom:10px;background:#e86a6a;color:#fff}
+  #dvNav{position:fixed;z-index:60;left:64px;bottom:12px;display:flex;gap:6px;direction:rtl}
+  #dvNav .dv-btn{background:rgba(20,22,52,.85);padding:10px 14px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   #dvPanel{position:fixed;z-index:60;left:64px;top:10px;max-width:min(560px,calc(100vw - 80px));max-height:calc(100vh - 20px);overflow:auto;background:rgba(14,15,38,.93);color:#e7e3ff;border-radius:14px;padding:10px;font:13px system-ui,-apple-system,Arial,sans-serif;direction:rtl;box-shadow:0 8px 30px rgba(0,0,0,.45)}
   #dvPanel[hidden]{display:none} #dvPanel .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
   #dvPanel .lbl{color:#b9b3d6;min-width:52px} #dvPanel .st{color:#b9b3d6;font-variant-numeric:tabular-nums}
@@ -176,6 +178,22 @@
     wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
     document.body.appendChild(wrap);
   }
+
+  /* inside the installed app there is no address bar: 7 quick taps in the shelf's top-right corner toggle the mode */
+  if (here === 'menu') {
+    let taps = [];
+    window.addEventListener('pointerdown', e => {
+      if (e.clientX < innerWidth - 70 || e.clientY > 70) { taps = []; return; }
+      const t = performance.now(); taps = taps.filter(x => t - x < 4000); taps.push(t);
+      if (taps.length >= 7) {
+        taps = [];
+        try { on ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, '1'); } catch (e2) {}
+        alertLite(on ? 'מצב מפתח כבוי' : '🛠 מצב מפתח פעיל');
+        setTimeout(() => location.reload(), 900);
+      }
+    }, true);
+  }
+  function alertLite(msg) { injectCss(); toast(msg); }
 
   window.DEV = { on, WORLDS, TAGS, lines, marks: load, addMark, delMark, clear: () => save([]), report, openSheet, toast, targetLabel, injectCss, CODE };
   if (!on || here === 'dev') return;
@@ -260,6 +278,18 @@
     }
     toast(`⏩ ${phaseName(p)} · משימה ${i + 1}`);
   }
+  /* back / forward one step: every task of every stage, then the dream */
+  function steps() { const g = window.__game, out = []; for (let p = 0; p < 3; p++) (g.tasks[p] || []).forEach((_, i) => out.push([p, i])); out.push([3, 0]); return out; }
+  function step(d) {
+    const g = window.__game; if (!g) return;
+    const st = steps();
+    let k = g.phase >= 3 ? st.length - 1 : st.findIndex(([p, i]) => p === g.phase && i === Math.min(g.taskIdx, g.tasks[p].length - 1));
+    if (k < 0) k = 0;
+    const n = Math.max(0, Math.min(st.length - 1, k + d));
+    if (n === k) { toast(d > 0 ? 'זה הסוף' : 'זו ההתחלה'); return; }
+    const [p, i] = st[n];
+    if (p >= 3) jumpPhase(3); else jumpTask(p, i);
+  }
   function skip() { const g = window.__game; if (!g) return; stopVoice(); g.skip(); }
   function replay() {
     const g = window.__game;
@@ -298,10 +328,13 @@
   const fab = el('button', { id: 'dvFab', type: 'button', text: '🛠', 'aria-label': 'מצב מפתח' });
   const flag = el('button', { id: 'dvFlag', type: 'button', text: '⚑', 'aria-label': 'סמן בעיה' });
   const panel = el('div', { id: 'dvPanel', hidden: '' });
-  [fab, flag, panel].forEach(n => ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove'].forEach(ev => n.addEventListener(ev, e => e.stopPropagation())));
+  const nav = el('div', { id: 'dvNav' });
+  const navB = (text, d) => { const b = el('button', { class: 'dv-btn', type: 'button', text }); b.addEventListener('click', e => { e.stopPropagation(); if (ensureStarted()) step(d); setTimeout(() => renderPanel(true), 60); }); return b; };
+  nav.append(navB('→ אחורה', -1), navB('קדימה ←', 1));
+  [fab, flag, panel, nav].forEach(n => ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove'].forEach(ev => n.addEventListener(ev, e => e.stopPropagation())));
   fab.addEventListener('click', e => { e.stopPropagation(); panel.hidden = !panel.hidden; renderPanel(true); });
   flag.addEventListener('click', e => { e.stopPropagation(); mark(); });
-  document.body.append(fab, flag, panel);
+  document.body.append(fab, flag, panel, nav);
 
   let sig = '';
   function renderPanel(force) {
@@ -323,7 +356,7 @@
     }
     const rep = el('a', { class: 'dv-btn', href: 'dev.html#report', target: '_blank', text: `📋 דוח (${load().length})` });
     rep.addEventListener('click', e => e.stopPropagation());
-    panel.appendChild(el('div', { class: 'row' }, [B('דלג ›', skip), B('🔁 משפט שוב', replay), B('⚑ סמן', mark), rep]));
+    panel.appendChild(el('div', { class: 'row' }, [B('→ אחורה', () => step(-1)), B('קדימה ←', () => step(1)), B('דלג במשימה', skip), B('🔁 משפט שוב', replay), B('⚑ סמן', mark), rep]));
     panel.appendChild(el('div', { class: 'row' }, [el('span', { class: 'st', text: status })]));
   }
   setInterval(() => renderPanel(false), 500);
