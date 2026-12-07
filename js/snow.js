@@ -494,7 +494,7 @@ class SnowGame {
     // show the chick the way (drag at least half of it): it stays home, then waddles the whole way to mom,
     // leaving little footprints in the snow (two misses → one touch is enough)
     this.prints = []; this._printAt = null; this._printSide = 1;
-    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, path: true, travel: { speed: 88 }, onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
+    this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, path: true, travel: { speed: 88 }, zone: (x, y) => ({ x: clamp(x, 300, 1580), y: clamp(y, 760, 890) }), /* on the snow in front; its own footprints are drawn by the world (drawPrints) */ onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
     this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };

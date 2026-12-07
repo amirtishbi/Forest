@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b1a33">
+<title>🐾 תרגול שבילים · לילה טוב</title>
+<style>
+  :root { --bg:#1b1a33; --card:#262449; --ink:#f3eedf; --muted:#b9b3d6; --gold:#f2c46d; --line:#3b3870; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { padding: 16px 14px 40px; max-width: 760px; margin: 0 auto; }
+  h1 { margin: 4px 0 6px; font-size: 1.3rem; color: var(--gold); }
+  p { color: var(--muted); line-height: 1.6; margin: 0 0 14px; font-size: .95rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  a.card { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); background: var(--card); border-radius: 16px; padding: 10px 12px; border: 2px solid transparent; }
+  a.card:active { border-color: var(--gold); }
+  a.card img { width: 56px; height: 56px; object-fit: contain; flex: none; }
+  .nm { font-weight: 600; font-size: 1.05rem; }
+  .wh { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+  .back { display: inline-block; margin-top: 18px; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>🐾 תרגול שבילים</h1>
+<p>בוחרים חיה, לוחצים "התחל", והמשחק קופץ ישר למשימה שלה. מציירים לה את הדרך באצבע. כשהיא מגיעה, היא נחה רגע וחוזרת הביתה, כך שאפשר לנסות שוב ושוב. אחרי 2 החמצות עוברים למצב נגיעה, כמו במשחק.</p>
+<div class="grid" id="g"></div>
+<a class="back" href="dev.html">‹ למצב מפתח</a>
+<script>
+  const A = [
+    { nm: 'הציפור', wh: 'יער · עפה לקן', img: 'assets/img/bird.webp', page: 'forest.html', p: 0, t: 1 },
+    { nm: 'כוכב הים', wh: 'ים · זוחל לבריכה', img: 'sea/img/seastar.webp', page: 'sea.html', p: 0, t: 0 },
+    { nm: 'האפרוח', wh: 'שלג · הולך לאמא', img: 'snow/img/chick.webp', page: 'snow.html', p: 0, t: 0 },
+    { nm: 'הלטאה', wh: 'הר · לסלע החם', img: 'mountain/img/lizard.webp', page: 'mountain.html', p: 0, t: 2 },
+    { nm: 'הדוב', wh: 'הר · למערה', img: 'mountain/img/bear.webp', page: 'mountain.html', p: 2, t: 0 },
+    { nm: 'הברווזונים', wh: 'אגם · שוחים להורים', img: 'lake/img/duckling.webp', page: 'lake.html', p: 0, t: 1 },
+  ];
+  const g = document.getElementById('g');
+  A.forEach(a => {
+    const c = document.createElement('a');
+    c.className = 'card';
+    c.href = `${a.page}?dev=shoreket&practice=1&devJump=${a.p}&devTask=${a.t}`;
+    c.innerHTML = `<img src="${a.img}" alt=""><div><div class="nm">${a.nm}</div><div class="wh">${a.wh}</div></div>`;
+    g.appendChild(c);
+  });
+</script>
+</body>
+</html>

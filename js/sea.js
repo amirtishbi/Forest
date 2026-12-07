@@ -579,7 +579,7 @@ class SeaStar {
   constructor() {
     this.sleep = 0; this.sleepTarget = 0; this.wig = 0;
     // drag it at least half the way and it crawls the rest by itself (two misses → one touch is enough)
-    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, path: true, travel: { speed: 105 }, onArrive: f => this.onArrive && this.onArrive(f) });
+    this.drag = new Draggable(1090, 792, POOL.x, POOL.y - 6, { hitR: 70, snap: 160, path: true, travel: { speed: 105 }, zone: (x, y) => ({ x: clamp(x, 330, 1340), y: clamp(y, 780, 880) }), mark: { kind: 'groove', step: 14, rgb: [150, 104, 52] }, /* crawls on the sand only */ onArrive: f => this.onArrive && this.onArrive(f) });
     this.cph = 0;
   }
   get x() { return this.drag.x; } get y() { return this.drag.y; }

@@ -453,7 +453,7 @@ class MountainGame {
     this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
     this.rock = { x: 1170, y: 868, wd: 230, ht: 114 };
     this.lizard = new Critter('lizard', 930, 884, 140, 96);
-    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, onArrive: f => this.lizardHome(f) });
+    this.lizDrag = new Draggable(930, 884, 1165, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, zone: (x, y) => ({ x: clamp(x, 770, 1580), y: clamp(y, 760, 892) }), mark: { kind: 'paws', step: 22, scale: 0.8, spread: 8, rgb: [96, 70, 34] }, /* on the meadow, right of the stream */ onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
     this.squirrel = new Critter('squirrel', 380, 820, 108, 107);
     this.acorns = [[480, 842, 0], [770, 866, 1], [880, 836, 2]].map(([x, y, i]) => ({ x, y, i, taken: false, a: 1 }));
@@ -462,7 +462,7 @@ class MountainGame {
     this.blanket = new Draggable(470, 872, 100, 848, { hitR: 75, snap: 150, onArrive: f => { this.hedgehog.sleepTarget = 1; if (!f) { A.play('blanket'); this.particles.sparkles(100, 840, 10, [255, 214, 150]); } } });
     this.cave = { x: 1430, y: 772, wd: 360, ht: 257 };
     this.bear = new Critter('bear', 1170, 742, 175, 147);
-    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, onArrive: f => this.bearHome(f) });
+    this.bearDrag = new Draggable(1170, 742, 1432, 770, { hitR: 85, snap: 160, path: true, travel: { speed: 58 }, zone: (x, y) => ({ x: clamp(x, 770, 1590), y: clamp(y, 730, 892) }), mark: { kind: 'paws', step: 36, scale: 1.6, rgb: [70, 44, 24] }, /* on the meadow */ onArrive: f => this.bearHome(f) });
     this.bearT = -1;
     this.leaves = []; this.leafCalm = 0; this.windOn = 0;
     this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };

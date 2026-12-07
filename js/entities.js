@@ -399,6 +399,21 @@ function leafPath(ctx, L, W) {
    the child drags it at least half the way, lets go, and it walks / flies / crawls
    the rest in its own way. Two misses (let go before halfway) → tap mode:
    one touch on the animal and it makes the whole trip on its own. */
+/** even spacing along a drawn line (ends kept), so smoothing gives soft round curves, not small kinks */
+function resampleLine(pts, step) {
+  if (pts.length < 3) return pts.slice();
+  const out = [pts[0]]; let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], L = dist(a.x, a.y, b.x, b.y);
+    let d = step - carry;
+    while (d <= L) { out.push({ x: lerp(a.x, b.x, d / L), y: lerp(a.y, b.y, d / L) }); d += step; }
+    carry = L - (d - step);
+  }
+  const last = pts[pts.length - 1], o = out[out.length - 1];
+  if (dist(o.x, o.y, last.x, last.y) < step * 0.4 && out.length > 1) out.pop();
+  out.push(last);
+  return out;
+}
 class Draggable {
   constructor(x, y, tx, ty, opt = {}) {
     this.hx = x; this.hy = y;
@@ -412,6 +427,12 @@ class Draggable {
     // path: the child draws the way with a finger (a soft trail of light); on lifting the finger the animal
     // walks/flies/swims along exactly that drawn path (smoothed), joined to the target at the end
     this.path = !!opt.path; if (this.path && !this.tether) this.tether = 22;
+    if (this.path) this.hitR *= 1.35; // starting a little beside the animal still draws the way
+    // zone(x, y) → {x, y}: where this animal may go (ground / water); the drawn way sticks to it. none = anywhere (flying)
+    this.zone = opt.zone || null;
+    // mark: what the animal leaves behind on the way — { kind: 'paws' | 'feathers' | 'groove', step, scale, rgb }
+    this.mark = opt.mark || null; this.marks = []; this._markAt = null; this._markSide = 1;
+    this.maxDur = opt.maxDur || 6; // a long or loopy way is walked a bit faster, never a long wait
     this.trail = []; this.trailA = 0; this.route = null;
     this.fails = 0; this.tk = 0;
     this.state = 'idle'; // idle | drag | glide | travel | return | done
@@ -422,7 +443,7 @@ class Draggable {
   get travelling() { return this.state === 'travel'; }
   /** after two misses one touch is enough */
   get tapMode() { return !!this.travel && this.fails >= 2; }
-  hit(px, py) { return this.state !== 'done' && this.state !== 'glide' && this.state !== 'travel' && dist(px, py, this.x, this.y) < this.hitR; }
+  hit(px, py) { return this.state !== 'done' && this.state !== 'glide' && this.state !== 'travel' && this.state !== 'rest' && dist(px, py, this.x, this.y) < this.hitR; }
   down(px, py) {
     if (this.tapMode) { this.startTravel(); return; }
     this.state = 'drag';
@@ -430,12 +451,14 @@ class Draggable {
     this.px = this.x; this.py = this.y;
     if (this.path) { this.trail = [{ x: this.hx, y: this.hy }]; this.trailA = 1; this.route = null; }
   }
+  inZone(x, y) { return this.zone ? this.zone(x, y) : { x, y }; }
   move(px, py) {
     if (this.state !== 'drag') return;
     this.px = px + this.offx; this.py = py + this.offy;
     if (this.path) { // a new trail point every few units, so the drawn way is kept as drawn
       const l = this.trail[this.trail.length - 1];
-      if (!l || dist(l.x, l.y, this.px, this.py) >= 14) this.trail.push({ x: this.px, y: this.py });
+      const p = this.inZone(this.px, this.py); // the way sticks to the ground / water, but follows the finger's direction
+      if (!l || dist(l.x, l.y, p.x, p.y) >= 14) this.trail.push(p);
     }
   }
   up() {
@@ -464,7 +487,8 @@ class Draggable {
     this.route = this.path && this.trail.length > 2 ? this.buildRoute() : null;
     if (!this.route) this.trail = [];
     const len = this.route ? this.route.len : dist(this.x, this.y, this.tx, this.ty);
-    this.tdur = Math.max(1.4, len / this.travel.speed);
+    this.tdur = clamp(len / this.travel.speed, 1.4, Math.max(1.4, this.maxDur));
+    this._markAt = null;
     this.tdir = this.tx >= this.x ? 1 : -1;
   }
   /** the drawn trail → a smooth walkable route: starts at the animal, ends exactly on the target */
@@ -474,9 +498,16 @@ class Draggable {
     let bi = pts.length - 1, bd = Infinity;
     pts.forEach((p, i) => { const d = dist(p.x, p.y, this.tx, this.ty); if (d < bd) { bd = d; bi = i; } });
     pts = pts.slice(0, bi + 1);
+    // little loops and back-and-forth scribbles are not walked: where the line comes back near itself, skip the loop
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = pts.length - 1; j > i + 3; j--) {
+        if (dist(pts[i].x, pts[i].y, pts[j].x, pts[j].y) < 34) { pts.splice(i + 1, j - i - 1); break; }
+      }
+    }
     const last = pts[pts.length - 1], gap = dist(last.x, last.y, this.tx, this.ty);
     for (let i = 1, n = Math.floor(gap / 30); i <= n; i++) pts.push({ x: lerp(last.x, this.tx, i / (n + 1)), y: lerp(last.y, this.ty, i / (n + 1)) });
     pts.push({ x: this.tx, y: this.ty });
+    pts = resampleLine(pts, 38);
     for (let it = 0; it < 3; it++) { // Chaikin: round off the corners of a child's line, keep both ends
       const o = [pts[0]];
       for (let i = 0; i < pts.length - 1; i++) {
@@ -485,6 +516,7 @@ class Draggable {
       }
       o.push(pts[pts.length - 1]); pts = o;
     }
+    if (this.zone) pts = pts.map((p, i) => (i === 0 || i === pts.length - 1 ? p : this.inZone(p.x, p.y)));
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y));
     return { pts, cum, len: cum[cum.length - 1] || 1 };
@@ -496,36 +528,92 @@ class Draggable {
     const a = pts[i - 1], b = pts[i], f = clamp((s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), 0, 1);
     return { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), dx: b.x - a.x };
   }
-  /** the way the finger draws: soft dots of light; while the animal walks, the dots it has passed fade away */
+  /** the way the finger draws: a soft ribbon of warm light, as if painted with a brush of light.
+   *  While the animal walks, the ribbon behind it goes out and the animal's own marks stay for a while. */
   drawTrail(ctx, rgb = [255, 178, 70], oy = 0) {
-    if (!this.path || this.trailA <= 0.01) return;
-    let pts, from = 0;
-    if (this.route) { pts = this.route.pts; from = this.state === 'travel' ? this.route.len * smoothWalk(this.tk) : this.route.len; }
-    else pts = this.trail;
-    if (pts.length < 2) return;
-    ctx.save(); ctx.translate(0, oy); // painted over (not added), so the warm light shows on snow and sand too
-    let acc = 0, next = 26;
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], L = dist(a.x, a.y, b.x, b.y);
-      while (next <= acc + L) {
-        const f = (next - acc) / (L || 1), x = lerp(a.x, b.x, f), y = lerp(a.y, b.y, f);
-        const ahead = next - from; // dots behind the walker go out, the rest stay lit
-        const fade = this.route ? clamp(ahead / 40 + 1, 0, 1) : 1;
-        if (fade > 0) { // a soft golden bead of light with a halo — clear on white snow and on a dark night alike
-          const A = this.trailA * fade;
-          drawGlow(ctx, x, y, 22, rgb, 0.7 * A);
-          ctx.globalAlpha = 0.9 * A; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-          ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 3, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 1;
+    if (!this.path) return;
+    ctx.save(); ctx.translate(0, oy);
+    this.drawMarks(ctx);
+    if (this.trailA > 0.01) {
+      let pts;
+      if (this.route) {
+        const from = this.state === 'travel' ? this.route.len * smoothWalk(this.tk) + 16 : this.route.len;
+        pts = []; const { pts: rp, cum } = this.route;
+        for (let i = 0; i < rp.length; i++) if (cum[i] >= from) { if (!pts.length && i > 0) { const q = this.routeAt(from); pts.push(q); } pts.push(rp[i]); }
+      } else { // while drawing: round off the corners of the child's line for the eye (the walk is smoothed later)
+        pts = resampleLine(this.trail, 30);
+        for (let it = 0; it < 3 && pts.length > 2; it++) {
+          const o = [pts[0]];
+          for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; o.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 }); }
+          o.push(pts[pts.length - 1]); pts = o;
         }
-        next += 26;
       }
-      acc += L;
+      if (pts.length >= 2) {
+        const A = this.trailA;
+        const line = () => { // a smooth line through the midpoints, so the child's line has no corners
+          ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+          ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+        };
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // painted over (not added), so the warm light shows on white snow and on a dark night alike
+        for (const [w, c, a] of [[46, rgb, 0.12], [24, [255, 196, 110], 0.26], [11, [236, 146, 52], 0.5], [5, [255, 244, 214], 0.95]]) {
+          ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${a * A})`; ctx.lineWidth = w; line(); ctx.stroke();
+        }
+        drawGlow(ctx, pts[pts.length - 1].x, pts[pts.length - 1].y, 26, rgb, 0.6 * A); // the tip glows a little
+      }
     }
     ctx.restore();
   }
+  /** the animal's own marks: paw prints, a few soft feathers, or a groove in the sand — they stay a few seconds, then fade */
+  dropMarks(dt) {
+    const m = this.mark;
+    this.marks = this.marks.filter(k => (k.t += dt) < 6.5);
+    if (!m || this.state !== 'travel') return;
+    const step = m.step || 30, lp = this._markAt;
+    if (!lp) { this._markAt = { x: this.x, y: this.y }; return; }
+    const dx = this.x - lp.x, dy = this.y - lp.y, L = Math.hypot(dx, dy);
+    if (L < step) return;
+    const s = this._markSide = -this._markSide, ang = Math.atan2(dy, dx);
+    const side = m.kind === 'paws' ? (m.spread || 9) * (m.scale || 1) : 0;
+    this.marks.push({ x: this.x - dy / L * side * s, y: this.y + dx / L * side * s * 0.5, ang, s, t: 0, x0: lp.x, y0: lp.y, sway: Math.random() * 6 });
+    this._markAt = { x: this.x, y: this.y };
+  }
+  drawMarks(ctx) {
+    if (!this.marks.length) return;
+    const m = this.mark, sc = m.scale || 1;
+    for (const k of this.marks) {
+      // appear softly, stay, fade out — and stay faint right under the walker, so they never cover it
+      let a = clamp(k.t / 0.35) * clamp((6.5 - k.t) / 1.6);
+      if (this.state === 'travel') a *= clamp((dist(k.x, k.y, this.x, this.y) - 22) / 30);
+      if (a <= 0.01) continue;
+      const c = m.rgb || [92, 64, 38];
+      ctx.save();
+      if (m.kind === 'paws') { // a soft pad and four toes, pressed into the ground, pointing the way it walked
+        ctx.translate(k.x, k.y); ctx.scale(1, 0.55); ctx.rotate(k.ang + Math.PI / 2);
+        const paw = (dy, fill) => {
+          ctx.fillStyle = fill;
+          ctx.beginPath(); ctx.ellipse(0, 3 * sc + dy, 6.5 * sc, 5.5 * sc, 0, 0, Math.PI * 2); ctx.fill();
+          for (const tx of [-6.5, -2.2, 2.2, 6.5]) { ctx.beginPath(); ctx.arc(tx * sc, (Math.abs(tx) > 4 ? -4 : -6.5) * sc + dy, 2.3 * sc, 0, Math.PI * 2); ctx.fill(); }
+        };
+        paw(2.2, `rgba(255,236,200,${0.22 * a})`); // a faint lit rim, so a print shows on dark night ground too
+        paw(0, `rgba(${c[0]},${c[1]},${c[2]},${0.58 * a})`);
+      } else if (m.kind === 'feathers') { // a small feather that floats down slowly, swaying
+        const fall = Math.min(k.t, 4) * 14, sw = Math.sin(k.t * 1.6 + k.sway) * 10;
+        ctx.translate(k.x + sw, k.y + 18 + fall); ctx.rotate(Math.sin(k.t * 1.6 + k.sway) * 0.5 + 0.6);
+        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.85 * a})`;
+        ctx.beginPath(); ctx.moveTo(0, -10 * sc); ctx.quadraticCurveTo(5.5 * sc, -2 * sc, 0, 10 * sc); ctx.quadraticCurveTo(-5.5 * sc, -2 * sc, 0, -10 * sc); ctx.fill();
+        ctx.strokeStyle = `rgba(255,248,232,${0.8 * a})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -9 * sc); ctx.lineTo(0, 12 * sc); ctx.stroke();
+      } else if (m.kind === 'groove') { // a soft double line drawn in the sand
+        const nx = -Math.sin(k.ang) * 6 * sc, ny = Math.cos(k.ang) * 6 * sc * 0.6;
+        ctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.45 * a})`; ctx.lineWidth = 3.6 * sc; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(k.x0 + nx, k.y0 + ny); ctx.lineTo(k.x + nx, k.y + ny); ctx.moveTo(k.x0 - nx, k.y0 - ny); ctx.lineTo(k.x - nx, k.y - ny); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   update(dt) {
+    if (this.path) this.dropMarks(dt);
     if (this.path && this.state !== 'drag' && this.state !== 'travel') this.trailA = Math.max(0, this.trailA - dt * 1.5); // a missed or finished way fades
     if (this.state === 'drag') {
       let gx = this.px, gy = this.py;
@@ -552,9 +640,13 @@ class Draggable {
         this.y = lerp(this.fy, this.ty, k) - (this.travel.arc || 0) * Math.sin(Math.PI * k);
       }
       if (this.tk >= 1) {
-        this.x = this.tx; this.y = this.ty; this.state = 'done';
+        this.x = this.tx; this.y = this.ty;
+        if (Draggable.practice && this.path) { this.state = 'rest'; this.restT = 1.6; this.fails = 0; return; } // practice: never done, back home to try again
+        this.state = 'done';
         if (this.onArrive) this.onArrive(false);
       }
+    } else if (this.state === 'rest') {
+      if ((this.restT -= dt) <= 0) { this.state = 'return'; this.route = null; this.trail = []; }
     } else if (this.state === 'glide') {
       const k = 1 - Math.exp(-dt * 1.7);
       this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k;
@@ -670,7 +762,7 @@ class Bird {
   constructor(x, y, tx, ty, onArrive) {
     this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0; this.eyes = new Eyes(0.3);
     this.drag = new Draggable(x, y, tx, ty, {
-      snap: 170, hitR: 64, path: true, travel: { speed: 230, arc: 80 }, // flies the rest of the way, in a soft arc
+      snap: 170, hitR: 64, path: true, travel: { speed: 230, arc: 80 }, mark: { kind: 'feathers', step: 85, scale: 1.7, rgb: [236, 168, 118] }, // flies anywhere; a few feathers float down // flies the rest of the way, in a soft arc
       onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; if (onArrive) onArrive(forced); },
     });
   }

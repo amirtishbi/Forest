@@ -328,6 +328,16 @@
   }
   setInterval(() => renderPanel(false), 500);
 
+  /* practice the drawn ways (paths.html): ?practice=1 — an animal that arrives rests a moment and walks back home,
+     so the task never ends and you can draw the way again and again */
+  if (q.get('practice') && typeof Draggable !== 'undefined') {
+    Draggable.practice = true;
+    const tag = el('div', { text: '🐾 תרגול שביל — החיה חוזרת הביתה אחרי כל הגעה', style: 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,24,48,.72);color:#ffe9c4;padding:6px 14px;border-radius:14px;font:15px system-ui;pointer-events:none;direction:rtl' });
+    const back = el('a', { href: 'paths.html', text: '‹ כל החיות', style: 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,24,48,.72);color:#ffe9c4;padding:8px 16px;border-radius:14px;font:15px system-ui;text-decoration:none;direction:rtl' });
+    ['pointerdown', 'pointerup', 'touchstart'].forEach(ev => back.addEventListener(ev, e => e.stopPropagation()));
+    document.body.append(tag, back);
+  }
+
   /* opened from the dev board with a stage: ?devJump=<phase>&devTask=<task> — jumps right after "התחל" */
   const jp = q.get('devJump');
   if (jp !== null) {

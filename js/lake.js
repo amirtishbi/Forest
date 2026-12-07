@@ -514,7 +514,7 @@ class LakeGame {
     this.dad = new Critter('duck-dad', 1412, 760, 152, 126, 1); this.dad.flip = -1; this.dad.floats = true;
     this.ducklings = DUCKLINGS.map(([x, y], i) => {
       const c = new Critter('duckling', x, y, 68, 58, 1); c.floats = true; c.i = i;
-      c.drag = new Draggable(x, y, NEST[i][0], NEST[i][1], { hitR: 70, snap: 140, path: true, travel: { speed: 95 }, onArrive: f => this.ducklingHome(c, f) });
+      c.drag = new Draggable(x, y, NEST[i][0], NEST[i][1], { hitR: 70, snap: 140, path: true, travel: { speed: 95 }, zone: (x, y) => { y = clamp(y, 735, 885); return { x: clamp(x, 180 + (y - 740) * 1.1, 1480), y }; }, /* in the water only, not on the grass bank; its wake is drawn by the world */ onArrive: f => this.ducklingHome(c, f) });
       return c;
     });
     this.deer = new Critter('deer', -160, DEER_SPOT.y, 172, 226, -1);
