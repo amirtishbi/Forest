@@ -319,6 +319,7 @@ class MountainScene {
    Entities
    ============================================================ */
 /* living characters of the mountain (eyes in sprite pixels, see LIVE in entities.js; the hedgehog comes from the forest) */
+Object.assign(SPR.walk, { bear: { n: 14, m: 0.25 }, lizard: { n: 13, m: 0.4 } }); // walk cycles (AI video, 7.12.2026)
 Object.assign(LIVE, {
   rabbit: { eyes: [[91, 131, 15, 16, 1.32]], belly: 0.7 },
   lizard: { eyes: [[87, 83, 16, 16, 1.35]], belly: 0.62 },
@@ -364,7 +365,7 @@ class Critter {
     ctx.scale(this.flip * sc, sc);
     const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.go || this.still;
-    SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
     ctx.restore();
   }
 }
@@ -1061,7 +1062,8 @@ class MountainGame {
     if (this.lizT >= 0) this.lizT += dt;
     this.lizard.x = this.lizDrag.x; this.lizard.y = this.lizDrag.y;
     this.lizard.update(dt);
-    if (this.lizDrag.travelling) { this.lizard.flip = -this.lizDrag.tdir; this.lizard.still = true; this.lizard.lean = Math.sin(this.t * 10) * 0.05; }
+    const lizAnim = SPR.walkStep(this.lizard, this.lizDrag.travelling, dt);
+    if (this.lizDrag.travelling) { this.lizard.flip = -this.lizDrag.tdir; this.lizard.still = true; this.lizard.lean = lizAnim ? 0 : Math.sin(this.t * 10) * 0.05; }
     else { this.lizard.still = false; this.lizard.lean = 0; }
     this.squirrel.update(dt);
     if (this.squirrelHome) this.squirrel.scale += (0.8 - this.squirrel.scale) * (1 - Math.exp(-dt * 1.5));
@@ -1072,9 +1074,10 @@ class MountainGame {
     if (this.bearT >= 0) this.bearT += dt;
     this.bear.x = this.bearDrag.x; this.bear.y = this.bearDrag.y;
     this.bear.update(dt);
-    if (this.bearDrag.travelling) { // a slow, heavy, sleepy walk along the way the child drew
+    const bearAnim = SPR.walkStep(this.bear, this.bearDrag.travelling, dt);
+    if (this.bearDrag.travelling) { // a slow, heavy, sleepy walk along the way the child drew (painted steps when we have them)
       this.bear.flip = -this.bearDrag.tdir; this.bear.still = true;
-      this.bear.lean = Math.sin(this.t * 4.5) * 0.035; this.bear.lift = Math.abs(Math.sin(this.t * 4.5)) * 3;
+      this.bear.lean = bearAnim ? 0 : Math.sin(this.t * 4.5) * 0.035; this.bear.lift = bearAnim ? 0 : Math.abs(Math.sin(this.t * 4.5)) * 3;
     } else { this.bear.still = false; this.bear.lean = 0; if (!this.bear.go) this.bear.lift = 0; }
     this.stars.forEach(s => s.update(dt));
 

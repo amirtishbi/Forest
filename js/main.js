@@ -1,4 +1,5 @@
 'use strict';
+Object.assign(SPR.walk, { bird: { n: 9, m: 0.25 } }); // painted wing beats while it flies (from an AI video, 7.12.2026)
 /* ============================================================
    לילה טוב ליער — Goodnight Forest · game flow, input, render
    ============================================================ */

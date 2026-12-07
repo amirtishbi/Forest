@@ -278,6 +278,7 @@ class LakeScene {
    Entities
    ============================================================ */
 /* living characters of the lake (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 } }); // paddling (AI video, 7.12.2026)
 Object.assign(LIVE, {
   frog: { eyes: [[179, 60, 16, 16, 1.35], [294, 49, 10, 13, 1.4]], belly: 0.62 },
   'duck-mom': { eyes: [[302, 76, 10, 9, 1.45]], belly: 0.6 },
@@ -329,7 +330,7 @@ class Critter {
     const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.go || this.still;
     const br = still ? 0 : w.breath(this.x * 0.01, s);
-    const pair = () => SPR.drawLivePair(ctx, w, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, br, lid);
+    const pair = () => SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, br, lid);
     const N = this.neck, bend = N ? N.bend : 0;
     if (bend < 0.005) pair();
     else { // head and neck bow down as one piece around the base of the neck (in painted space, facing left)
@@ -1067,7 +1068,7 @@ class LakeGame {
     this.lilies.forEach(b => b.update(dt));
     this.ducklings.forEach(c => {
       const ox = c.x, oy = c.y;
-      c.drag.update(dt);
+      c.drag.update(dt); SPR.walkStep(c, c.drag.travelling, dt);
       c.x = c.drag.x; c.y = c.drag.y;
       c.update(dt, this.t);
       // swimming: driven by how fast the duckling really moves (under the finger or by itself)

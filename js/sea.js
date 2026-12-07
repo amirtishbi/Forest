@@ -450,6 +450,7 @@ class Shell {
 }
 
 /* living characters of the sea (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(SPR.walk, { seastar: { n: 11, m: 0.25 } }); // rippling arms while it crawls (AI video, 7.12.2026)
 Object.assign(LIVE, {
   crab: { eyes: [[219, 176, 32, 31, 1.25], [409, 173, 31, 31, 1.25]], belly: 0.6 },
   turtle: { eyes: [[149, 126, 30, 31, 1.3, [255, 243, 184]], [29, 114, 14, 22, 1.32, [255, 240, 168]]], belly: 0.6 }, // big near eye + the small far eye (both blink together)
@@ -588,17 +589,18 @@ class SeaStar {
   hit(px, py) { return dist(px, py, this.x, this.y - 30) < 60; }
   update(dt) {
     if (this.crawling) this.cph += dt * 5; // slow, steady crawl with waving arms
-    this.drag.update(dt); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
+    this.drag.update(dt); this.anim = SPR.walkStep(this, this.crawling, dt, 'seastar'); this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.wig *= Math.exp(-dt * 2); }
   draw(ctx, w) {
     const lift = this.drag.moving && !this.crawling ? 10 : 0, inPool = this.drag.done;
     ctx.save();
     ctx.translate(this.x, this.y - lift);
     if (!inPool) { ctx.fillStyle = w.col([120, 90, 60], 0.14); ctx.beginPath(); ctx.ellipse(0, lift + 2, 38, 8, 0, 0, TAU); ctx.fill(); }
-    ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig + (this.crawling ? Math.sin(this.cph) * 0.16 : 0));
-    if (this.crawling) ctx.translate(0, -Math.abs(Math.sin(this.cph)) * 5);
+    const ck = this.anim ? 0.3 : 1; // the painted arms do most of the crawl
+    ctx.rotate(Math.sin(w.t * 0.5) * 0.04 + Math.sin(this.wig * 12) * 0.08 * this.wig + (this.crawling ? Math.sin(this.cph) * 0.16 * ck : 0));
+    if (this.crawling) ctx.translate(0, -Math.abs(Math.sin(this.cph)) * 5 * ck);
     const eyes = this.eyes || (this.eyes = new Eyes(0));
     const still = this.drag.moving || this.crawling;
-    SPR.drawLivePair(ctx, w, 'seastar', 'seastar-sleep', 0, -32, 84, 76, this.sleep, still ? 0 : w.breath(2.9, this.sleep), eyes.at(w));
+    SPR.drawLivePairWalk(ctx, w, this, 'seastar', 'seastar-sleep', 0, -32, 84, 76, this.sleep, still ? 0 : w.breath(2.9, this.sleep), eyes.at(w));
     ctx.restore();
   }
 }

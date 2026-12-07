@@ -332,6 +332,7 @@ class SnowScene {
    Entities
    ============================================================ */
 /* living characters of the snow (eyes in sprite pixels, see LIVE in entities.js) */
+Object.assign(SPR.walk, { chick: { n: 10, m: 0.25 } }); // waddle (AI video, 7.12.2026)
 Object.assign(LIVE, {
   bear: { eyes: [[208, 222, 22, 20, 1.45], [372, 218, 22, 22, 1.45]], belly: 0.7 },
   penguin: { eyes: [[157, 108, 10, 12, 1.35], [280, 118, 12, 12, 1.35]], belly: 0.6 },
@@ -377,7 +378,7 @@ class Sleeper {
     // a tap = a slow blink; the owl is a night bird, only a little sleepy
     const lid = Math.max(eyes.at(w, this.name === 'owl' ? 0.6 : 1), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.state === 'walk' || (this.squeeze || 0) > 0.002; // (the hug's sine leaves a tiny squeeze behind — that's not 'still')
-    SPR.drawLivePair(ctx, w, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    SPR.drawLivePairWalk(ctx, w, this, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
     ctx.restore();
   }
 }
@@ -1159,6 +1160,7 @@ class SnowGame {
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
     this.chickDrag.update(dt); this.updateHug(dt);
     this.chick.x = this.chickDrag.x + this.hugDx; this.chick.y = this.chickDrag.y + 40;
+    const chickAnim = SPR.walkStep(this.chick, this.chickDrag.travelling, dt);
     if (this.chickDrag.travelling) { // a little waddle: rock side to side with a tiny hop on every step
       // footprints pressed into the snow, one per little step, left–right
       const fx = this.chick.x, fy = this.chickDrag.y + 40, lp = this._printAt;
@@ -1168,9 +1170,9 @@ class SnowGame {
         this.prints.push({ x: fx - dy / L * 8 * s, y: fy + dx / L * 4 * s, ang: Math.atan2(dy, dx), a: 0 });
         this._printAt = { x: fx, y: fy };
       }
-      const ph = this.t * 9;
-      this.chick.lean = Math.sin(ph) * 0.12;
-      this.chick.y -= Math.abs(Math.sin(ph)) * 4;
+      const ph = this.t * 9, kk = chickAnim ? 0.25 : 1; // the painted waddle does most of it
+      this.chick.lean = Math.sin(ph) * 0.12 * kk;
+      this.chick.y -= Math.abs(Math.sin(ph)) * 4 * kk;
     } else if (this.hugT < 0) this.chick.lean = 0;
     this.prints.forEach(p => { p.a = Math.min(1, p.a + dt * 2.5); });
     this.scarf.drag.tx = 1012 + this.hugDx; this.scarf.drag.ty = 818;

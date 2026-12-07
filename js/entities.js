@@ -341,6 +341,55 @@ function liveView(g) {
   };
 }
 
+/* ---------- walk cycles from short AI videos (7.12.2026) ----------
+   A horizontal strip "<name>-walk.webp" of n frames; each frame is the sprite's own box padded by m on every side,
+   so the frame sits exactly where the sprite sits. Played while the animal travels, cross-faded in and out. */
+SPR.walk = {}; // name → { n, m, fps }
+SPR.hasWalk = function (name) { return !!(this.walk[name] && this.img[name + '-walk']); };
+/** call from update(): keeps o.walkT (seconds walking) and o.walkK (0 = still sprite … 1 = walk frames) */
+SPR.walkStep = function (o, on, dt, name) {
+  const has = this.hasWalk(name || o.name);
+  o.walkT = on ? (o.walkT || 0) + dt : 0;
+  o.walkK = clamp((o.walkK || 0) + ((on && has ? 1 : -1) * dt) / 0.25);
+  return has;
+};
+SPR._walkOff = null;
+/** draws walk frame (t seconds in) in the same box as SPR.draw/drawLive, with alpha k and the night tint */
+SPR.drawWalk = function (ctx, w, name, t, cx, cy, wd, ht, k = 1) {
+  const meta = this.walk[name], sheet = this.img[name + '-walk'], im = this.img[name];
+  if (!meta || !sheet || !im || k <= 0.01) return false;
+  const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
+  const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = meta.m;
+  const fw = sheet.width / meta.n, fh = sheet.height;
+  const i = Math.floor(t * (meta.fps || 12)) % meta.n;
+  let src = sheet, sx = i * fw;
+  if (w && w.tint) { // tint just this frame (a tinted copy of the whole strip per tint step would eat memory)
+    const e = this.depth[name] || this.depth.default;
+    const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
+    const off = this._walkOff || (this._walkOff = document.createElement('canvas'));
+    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
+    const g = off.getContext('2d');
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
+    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'source-over';
+    src = off; sx = 0;
+  }
+  ctx.save(); ctx.globalAlpha *= k;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, sx, 0, fw, fh, x0 - m * dw, y0 - m * dh, dw * (1 + 2 * m), dh * (1 + 2 * m));
+  ctx.restore();
+  return true;
+};
+/** the still (breathing) sprite cross-faded with the walk frames — drop-in for SPR.drawLivePair */
+SPR.drawLivePairWalk = function (ctx, w, o, name, sleepName, cx, cy, wd, ht, s, v, lid) {
+  const wk = o.walkK || 0;
+  if (wk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - wk; this.drawLivePair(ctx, w, name, sleepName, cx, cy, wd, ht, s, v, lid); ctx.restore(); }
+  if (wk > 0.01) this.drawWalk(ctx, w, name, o.walkT || 0, cx, cy, wd, ht, wk);
+  return true;
+};
+
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {
   constructor(seed = 0) { this.t = 0; this.next = 1.5 + seed * 1.3; this.b = -1; this.dur = 0.2; this.lid = 0; }
@@ -768,7 +817,7 @@ class Bird {
   }
   get pos() { return { x: this.drag.x, y: this.drag.y }; }
   update(dt, w) {
-    this.drag.update(dt);
+    this.drag.update(dt); SPR.walkStep(this, this.drag.travelling, dt, 'bird');
     if (this.drag.moving) this.flap += dt * (this.drag.travelling ? 22 : 16);
     if (this.inNest) this.nestT += dt;
     const s = (this.inNest && this.nestT > 2.5) || w.dream ? 1 : 0;
@@ -786,8 +835,10 @@ class Bird {
       ctx.save();
       ctx.translate(d.x, d.y + bob);
       ctx.rotate(d.tdir * (-0.12 + 0.22 * d.tk)); // nose up as it rises, down as it lands
-      ctx.scale((d.tdir < 0 ? -1 : 1) * (1 + 0.05 * beat), 1 - 0.09 * beat); // always faces where it flies (the drawing faces right)
-      SPR.drawLive(ctx, w, 'bird', 0, 0, 90, 70, 0, lid);
+      const wk = this.walkK || 0, sq = 1 - wk; // the painted wing beats replace the squash
+      ctx.scale((d.tdir < 0 ? -1 : 1) * (1 + 0.05 * beat * sq), 1 - 0.09 * beat * sq); // always faces where it flies (the drawing faces right)
+      if (wk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - wk; SPR.drawLive(ctx, w, 'bird', 0, 0, 90, 70, 0, lid); ctx.restore(); }
+      if (wk > 0.01) SPR.drawWalk(ctx, w, 'bird', this.walkT || 0, 0, 0, 90, 70, wk);
       ctx.restore();
       return;
     }
