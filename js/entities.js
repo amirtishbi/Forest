@@ -1075,7 +1075,8 @@ class Basket {
   }
   drawFront(ctx, w) {
     const { x, y } = this;
-    if (SPR.has('basket')) return;
+    // the front wall and rim painted again over the berries inside, so they sit IN the basket (7.12.2026)
+    if (SPR.has('basket')) { SPR.draw(ctx, w, 'basket-front', x, y - 5, 110, 80); return; }
     ctx.fillStyle = w.col([176, 124, 72]);
     ctx.beginPath();
     ctx.moveTo(x - 48, y - 10); ctx.lineTo(x + 48, y - 10);
@@ -1111,14 +1112,20 @@ class BerryBush {
 
 class Berry {
   constructor(x, y, tx, ty, onArrive) {
-    this.drag = new Draggable(x, y, tx, ty, { snap: 130, hitR: 52, onArrive });
-    this.ph = Math.random() * TAU;
+    this.drag = new Draggable(x, y, tx, ty, { snap: 130, hitR: 52, onArrive: f => { this.landT = f ? 9 : 0; if (onArrive) onArrive(f); } });
+    this.ph = Math.random() * TAU; this.landT = 9;
   }
   get placed() { return this.drag.done; }
-  update(dt) { this.drag.update(dt); }
+  /** coming down into the basket: drawn between its back and its front wall, so it drops in behind the rim */
+  get inBasket() { const d = this.drag; return d.done || (d.state === 'fly' && d.tk > 0.5) || d.state === 'glide'; }
+  update(dt) { this.drag.update(dt); this.landT += dt; }
   draw(ctx, w) {
-    const { x, y } = this.drag;
-    if (SPR.draw(ctx, w, 'berry', x, y, 36, 36)) return;
+    const d = this.drag;
+    let { x, y } = d;
+    // a little smaller inside the basket, so three fit; the size eases down on the way in
+    const s = d.done ? 30 : d.state === 'fly' ? 36 - 6 * ease(d.tk) : d.state === 'glide' ? 30 + 6 * clamp(dist(x, y, d.tx, d.ty) / 80) : 36;
+    if (this.landT < 0.4) y -= Math.sin(Math.PI * this.landT / 0.4) * 5; // one small bounce as it lands
+    if (SPR.draw(ctx, w, 'berry', x, y, s, s)) return;
     ctx.strokeStyle = w.col([80, 110, 50]); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 3, y - 19); ctx.stroke();
     ctx.fillStyle = w.col([222, 62, 88]);

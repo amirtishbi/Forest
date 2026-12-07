@@ -106,9 +106,9 @@ class Game {
     this.berryBush = new BerryBush(390, 735);
     const berryDone = i => f => { if (!f) { A.play('seq-berries', i); this.particles.sparkles(700, 790, 8, [255, 170, 190]); } };
     this.berries = [
-      new Berry(358, 706, 683, 790, berryDone(0)),
-      new Berry(398, 684, 700, 784, berryDone(1)),
-      new Berry(428, 714, 717, 790, berryDone(2)),
+      new Berry(358, 706, 686, 797, berryDone(0)), // inside the basket, behind the front rim
+      new Berry(398, 684, 714, 797, berryDone(1)),
+      new Berry(428, 714, 700, 789, berryDone(2)), // the last one sits on top of the other two
     ];
     this.hedgehog = new Hedgehog(560, 842);
     this.leaf = new LeafBlanket(300, 858, 520, 808, f => {
@@ -728,10 +728,10 @@ class Game {
     this.flowers.forEach(f => f.draw(ctx, w));
     this.bunny.draw(ctx, w); // in front of the bushes so the hops are always visible
     this.basket.drawBack(ctx, w);
-    this.berries.forEach(b => { if (b.placed) b.draw(ctx, w); });
+    this.berries.forEach(b => { if (b.inBasket) b.draw(ctx, w); });
     this.basket.drawFront(ctx, w);
     this.leaf.draw(ctx, w);
-    this.berries.forEach(b => { if (!b.placed) b.draw(ctx, w); });
+    this.berries.forEach(b => { if (!b.inBasket) b.draw(ctx, w); });
     this.bird.draw(ctx, w);
     this.bird.drag.drawTrail(ctx); // the way the child draws for the bird
     this.nest.drawFront(ctx, w);
