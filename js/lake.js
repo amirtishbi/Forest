@@ -278,11 +278,13 @@ class LakeScene {
    Entities
    ============================================================ */
 /* living characters of the lake (eyes in sprite pixels, see LIVE in entities.js) */
-Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 } }); // paddling (AI video, 7.12.2026)
+Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 }, frog: { n: 24, m: 0.7 } }); // paddling; the frog's one real jump (AI video, 7.12.2026)
+const FROG_LEAP = [0.22, 0.62]; // the part of the painted jump where the frog is really in the air (it travels only then)
 /* painted one-shot clips for the lake (AI video → frames, 7.12.2026) — see CLIPS in entities.js */
 Object.assign(CLIPS, {
   'deer-drink': { base: 'deer', n: 41, m: 0.25, fps: 8 }, // bows to the water, sips, lifts her head again
   'deer-nap': { base: 'deer', n: 41, m: 0.25, fps: 8, sleep: true },
+  'frog-nap': { base: 'frog', n: 41, m: 0.25, fps: 8, sleep: true },
   'duck-mom-nap': { base: 'duck-mom', n: 41, m: 0.25, fps: 8, sleep: true },
   'duck-dad-nap': { base: 'duck-dad', n: 41, m: 0.25, fps: 8, sleep: true },
   'duckling-nap': { base: 'duckling', n: 41, m: 0.25, fps: 8, sleep: true },
@@ -290,7 +292,7 @@ Object.assign(CLIPS, {
 /** start a falling-asleep clip, or doze off the old way when its frames aren't there */
 function napOrDoze(c, name) { if (c.sleep > 0.5 || c.clip) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
 Object.assign(LIVE, {
-  frog: { eyes: [[179, 60, 16, 16, 1.35], [294, 49, 10, 13, 1.4]], belly: 0.62 },
+  frog: { eyes: [[273, 55, 17, 18, 1.4], [372, 41, 10, 13, 1.45]], belly: 0.6 }, // the new side-view frog (7.12.2026)
   'duck-mom': { eyes: [[302, 76, 10, 9, 1.45]], belly: 0.6 },
   'duck-dad': { eyes: [[310, 88, 9, 10, 1.45]], belly: 0.6 },
   duckling: { eyes: [[166, 74, 7, 8, 1.5]], belly: 0.6 },
@@ -321,12 +323,23 @@ class Critter {
     this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2);
     this.bob = this.floats ? Math.sin(t * 1.1 + this.x * 0.01) * 2.5 : 0;
     const m = this.go;
+    const painted = this.hopPaint && SPR.hasWalk(this.name);
     if (m) {
       m.k = Math.min(1, m.k + dt / m.dur);
-      const e = smoothWalk(m.k);
-      this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
-      this.lift = m.hops ? Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h : 0;
+      if (painted) { // one painted jump per move, frame by frame: crouch, leap (it travels only in the air), land, settle
+        const kl = clamp((m.k - FROG_LEAP[0]) / (FROG_LEAP[1] - FROG_LEAP[0])), e = ease(kl);
+        this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
+        this.lift = Math.sin(Math.PI * kl) * m.h * 0.3; // the painting carries most of the jump
+      } else {
+        const e = smoothWalk(m.k);
+        this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
+        this.lift = m.hops ? Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h : 0;
+      }
       if (m.k >= 1) { this.go = null; this.lift = 0; if (m.done) m.done(this); }
+    }
+    if (this.hopPaint) {
+      SPR.walkStep(this, !!this.go, dt);
+      if (this.go && painted) this.walkT = Math.min(0.999, this.go.k) * SPR.walk[this.name].n / 12;
     }
   }
   draw(ctx, w, shadow = true, a = 1) {
@@ -565,8 +578,8 @@ class LakeGame {
     this.ripples = new Ripples();
     this.lilies = LILIES.map(([x, y, i]) => new Lily(x, y, i));
     this.pad = { x: 340, y: 704 };
-    this.frog = new Critter('frog', this.pad.x, this.pad.y + 4, 105, 107, 1);
-    this.frog.floats = false;
+    this.frog = new Critter('frog', this.pad.x, this.pad.y + 4, 140, 103, 1); // side view, facing right (7.12.2026)
+    this.frog.floats = false; this.frog.hopPaint = true;
     this.mom = new Critter('duck-mom', 1262, 750, 152, 120, 1); this.mom.flip = -1; this.mom.floats = true;
     this.dad = new Critter('duck-dad', 1412, 760, 152, 126, 1); this.dad.flip = -1; this.dad.floats = true;
     this.ducklings = DUCKLINGS.map(([x, y], i) => {
@@ -617,7 +630,7 @@ class LakeGame {
         g.particles.sparkles(b.x, b.y - 40, 10, [255, 206, 222], 40);
         g.particles.petals(b.x, b.y - 40, [255, 220, 230]);
         // the frog hops over and sits on the open flower's pad
-        setTimeout(() => F().moveTo(b.x + 34, b.y + 2, 1.3, 1, 90, f => {
+        setTimeout(() => F().moveTo(b.x + 34, b.y + 2, 1.7, 1, 90, f => {
           f.wig = 0.5; f.lily = b;
           g.ripples.add(f.x, f.y + 4, 2, 0.6);
           if (n === 1 && !saidMid) { saidMid = true; g.narrate(3, 'prompt'); }
@@ -941,7 +954,8 @@ class LakeGame {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
     this.napQueue = null;
-    [this.frog, this.mom, this.dad, this.fish, ...this.ducklings].forEach(c => { if (!c.clip) c.sleepTarget = 1; });
+    [this.mom, this.dad, this.fish, ...this.ducklings].forEach(c => { if (!c.clip) c.sleepTarget = 1; });
+    napOrDoze(this.frog, 'frog-nap'); // the frog nods off on its lily
     if (this.deer.shown) napOrDoze(this.deer, 'deer-nap'); else this.deer.sleepTarget = 1; // she nods off where she stands
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
@@ -1107,7 +1121,7 @@ class LakeGame {
       const s = this.t - this.stirAt, F = this.frog;
       if (s > 0.4 && !this._stir1) {
         this._stir1 = true;
-        F.moveTo(F.x + 1, F.y, 0.9, 1, 90, f => { this.splash(f.x, f.y, 1.2); });
+        F.moveTo(F.x + 1, F.y, 1.3, 1, 90, f => { this.splash(f.x, f.y, 1.2); });
         this.audio.play('stir');
       }
       if (s > 1.5 && !this._stir2) { this._stir2 = true; this.fishLeap = { k: 0, x0: 640, x1: 920, y: 806, h: 150 }; this.splash(640, 806, 1); }
