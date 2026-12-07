@@ -330,7 +330,18 @@
 
   /* practice the drawn ways (paths.html): ?practice=1 — an animal that arrives rests a moment and walks back home,
      so the task never ends and you can draw the way again and again */
-  if (q.get('practice') && typeof Draggable !== 'undefined') {
+  const practice = !!q.get('practice') && typeof Draggable !== 'undefined';
+  /* practice: no narration at all — straight to the task, glowing and waiting for the finger */
+  function practiceJump(g, p, i) {
+    g.narrate = function () { this.narrUntil = 0; };
+    stopVoice();
+    g.jumpTo(p);
+    for (let j = 0; j < i; j++) g.tasks[p][j].force();
+    g.taskIdx = i; g.openSaid = true; g.narrUntil = 0;
+    const t = g.curTask(); if (t) t._said = true;
+    g.setState('active');
+  }
+  if (practice) {
     Draggable.practice = true;
     const tag = el('div', { text: '🐾 תרגול שביל — החיה חוזרת הביתה אחרי כל הגעה', style: 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,24,48,.72);color:#ffe9c4;padding:6px 14px;border-radius:14px;font:15px system-ui;pointer-events:none;direction:rtl' });
     const back = el('a', { href: 'paths.html', text: '‹ כל החיות', style: 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,24,48,.72);color:#ffe9c4;padding:8px 16px;border-radius:14px;font:15px system-ui;text-decoration:none;direction:rtl' });
@@ -344,7 +355,7 @@
     const jt = +(q.get('devTask') || 0);
     const iv = setInterval(() => {
       const g = window.__game;
-      if (g && g.running) { clearInterval(iv); setTimeout(() => (jt > 0 || +jp < 3 && q.get('devTask') !== null ? jumpTask(+jp, jt) : jumpPhase(+jp)), 400); }
+      if (g && g.running) { clearInterval(iv); setTimeout(() => (practice ? practiceJump(g, +jp, jt) : jt > 0 || +jp < 3 && q.get('devTask') !== null ? jumpTask(+jp, jt) : jumpPhase(+jp)), practice ? 0 : 400); }
     }, 200);
     toast(`לחצו "התחל" — ונקפוץ ל${phaseName(+jp)}`);
   }
