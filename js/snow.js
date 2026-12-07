@@ -333,6 +333,17 @@ class SnowScene {
    ============================================================ */
 /* living characters of the snow (eyes in sprite pixels, see LIVE in entities.js) */
 Object.assign(SPR.walk, { chick: { n: 10, m: 0.25 } }); // waddle (AI video, 7.12.2026)
+Object.assign(SPR.walk, { penguin: { n: 7, m: 0.25 }, seal: { n: 13, m: 0.4 } }); // penguins waddle to the huddle, the seal galumphs (AI video, 7.12.2026 — snow ALL IN)
+/* painted one-shot clips for the snow (AI video → frames, 7.12.2026) — see CLIPS in entities.js */
+Object.assign(CLIPS, {
+  'penguin-nap': { base: 'penguin', n: 41, m: 0.25, fps: 8, sleep: true }, // the 5 in the huddle + mom
+  'seal-nap': { base: 'seal', n: 41, m: 0.25, fps: 8, sleep: true },
+  'bear-nap': { base: 'bear', n: 41, m: 0.5, fps: 8, sleep: true }, // ends curled up (the sleep painting is wider: bigger margin)
+  'chick-nap': { base: 'chick', n: 41, m: 0.25, fps: 8, sleep: true },
+  'owl-fluff': { base: 'owl', n: 41, m: 0.25, fps: 12 }, // a tap: fluffs up and blinks
+});
+/** start a falling-asleep clip, or doze off the old way when its frames aren't there */
+function napOrDoze(c, name) { if (c.sleep > 0.97 || (c.clip && !c.clip.ended)) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
 Object.assign(LIVE, {
   bear: { eyes: [[208, 222, 22, 20, 1.45], [372, 218, 22, 22, 1.45]], belly: 0.7 },
   penguin: { eyes: [[157, 108, 10, 12, 1.35], [280, 118, 12, 12, 1.35]], belly: 0.6 },
@@ -347,7 +358,7 @@ class Bear {
   get pos() { return { x: this.x - 10, y: this.y - (this.sleep > 0.5 ? 80 : 130) }; }
   get nose() { return { x: this.x - 2, y: this.y - 82 }; }
   hit(px, py) { return dist(px, py, this.x, this.y - 70) < 85; }
-  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.5)); this.wig *= Math.exp(-dt * 2); }
+  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.5)); this.wig *= Math.exp(-dt * 2); clipTick(this, dt); }
   draw(ctx, w, breath) {
     snowShadow(ctx, w, this.x, this.y - 2, 78, 10);
     ctx.save();
@@ -355,7 +366,8 @@ class Bear {
     ctx.rotate(Math.sin(this.wig * 10) * 0.04 * this.wig);
     const eyes = this.eyes || (this.eyes = new Eyes(0.2));
     const v = 0.065 * (2 * (breath || 0) - 1); // the bear is the breathing teacher: always the breathing-exercise rhythm
-    SPR.drawLivePair(ctx, w, 'bear', 'bear-sleep', 0, -72, 140, 150, this.sleep, v, eyes.at(w), 210, 112, 18, -55);
+    const lid = eyes.at(w);
+    drawWithClip(ctx, w, this, 0, -72, 140, 150, () => SPR.drawLivePair(ctx, w, 'bear', 'bear-sleep', 0, -72, 140, 150, this.sleep, v, lid, 210, 112, 18, -55));
     ctx.restore();
   }
 }
@@ -366,7 +378,7 @@ class Sleeper {
   get pos() { return { x: this.x, y: this.y - this.ht * 0.85 }; }
   hit(px, py) { return dist(px, py, this.x, this.y - this.ht * 0.5) < Math.max(50, this.ht * 0.55); }
   blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
-  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2); }
+  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2); clipTick(this, dt); }
   draw(ctx, w, shadow = true) {
     const s = this.sleep;
     if (shadow) snowShadow(ctx, w, this.x, this.y - 2, this.wd * 0.38, 7);
@@ -378,7 +390,8 @@ class Sleeper {
     // a tap = a slow blink; the owl is a night bird, only a little sleepy
     const lid = Math.max(eyes.at(w, this.name === 'owl' ? 0.6 : 1), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.state === 'walk' || (this.squeeze || 0) > 0.002; // (the hug's sine leaves a tiny squeeze behind — that's not 'still')
-    SPR.drawLivePairWalk(ctx, w, this, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, still ? 0 : w.breath(this.x * 0.01, s), lid);
+    const v = still || this.clip ? 0 : w.breath(this.x * 0.01, s);
+    drawWithClip(ctx, w, this, 0, -this.ht / 2, this.wd, this.ht, () => SPR.drawLivePairWalk(ctx, w, this, this.name, sl, 0, -this.ht / 2, this.wd, this.ht, s, v, lid));
     ctx.restore();
   }
 }
@@ -392,6 +405,7 @@ class Waddler extends Sleeper {
   force() { this.state = 'home'; this.k = 1; this.x = this.tx; this.y = this.ty; }
   update(dt) {
     super.update(dt);
+    SPR.walkStep(this, this.state === 'walk', dt);
     if (this.state === 'walk') {
       this.k = Math.min(1, this.k + dt / 4.5);
       const e = ease(this.k);
@@ -400,9 +414,9 @@ class Waddler extends Sleeper {
     }
   }
   draw(ctx, w) {
-    const walking = this.state === 'walk';
-    const sway = walking ? Math.sin(w.t * 9 + this.i) * 0.09 : Math.sin(w.t * 0.8 + this.i) * 0.015;
-    const hop = walking ? Math.abs(Math.sin(w.t * 9 + this.i)) * 4 : 0;
+    const walking = this.state === 'walk', painted = SPR.hasWalk('penguin'); // with the painted waddle the code rock is only a whisper
+    const sway = walking ? Math.sin(w.t * 9 + this.i) * (painted ? 0.02 : 0.09) : Math.sin(w.t * 0.8 + this.i) * 0.015;
+    const hop = walking && !painted ? Math.abs(Math.sin(w.t * 9 + this.i)) * 4 : 0;
     snowShadow(ctx, w, this.x, this.y - 2, 26, 6);
     ctx.save(); ctx.translate(this.x, this.y - hop); ctx.rotate(sway); ctx.translate(-this.x, -this.y);
     super.draw(ctx, w, false);
@@ -768,11 +782,12 @@ class SnowGame {
         if (m && !m.arrived) {
           m.k = Math.min(1, m.k + dt / 3.2);
           const e = ease(m.k), ph = m.k * Math.PI * 7;
-          S.x = lerp(m.x0, m.x1, e); S.y = lerp(m.y0, m.y1, e) - Math.abs(Math.sin(ph)) * 7 * (1 - m.k);
-          S.squeeze = Math.sin(ph) * 0.07 * (1 - m.k); S.state = 'walk';
+          const pk = SPR.hasWalk('seal') ? 0.25 : 1; // the painted galumph carries the motion; the code hop stays as a hint
+          S.x = lerp(m.x0, m.x1, e); S.y = lerp(m.y0, m.y1, e) - Math.abs(Math.sin(ph)) * 7 * (1 - m.k) * pk;
+          S.squeeze = Math.sin(ph) * 0.07 * (1 - m.k) * pk; S.state = 'walk';
           if (m.k >= 1) {
             m.arrived = true; S.squeeze = 0; S.state = null; S.y = m.y1;
-            S.sleepTarget = 1; g.audio.play('burrow');
+            napOrDoze(S, 'seal-nap'); g.audio.play('burrow');
             g.particles.ring(S.x, S.y - 6, [235, 240, 255], 12, 60, 2, 1.6);
             g.particles.sparkles(S.x, S.y - 40, 10, [230, 236, 255]);
             setTimeout(() => { sealDone = true; }, 1200);
@@ -981,9 +996,10 @@ class SnowGame {
   enterDream(dur) {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
-    this.bear.sleepTarget = 1; this.chick.sleepTarget = 1; this.seal.sleepTarget = 1; this.mom.sleepTarget = 1;
+    // everyone falls asleep one after another (painted clips, ~2 s apart so only 2–3 run at once)
+    const order = [[this.bear, 'bear-nap'], [this.chick, 'chick-nap'], [this.mom, 'penguin-nap'], ...this.huddle.map(p => [p, 'penguin-nap']), [this.seal, 'seal-nap']];
+    this.napQueue = order.map(([c, n], i) => [this.t + 0.6 + i * 2, c, n]);
     this.snowman.sleepTarget = 1; this.owl.sleepTarget = 1;
-    this.huddle.forEach(p => { p.sleepTarget = 1; });
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
@@ -1056,7 +1072,7 @@ class SnowGame {
     if (task && !task.spent && taskDown(task, p)) { this.activeTask = task; this.lastAct = this.t; task._acted = true; return; }
     // little surprises
     if (dist(p.x, p.y, this.branchPos.x, this.branchPos.y) < 120 && this.branchShake < 0.2) { this.shakeBranch(); return; }
-    if (this.owl.hit(p.x, p.y) && this.phaseF < 2.9) { if (this.owl.blink()) this.particles.sparkles(this.owl.x, this.owl.y - 40, 4, [255, 245, 225], 20); return; }
+    if (this.owl.hit(p.x, p.y) && this.phaseF < 2.9) { const O = this.owl; if (!O.clip && (clipStart(O, 'owl-fluff') || O.blink())) this.particles.sparkles(O.x, O.y - 40, 4, [255, 245, 225], 20); return; }
     if (dist(p.x, p.y, this.fox.x, this.fox.y - 30) < 50 && this.fox.wig < 0.2) { this.fox.wig = 1; this.audio.play('flake', 0, 0.6, 'surprise'); this.particles.sparkles(this.fox.x, this.fox.y - 40, 6, [255, 236, 210], 25); return; }
     if (this.hare.on && dist(p.x, p.y, this.hare.x, this.hare.y - 30) < 60) { this.hare.stop = 3; this.audio.play('flake', 1, 0.6, 'surprise'); this.particles.sparkles(this.hare.x, this.hare.y - 40, 6, [255, 240, 230], 25); return; }
     if (this.bear.hit(p.x, p.y) && this.t - (this._bearAt || -9) > 2.5) { this._bearAt = this.t; this.bear.wig = 1; this.audio.play('huddle', 2, 0.6, 'surprise'); this.particles.sparkles(this.bear.x, this.bear.y - 120, 6, [255, 244, 230], 30); return; }
@@ -1163,7 +1179,9 @@ class SnowGame {
     this._prevBreath = this.breath;
 
     S.updateFlakes(dt, w, this.dreamAmt > 0.5 ? 1 : this.calm, this.touchGlow);
+    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, c, n]) => (this.t >= at ? (napOrDoze(c, n), false) : true));
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
+    SPR.walkStep(this.seal, this.seal.state === 'walk', dt); // the painted galumph while it goes to the penguins
     this.chickDrag.update(dt); this.updateHug(dt);
     this.chick.x = this.chickDrag.x + this.hugDx; this.chick.y = this.chickDrag.y + 40;
     const chickAnim = SPR.walkStep(this.chick, this.chickDrag.travelling, dt);
@@ -1276,10 +1294,16 @@ class SnowGame {
     ctx.save(); ctx.translate(this.fox.x, this.fox.y - Math.abs(Math.sin(this.fox.wig * 8)) * 10 * this.fox.wig);
     SPR.draw(ctx, w, 'fox', 0, -30, 56, 60); ctx.restore();
     // pines
-    SPR.draw(ctx, w, 'pine', 70, 700 - 190, 280, 380);
-    SPR.draw(ctx, w, 'pine', 1590, 690 - 200, 300, 400);
-    SPR.draw(ctx, w, 'pine', 640, 560 - 70, 100, 140);
-    this.owl.draw(ctx, w, false);
+    // the pines lean softly in the breeze (skewed from the foot of the trunk), a little more while the snow is still wild (7.12.2026)
+    const wind = 0.45 + 0.55 * (1 - clamp(this.calm || 0));
+    const pine = (x, foot, wd, ht) => {
+      const sk = (Math.sin(this.t * 0.7 + x * 0.013) * 0.016 + Math.sin(this.t * 1.6 + x * 0.007) * 0.005) * wind;
+      if (x === 70) this._pineSk = sk; // the owl sits in this tree: it sways with it
+      ctx.save(); ctx.translate(x, foot); ctx.transform(1, 0, -sk, 1, 0, 0); ctx.translate(-x, -foot);
+      SPR.draw(ctx, w, 'pine', x, foot - ht / 2, wd, ht); ctx.restore();
+    };
+    pine(70, 700, 280, 380); pine(1590, 690, 300, 400); pine(640, 560, 100, 140);
+    { const dx = -(this._pineSk || 0) * (this.owl.y - 700); ctx.save(); ctx.translate(dx, 0); this.owl.draw(ctx, w, false); ctx.restore(); }
     SPR.draw(ctx, w, 'cave', 1430, 770 - 115, 360, 230);
 
     // pressed into the snow: the chick's footprints (the drawn way of light is drawn above, after the characters)

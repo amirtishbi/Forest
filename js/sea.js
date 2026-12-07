@@ -451,6 +451,25 @@ class Shell {
 
 /* living characters of the sea (eyes in sprite pixels, see LIVE in entities.js) */
 Object.assign(SPR.walk, { seastar: { n: 11, m: 0.25 } }); // rippling arms while it crawls (AI video, 7.12.2026)
+// sea ALL IN (7.12.2026): the crab scuttles, the turtle paddles, the seagull flaps across the sunset
+Object.assign(SPR.walk, { crab: { n: 9, m: 0.25 }, turtle: { n: 28, m: 0.25 }, 'seagull-fly': { n: 10, m: 0.5 } });
+Object.assign(CLIPS, {
+  'crab-nap': { base: 'crab', n: 41, m: 0.25, fps: 8, sleep: true },
+  'turtle-nap': { base: 'turtle', n: 41, m: 0.25, fps: 8, sleep: true },
+  'seagull-nap': { base: 'seagull', n: 41, m: 0.25, fps: 8, sleep: true },
+});
+/** the jumping fish (painted facing right, tail on the left): the tail half flicks while the head stays still (7.12.2026) */
+function fishTailDraw(ctx, w, name, cx, cy, wd, ht, ph, amp) {
+  const N = 10, left = cx - wd / 2;
+  for (let i = 0; i < N; i++) {
+    const x0 = left + wd * i / N, u = 1 - (i + 0.5) / N, k = Math.max(0, (u - 0.45) / 0.55);
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, cy - ht, wd / N + 0.6, ht * 2); ctx.clip();
+    ctx.translate(0, Math.sin(ph - u * 2) * amp * k * k);
+    SPR.draw(ctx, w, name, cx, cy, wd, ht); ctx.restore();
+  }
+}
+/** start a falling-asleep clip, or doze off the old way when its frames aren't there */
+function napOrDoze(c, name) { if (c.sleep > 0.97 || (c.clip && !c.clip.ended)) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
 Object.assign(LIVE, {
   crab: { eyes: [[219, 176, 32, 31, 1.25], [409, 173, 31, 31, 1.25]], belly: 0.6 },
   turtle: { eyes: [[149, 126, 30, 31, 1.3, [255, 243, 184]], [29, 114, 14, 22, 1.32, [255, 240, 168]]], belly: 0.6 }, // big near eye + the small far eye (both blink together)
@@ -472,15 +491,18 @@ class Crab {
       if (m.k >= 1) { this.walk = null; if (m.done) m.done(); }
     }
     this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.8));
+    SPR.walkStep(this, !!this.walk, dt, 'crab');
+    clipTick(this, dt);
   }
   draw(ctx, w) {
-    const b = this.walk ? Math.abs(Math.sin(this.ph)) * 3 : Math.sin(w.t * TAU / 8) * 1.5 * (1 - this.sleep);
+    const b = this.walk ? Math.abs(Math.sin(this.ph)) * (SPR.hasWalk('crab') ? 0.8 : 3) : Math.sin(w.t * TAU / 8) * 1.5 * (1 - this.sleep);
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.fillStyle = w.col([120, 90, 60], 0.14);
     ctx.beginPath(); ctx.ellipse(0, 0, 40, 8, 0, 0, TAU); ctx.fill();
     const eyes = this.eyes || (this.eyes = new Eyes(0.4));
-    SPR.drawLivePair(ctx, w, 'crab', 'crab-sleep', 0, -30 - b, 96, 60, this.sleep, this.walk ? 0 : w.breath(0.5, this.sleep), eyes.at(w), 96, 60, 0, -30);
+    const lid = eyes.at(w), v = this.walk || this.clip ? 0 : w.breath(0.5, this.sleep);
+    drawWithClip(ctx, w, this, 0, -30 - b, 96, 60, () => SPR.drawLivePairWalk(ctx, w, this, 'crab', 'crab-sleep', 0, -30 - b, 96, 60, this.sleep, v, lid));
     ctx.restore();
   }
 }
@@ -505,6 +527,8 @@ class Turtle {
       this.y = 640 + Math.sin(w.t * 0.12) * 18;
     }
     this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.5));
+    SPR.walkStep(this, this.sleep < 0.5 && !this.clip, dt, 'turtle'); // paddles all the time while awake
+    clipTick(this, dt);
     this.bob = Math.sin(w.t * 1.1) * 3 * (0.4 + rock);
     this.wig *= Math.exp(-dt * 2);
   }
@@ -520,7 +544,8 @@ class Turtle {
     ctx.rotate(Math.sin(this.wig * 10) * 0.05 * this.wig);
     ctx.scale(-this.dir, 1); // the painting looks left
     const eyes = this.eyes || (this.eyes = new Eyes(1.1));
-    SPR.drawLivePair(ctx, w, 'turtle', 'turtle-sleep', 0, -28, 150, 72, this.sleep, w.breath(1.7, this.sleep), eyes.at(w));
+    const lid = eyes.at(w), v = this.clip ? 0 : w.breath(1.7, this.sleep);
+    drawWithClip(ctx, w, this, 0, -28, 150, 72, () => SPR.drawLivePairWalk(ctx, w, this, 'turtle', 'turtle-sleep', 0, -28, 150, 72, this.sleep, v, lid));
     ctx.restore();
     // a soft waterline across the body, so the turtle reads as swimming IN the sea (not hovering over it)
     ctx.save();
@@ -662,13 +687,13 @@ class Seagull {
   get pos() { return { x: this.x, y: this.y - 40 }; }
   hit(px, py) { return dist(px, py, this.x, this.y - 25) < 45; }
   blink() { if (this.blinkT > 0) return false; this.blinkT = 0.5; return true; }
-  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); }
+  update(dt) { this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6)); this.blinkT = Math.max(0, this.blinkT - dt); clipTick(this, dt); }
   draw(ctx, w) {
     const s = this.sleep;
     const eyes = this.eyes || (this.eyes = new Eyes(0.8));
     const lid = Math.max(eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0); // a tap = a slow blink
     ctx.save(); ctx.translate(this.x, this.y);
-    SPR.drawLivePair(ctx, w, 'seagull', 'seagull-sleep', 0, -24, 56, 50, s, w.breath(4.1, s), lid);
+    drawWithClip(ctx, w, this, 0, -24, 56, 50, () => SPR.drawLivePair(ctx, w, 'seagull', 'seagull-sleep', 0, -24, 56, 50, s, this.clip ? 0 : w.breath(4.1, s), lid));
     ctx.restore();
   }
 }
@@ -887,7 +912,7 @@ class SeaGame {
         if (n < g.shells.length) g.crab.walkTo(s.x + 45, s.y + 26);
         else if (!crabGo) {
           crabGo = true;
-          g.crab.walkTo(s.x + 45, s.y + 26, () => setTimeout(() => g.crab.walkTo(home.x, home.y, () => { crabHome = true; g.crab.sleepTarget = 1; g.audio.play('burrow'); }), 900));
+          g.crab.walkTo(s.x + 45, s.y + 26, () => setTimeout(() => g.crab.walkTo(home.x, home.y, () => { crabHome = true; napOrDoze(g.crab, 'crab-nap'); g.audio.play('burrow'); }), 900));
         }
         return true;
       },
@@ -1119,8 +1144,10 @@ class SeaGame {
   enterDream(dur) {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
-    this.turtle.goHome(770, 672); this.turtle.sleepTarget = 1;
-    this.crab.sleepTarget = 1; this.seastar.sleepTarget = 1; this.gull.sleepTarget = 1;
+    this.turtle.goHome(770, 672);
+    this.seastar.sleepTarget = 1;
+    // one after another, painted (only 2 clips at once): the seagull on the pier, the crab if still awake, the turtle once it drifted home
+    this.napQueue = [[this.t + 0.8, this.gull, 'seagull-nap'], [this.t + 3, this.crab, 'crab-nap'], [this.t + 6, this.turtle, 'turtle-nap']];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
@@ -1304,6 +1331,7 @@ class SeaGame {
     const rock = 0.35 + 1.6 * this.choppy;
     this.boats.forEach(b => b.update(dt, w, rock));
     this.shells.forEach(s => s.update(dt));
+    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, c, n]) => (this.t >= at ? (napOrDoze(c, n), false) : true));
     this.crab.update(dt, w);
     this.turtle.update(dt, w, rock);
     this.lighthouse.update(dt, w);
@@ -1328,7 +1356,7 @@ class SeaGame {
     if (!fl.on) { if (this.phaseF < 1.1 && this.t > fl.next) { fl.on = true; fl.x = GULL_X0; } }
     else {
       const slope = gullPathY(fl.x + 1) - gullPathY(fl.x); // + = gliding down, a bit faster; - = climbing, slower
-      fl.x += dt * 34 * (1 + clamp(slope * 2.5, -0.3, 0.3));
+      fl.x += dt * 34 * (1 + clamp(slope * 2.5, -0.3, 0.3)); fl.t = (fl.t || 0) + dt;
       if (fl.x >= GULL_X1) { fl.on = false; fl.next = this.t + rand(14, 26); }
     }
     this.particles.update(dt, w);
@@ -1358,7 +1386,7 @@ class SeaGame {
       const fy = gullPathY(fx), tilt = Math.atan(gullPathY(fx + 1) - fy) * 0.9; // nose follows the path
       ctx.save(); ctx.globalAlpha = 1 - away; ctx.translate(fx, fy);
       ctx.rotate(tilt + Math.sin(this.t * 0.55) * 0.035); ctx.scale(1 - 0.35 * away, 1 - 0.35 * away);
-      SPR.draw(ctx, w, 'seagull-fly', 0, 0, 90, 46); ctx.restore();
+      if (!SPR.drawWalk(ctx, w, 'seagull-fly', this.flyer.t || 0, 0, 0, 90, 46)) SPR.draw(ctx, w, 'seagull-fly', 0, 0, 90, 46); ctx.restore(); // painted wing beats (AI video)
     }
 
     S.drawBeach(ctx, w);
@@ -1386,7 +1414,7 @@ class SeaGame {
       if (f.k > 1) continue;
       const k = f.k, fx = f.x + f.dir * 130 * k, fy = f.y - Math.sin(Math.PI * k) * 70;
       ctx.save(); ctx.translate(fx, fy); ctx.scale(f.dir, 1); ctx.rotate(-Math.cos(Math.PI * k) * 0.8);
-      SPR.draw(ctx, w, 'fish', 0, -14, 44, 36); ctx.restore();
+      fishTailDraw(ctx, w, 'fish', 0, -14, 44, 36, this.t * 18 + f.x, 2.6); ctx.restore(); // the tail flicks while it leaps
     }
     ctx.save(); S.clipOutRocks(ctx); // the wave washes around the rocks, never over them
     S.drawShoreWave(ctx, w, this.wave, this.choppy);
