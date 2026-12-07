@@ -5,7 +5,11 @@
   const cv = document.getElementById('room'), g = cv.getContext('2d');
   const IMG = {};
   const SRC = { day: 'menu/room-day.webp', night: 'menu/room-night.webp', win: 'menu/window.webp',
-    sun: 'assets/img/sun.webp', moon: 'assets/img/moon.webp', sit: 'menu/fox-sit.webp', curl: 'menu/fox-curl.webp', closed: 'menu/fox-curl-closed.webp' };
+    sun: 'assets/img/sun.webp', moon: 'assets/img/moon.webp', sit: 'menu/fox-sit.webp', curl: 'menu/fox-curl.webp', closed: 'menu/fox-curl-closed.webp',
+    clip: 'menu/fox-curl-clip.webp' };  // 7.12.2026: painted frames (AI video) of the fox turning round and curling up — tools/ref/fox-*-green.png
+  // the clip's frame box, in the reference frame's pixels (fox base at x 640, y 680; book height bh = 450 px)
+  const CLIP = { n: 42, fps: 8, L: 300, T: 80, R: 1100, B: 710, cx: 640, base: 680, unit: 450 };
+  let clipT = -1;            // seconds since the curl clip started (-1 = not yet)
   const load = () => Object.entries(SRC).map(([k, s]) => new Promise(res => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = () => res(); i.src = s; }));
 
   let W = 0, H = 0, DPR = 1, vmin = 1;
@@ -20,7 +24,9 @@
   const sky3 = (p, d, s, n) => p < .5 ? col(d, s, ease(p * 2)) : col(s, n, ease((p - .5) * 2));
 
   // state
-  let p = 1;                 // 0 = אחר צהריים, 1 = לילה
+  let p = 1;                 // 0 = אחר צהריים, 1 = לילה (הפתיחה מתחילה כבר בשקיעה: P0)
+  const P0 = .42;            // עמיר 7.12: "ישר משקיעה ואז לילה", בלי אחר צהריים בהיר
+  let cur = 0;               // וילון: 0 = סגור, 1 = פתוח
   let t0 = 0, full = false, hooks = {}, started = false, ready = false;
   let lampSaid = false, wakeIdx = 0, wakeT = 0, foxSleepAt = 0, foxAwakeUntil = 0, blinkAt = 3;
   const sparks = [], motes = [];
@@ -57,8 +63,8 @@
     const sp = clamp(p / .8);
     if (IMG.sun && sp < 1) {
       const sr = gw * .5, sy = mix(gy + gh * .32, gy + gh + sr * .55, ease(sp));
-      g.globalAlpha = 1 - clamp((sp - .85) / .15);
-      g.filter = `hue-rotate(${-12 * sp}deg) saturate(${1 + .3 * sp})`;
+      g.globalAlpha = .82 * (1 - clamp((sp - .85) / .15)); // a soft, low sun — never a bright midday one
+      g.filter = `hue-rotate(${-14 * sp}deg) saturate(${1.15 + .3 * sp}) brightness(.9)`;
       g.drawImage(IMG.sun, gx + gw / 2 - sr / 2, sy - sr / 2, sr, sr); g.filter = 'none'; g.globalAlpha = 1;
     }
     // moon: rises, then drifts very slowly
@@ -72,8 +78,33 @@
     // light from the window into the room (day) / moon glow (night)
     const cx = gx + gw / 2, cy = gy + gh / 2;
     const day = 1 - ease(p / .8);
-    if (day > 0) { const L = g.createRadialGradient(cx, cy, 0, cx, cy, W * .7); L.addColorStop(0, `rgba(255,214,150,${.14 * day})`); L.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = L; g.fillRect(0, 0, W, H); }
+    if (day > 0) { const L = g.createRadialGradient(cx, cy, 0, cx, cy, W * .7); L.addColorStop(0, `rgba(255,190,140,${.1 * day * cur})`); L.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = L; g.fillRect(0, 0, W, H); }
+    drawCurtains(T, gx, gy, gw, gh);
     if (IMG.win) g.drawImage(IMG.win, r.left, iy, iw, ih);
+  }
+
+  // a sheer curtain across the glass: closed when the evening starts, then it sways and slides open (7.12.2026)
+  function drawCurtains(T, gx, gy, gw, gh) {
+    const open = ease(cur); if (open >= 1) return;
+    const half = gw / 2, top = gy - gh * .04, h = gh * 1.1;
+    for (const side of [-1, 1]) {                          // -1 = left panel, 1 = right panel
+      const w = half * mix(1.05, 0, open);                   // gathers towards the side, behind the painted curtains
+      if (w < 1) continue;
+      const x0 = side < 0 ? gx : gx + gw - w, folds = mix(3.5, 6, open);
+      // folds = soft light/shadow bands across the panel
+      const G = g.createLinearGradient(x0, 0, x0 + w, 0);
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24, f = .5 + .5 * Math.cos((u * folds + T * .05) * Math.PI * 2);
+        G.addColorStop(u, `rgba(${Math.round(mix(226, 255, f))},${Math.round(mix(206, 240, f))},${Math.round(mix(196, 222, f))},${(.7 + .14 * f) * (1 - open * .25)})`);
+      }
+      // a light breeze: the hem moves more than the top
+      const sway = Math.sin(T * .8 + (side > 0 ? 1.7 : 0)) * gw * .02 * (1 - open * .6);
+      g.fillStyle = G; g.beginPath();
+      g.moveTo(x0, top); g.lineTo(x0 + w, top);
+      g.quadraticCurveTo(x0 + w + sway * .5, top + h * .6, x0 + w + sway, top + h);
+      for (let i = 8; i >= 0; i--) { const u = i / 8; g.lineTo(x0 + u * w + sway * u, top + h - Math.sin(u * folds * Math.PI * 2) * gh * .012); }
+      g.quadraticCurveTo(x0 + sway * .2, top + h * .6, x0, top); g.closePath(); g.fill();
+    }
   }
 
   function lampGlow(T) {
@@ -92,7 +123,7 @@
     }
   }
 
-  function drawFox(T) {
+  function drawFox(T, dt) {
     const bs = books(); if (!bs.length) return;
     const right = Math.max(...bs.map(b => b.getBoundingClientRect().right));
     const plank = rectOf(document.querySelector('.plank')); if (!plank) return;
@@ -100,18 +131,27 @@
     const base = plank.top + plank.height * .42;           // the fox sits on the plank
     const cx = Math.min(W - 16 * vmin, right + bh * .62);
     const breath = Math.sin(T * 2 * Math.PI / 8);           // 4s in / 4s out
-    const k = ease(clamp((p - .7) / .3));                   // sit → curl, slowly
     const draw = (im, a, w, sy) => {
       if (!im || a <= 0) return; const h = im.height * w / im.width;
       g.save(); g.globalAlpha = a; g.translate(cx, base); g.scale(1 - sy * .4, 1 + sy); g.drawImage(im, -w / 2, -h, w, h); g.restore();
     };
     const sitW = bh * .78, curlW = bh * 1.15;
-    draw(IMG.sit, 1 - k, sitW, .012 * breath + (k > 0 ? -.05 * Math.sin(Math.PI * k) : 0));
-    if (k > 0) {
-      const asleep = T > foxSleepAt && T > foxAwakeUntil, blink = T % blinkAt < .16;
-      const im = (asleep || (blink && k >= 1)) && IMG.closed ? IMG.closed : IMG.curl;
-      draw(im, k, curlW, (k >= 1 ? .03 : .015) * breath);
+    // sitting until the sunset is almost over; then it turns round once and curls up (painted clip), and stays curled
+    if (started && clipT < 0 && p >= .7) clipT = (full && IMG.clip) ? 0 : 99;
+    const dur = CLIP.n / CLIP.fps;
+    if (clipT < 0) { draw(IMG.sit, 1, sitW, .012 * breath); return; }
+    if (clipT < dur + .4) {
+      clipT += dt;
+      const f = Math.min(CLIP.n - 1, Math.floor(clipT * CLIP.fps)), k = bh / CLIP.unit, im = IMG.clip;
+      const fw = im.width / CLIP.n, x = cx + (CLIP.L - CLIP.cx) * k, y = base + (CLIP.T - CLIP.base) * k, w = (CLIP.R - CLIP.L) * k, h = (CLIP.B - CLIP.T) * k;
+      const inA = clamp(clipT / .25), outA = clamp((clipT - dur) / .4);   // soft hand-over at both ends
+      if (inA < 1) draw(IMG.sit, 1 - inA, sitW, 0);
+      g.globalAlpha = inA * (1 - outA); g.drawImage(im, f * fw, 0, fw, im.height, x, y, w, h); g.globalAlpha = 1;
+      if (outA > 0) draw(IMG.curl, outA, curlW, 0);
+      return;
     }
+    const asleep = T > foxSleepAt && T > foxAwakeUntil, blink = T % blinkAt < .16;
+    draw((asleep || blink) && IMG.closed ? IMG.closed : IMG.curl, 1, curlW, .03 * breath);
   }
 
   function drawSparks() {
@@ -129,7 +169,8 @@
   function update(T) {
     if (!started) return;
     const e = T - t0;
-    if (full) p = clamp((e - 2.2) / 10.5);  // ~2s afternoon, then a slow ~10.5s sunset (Amir: smooth and slow)
+    // 7.12.2026: the curtain sways, then slides open (~1.5–7s) onto a low sunset sun; then a slow ~9s sunset into night
+    if (full) { cur = clamp((e - 1.5) / 5.5); p = mix(P0, 1, clamp((e - 4) / 9)); }
     if (p > .6 && !lampSaid) { lampSaid = true; hooks.lamp && hooks.lamp(); }
     const bs = books();
     if (p >= 1 && wakeIdx < bs.length && e > wakeT) {
@@ -141,13 +182,13 @@
 
   let last = 0;
   function frame(ms) {
-    const T = ms / 1000; last = T;
+    const T = ms / 1000, dt = Math.min(.1, T - (last || T)); last = T;
     update(T);
     px += (tx - px) * .04; py += (ty - py) * .04;
     g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
     const ox = -px * 1.6 * vmin, oy = -py * 1.2 * vmin;
-    cover(IMG.day, 1, ox, oy); cover(IMG.night, ease(p), ox, oy);
-    drawWindow(T); lampGlow(T); drawSparks(); drawFox(T);
+    cover(IMG.day, 1, ox, oy); cover(IMG.night, mix(.5, 1, ease((p - P0) / (1 - P0))), ox, oy);
+    drawWindow(T); lampGlow(T); drawSparks(); drawFox(T, dt);
     requestAnimationFrame(frame);
   }
 
@@ -155,7 +196,7 @@
     ready: () => ready,
     load: () => load(),
     begin(fullIntro, h) {
-      hooks = h || {}; full = !!fullIntro; p = full ? 0 : 1; t0 = last; started = true; wakeT = full ? 0 : 0;
+      hooks = h || {}; full = !!fullIntro; p = full ? P0 : 1; cur = full ? 0 : 1; t0 = last; started = true; wakeT = full ? 0 : 0;
       foxSleepAt = last + (full ? 6 : 0) + 40; blinkAt = 3.3;
       document.documentElement.classList.toggle('room-day', full);
       if (!full) { lampSaid = true; }

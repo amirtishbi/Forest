@@ -87,11 +87,26 @@
     .book.last { box-shadow: 0 2.5vmin 5vmin rgba(0,0,0,.45), 0 0 4vmin rgba(255,210,150,.35); }
     .shelf.picking .book { filter: brightness(.6); }
     .shelf.picking .book.on { filter: none; transform: translateY(-4vmin) rotate(-2deg); box-shadow: 0 0 0 .8vmin rgba(255,226,180,.55), 0 0 9vmin rgba(255,210,150,.75); }
-    /* the chosen book opens: the cover swings on the spine and warm light spills out */
-    .book.opening { transform: translateY(-6vmin) scale(1.45) !important; transition: transform .9s ease; overflow: visible;
-      background: radial-gradient(circle at 50% 50%, #fff6dc, #ffd59a 45%, #c98a4a); box-shadow: 0 0 12vmin rgba(255,214,150,.9) !important; }
-    .book .pic, .book .ttl { transition: transform .9s cubic-bezier(.4,0,.2,1), opacity .9s ease; transform-origin: right center; }
-    .book.opening .pic, .book.opening .ttl { transform: perspective(70vmin) rotateY(-120deg); opacity: .25; }
+    /* the chosen book opens (7.12.2026): it floats off the shelf to the middle, the whole cloth cover swings open on the spine,
+       warm light rises from the first page with the world's picture, and we glide into the page. Slow and soft (index.html: openBook) */
+    .book.flown { visibility: hidden; }
+    .dim { position: fixed; inset: 0; z-index: 4; background: #0d0b24; opacity: 0; pointer-events: none; transition: opacity 1.4s ease; }
+    .dim.on { opacity: .55; }
+    .flybook { position: fixed; z-index: 5; transform-origin: 0 0; perspective: 160vmin; pointer-events: none; }
+    .flybook .fb-page, .flybook .fb-cover, .flybook .fb-face { position: absolute; inset: 0; }
+    .flybook .fb-page { border-radius: .6vmin 1.2vmin 1.2vmin .6vmin; overflow: hidden;
+      background: linear-gradient(to left, rgba(120,84,40,.35), rgba(120,84,40,0) 9%), linear-gradient(170deg, #fbf3e1, #efe0c0);
+      box-shadow: -.5vmin .4vmin 0 -1px #e9dcbc, -1vmin .8vmin 0 -1px #e0d0ac, 0 3vmin 6vmin rgba(0,0,0,.5); }
+    .flybook .fb-pic { position: absolute; top: 9%; left: 9%; right: 13%; height: 66%; border-radius: 5%; background: center / cover no-repeat;
+      opacity: 0; box-shadow: inset 0 0 2.2vmin 1.4vmin #f6ead0, 0 0 0 .2vmin rgba(160,120,70,.18); }
+    .flybook .fb-ttl { position: absolute; left: 6%; right: 10%; top: 79%; text-align: center; font-weight: 700; color: #8a6136; opacity: 0; }
+    .flybook .fb-glow { position: absolute; inset: -40%; opacity: 0; background: radial-gradient(circle at 48% 42%, rgba(255,240,200,.95), rgba(255,206,140,.45) 30%, rgba(255,190,120,0) 60%); mix-blend-mode: screen; }
+    .flybook .fb-cover { transform-origin: right center; transform-style: preserve-3d; }
+    .flybook .fb-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+    .flybook .fb-face.front { width: 100%; height: 100%; transform: none; filter: none; box-shadow: 0 3vmin 6vmin rgba(0,0,0,.45) !important; opacity: 1; animation: none; }
+    .flybook .fb-face.back { transform: rotateY(180deg); border-radius: 1.2vmin .6vmin .6vmin 1.2vmin;
+      background: linear-gradient(to right, rgba(0,0,0,.25), rgba(0,0,0,0) 10%), radial-gradient(circle at 50% 50%, rgba(255,255,255,.08) 1px, transparent 1.5px) 0 0 / 2vmin 2vmin, var(--c); }
+    .flybook .fb-face.back::after { content: ""; position: absolute; inset: 6% 8% 6% 6%; border-radius: 3%; background: linear-gradient(170deg, #f4e8cc, #e6d3ab); opacity: .92; }
     .spines { display: block; width: min(22vmin, 9vw); height: 31vmin; background: url(menu/room-spines.webp) center bottom / contain no-repeat; filter: brightness(.7); }
 
     .hint { position: absolute; left: 0; right: 0; bottom: 2.5vmin; display: flex; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .6s; }
@@ -99,7 +114,7 @@
     .hint span { display: flex; align-items: center; gap: 2vmin; padding: 1.6vmin 4vmin; border-radius: 99px; background: rgba(20,18,58,.72); border: 1px solid rgba(255,226,180,.3); font-size: max(13px, 3.6vmin); }
     .hint svg { width: 4.6vmin; height: 4.6vmin; }
 
-    .veil { position: fixed; inset: 0; background: #0d0b24; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
+    .veil { position: fixed; inset: 0; z-index: 10; background: #0d0b24; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
     .veil.on { opacity: 1; }
 
     /* parents' corner (layout after the Google Stitch sketch, 2.12.2026) */
@@ -248,6 +263,7 @@
     <p class="load-txt">המדף מתכונן…</p>
   </div>
 
+  <div class="dim" id="dim"></div>
   <div class="veil" id="veil"></div>
 
   <!-- still night? the locked good-night room; two fingers on its moon open the shelf -->
@@ -389,17 +405,53 @@
         leaving = true; clearTimeout(hintTimer);
         try { localStorage.setItem('lastWorld', w); } catch (e) {}
         hint.classList.remove('show');
-        b.classList.add('opening');
-        fadeMusic(0.9);
+        const t = openBook(b);
+        fadeMusic(t.music);
         // the world's start screen picks the music up from this spot (js/menumusic.js)
         try { if (musicOn && src) { const len = src.loopEnd - src.loopStart; sessionStorage.setItem('menuMusicPos', JSON.stringify({ pos: (ctx.currentTime - musicT0) % len, at: Date.now() })); } } catch (e) {}
-        setTimeout(() => veil.classList.add('on'), 450); // let the cover open first
-        setTimeout(() => { location.href = b.dataset.href; }, 1350);
+        setTimeout(() => veil.classList.add('on'), t.veil); // only once we are inside the page
+        setTimeout(() => { location.href = b.dataset.href; }, t.go);
       }));
+
+      // the book opening (7.12.2026, Amir: "it looks strange" → slow and soft, like a real book)
+      // 0–1.3s: off the shelf to the middle · 1.1–2.9s: the cover swings open on the spine (right side, Hebrew binding)
+      // 2.2s: light rises from the first page, the world's picture appears · 3.4–5s: we glide into the picture → veil → the world
+      const dim = document.getElementById('dim');
+      let fly = null;
+      const openBook = b => {
+        const r = b.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+        const pic = getComputedStyle(b.querySelector('.pic')).backgroundImage;
+        fly = document.createElement('div'); fly.className = 'flybook';
+        Object.assign(fly.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+        const front = b.cloneNode(true); front.className = b.className.replace(/\b(on|last|woke|flown)\b/g, '') + ' fb-face front'; front.removeAttribute('data-href');
+        fly.innerHTML = '<div class="fb-page"><div class="fb-pic"></div><div class="fb-ttl"></div><div class="fb-glow"></div></div><div class="fb-cover"><div class="fb-face back"></div></div>';
+        fly.querySelector('.fb-pic').style.backgroundImage = pic;
+        const ttl = fly.querySelector('.fb-ttl'); ttl.textContent = b.querySelector('.ttl').textContent; ttl.style.fontSize = r.width * .13 + 'px';
+        fly.querySelector('.fb-face.back').style.setProperty('--c', getComputedStyle(b).getPropertyValue('--c'));
+        fly.querySelector('.fb-cover').prepend(front);
+        document.body.appendChild(fly); b.classList.add('flown'); dim.classList.add('on');
+        // the open spread (page + cover) is twice as wide: centre the spread, not the closed book
+        const S = Math.min(H * .6 / r.height, W * .38 / r.width);
+        const tx = W / 2 - r.width * S, ty = H / 2 - r.height * S / 2;
+        const at = (x, y, s) => `translate(${x - r.left}px, ${y - r.top}px) scale(${s})`;
+        const soft = 'cubic-bezier(.45,0,.25,1)';
+        fly.animate([{ transform: at(r.left, r.top, 1) }, { transform: at(r.left, r.top - r.height * .12, 1.04), offset: .25 }, { transform: at(tx, ty, S) }],
+          { duration: 1300, easing: soft, fill: 'forwards' });
+        fly.querySelector('.fb-cover').animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(172deg)' }],
+          { duration: 1800, delay: 1100, easing: soft, fill: 'forwards' });
+        fly.querySelector('.fb-pic').animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 1400, delay: 2100, easing: 'ease-out', fill: 'forwards' });
+        ttl.animate([{ opacity: 0 }, { opacity: .85 }], { duration: 1400, delay: 2400, easing: 'ease-out', fill: 'forwards' });
+        fly.querySelector('.fb-glow').animate([{ opacity: 0 }, { opacity: .7, offset: .45 }, { opacity: .12 }], { duration: 2400, delay: 1900, easing: 'ease-in-out', fill: 'forwards' });
+        // glide into the picture: keep its centre still on the screen while it grows
+        const px = r.width * .48, py = r.height * .41, Z = 4.2;
+        fly.animate([{ transform: at(tx, ty, S) }, { transform: at(tx + px * S - px * S * Z, ty + py * S - py * S * Z, S * Z) }],
+          { duration: 1700, delay: 3400, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
+        return { music: 4.2, veil: 4300, go: 5300 };
+      };
       document.body.addEventListener('click', () => { if (!leaving) clear(); });
 
       // coming back with the back button: undo the closing animation
-      addEventListener('pageshow', () => { if (musicOn && ctx && gain) { ctx.resume().catch(() => {}); const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(MUSIC_VOL, t + 2); } leaving = false; veil.classList.remove('on'); books.forEach(b => b.classList.remove('opening')); clear(); });
+      addEventListener('pageshow', () => { if (musicOn && ctx && gain) { ctx.resume().catch(() => {}); const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(MUSIC_VOL, t + 2); } leaving = false; veil.classList.remove('on'); dim.classList.remove('on'); if (fly) { fly.remove(); fly = null; } books.forEach(b => b.classList.remove('flown')); clear(); });
 
       // parents' corner: a tap on the moon window or on the label under it
       const moon = document.getElementById('moon'), parents = document.getElementById('parents');
