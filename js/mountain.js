@@ -469,6 +469,9 @@ class Bud {
   }
 }
 
+/** x-ranges on the ground where no leaf may land: the hedgehog (x 128) and the leaf blanket waiting for it (x 470) */
+const LEAF_KEEP_OUT = [[10, 250], [395, 545]];
+
 /** an autumn leaf in the wind: wild until the child's hand calms it, then it floats down to the ground */
 class WindLeaf {
   constructor(r, i) {
@@ -490,7 +493,10 @@ class WindLeaf {
       this.x += (this.vx + Math.sin(t * 1.3 + this.ph) * 26) * dt;
       this.y += this.vy * dt;
       this.rot = Math.sin(t * 1.3 + this.ph) * 0.7;
-      if (this.y >= this.gy) { this.y = this.gy; this.state = 'ground'; this.rot = rand(-0.6, 0.6); }
+      // never settle on the hedgehog or on its leaf blanket: near the ground the leaf drifts aside (7.12.2026, Amir)
+      const z = LEAF_KEEP_OUT.find(([a, b]) => this.x > a && this.x < b);
+      if (z && this.y > this.gy - 170) { const dir = this.x - z[0] < z[1] - this.x ? -1 : 1; this.x += dir * 110 * dt; }
+      if (this.y >= this.gy) { this.y = this.gy; if (!z) { this.state = 'ground'; this.rot = rand(-0.6, 0.6); } }
     }
   }
   calm(vx, vy) { if (this.state !== 'wild') return false; this.state = 'calm'; this.vx = clamp(vx * 0.35, -220, 220); this.vy = clamp(vy * 0.2, -80, 60); return true; }
