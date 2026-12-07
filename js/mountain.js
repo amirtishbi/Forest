@@ -322,72 +322,14 @@ class MountainScene {
 Object.assign(SPR.walk, { bear: { n: 14, m: 0.25 }, lizard: { n: 13, m: 0.4 } }); // walk cycles (AI video, 7.12.2026)
 Object.assign(SPR.walk, { rabbit: { n: 15, m: 0.25 }, squirrel: { n: 13, m: 0.25 } }); // hop / scamper while they move (AI video, 7.12.2026)
 
-/* ---------- painted one-shot clips from AI video (7.12.2026, "ALL IN" on the mountain) ----------
-   A strip "<clip>.webp" of n frames in the sprite's own box (padded by m), played once:
-   falling asleep (the video's last frame is the sleep painting, so it ends there without a jump),
-   or a small action in place that starts and ends on the awake painting (sniff, nibble).
-   Made with tools/walksheet.py (LOOP=0:121 STEP=3). */
-const CLIPS = {
+/* painted one-shot clips for the mountain (falling asleep / small actions in place) — see CLIPS in entities.js */
+Object.assign(CLIPS, {
   'bear-nap': { base: 'bear', n: 41, m: 0.25, fps: 8, sleep: true },
   'lizard-nap': { base: 'lizard', n: 41, m: 0.25, fps: 8, sleep: true },
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
   'rabbit-sniff': { base: 'rabbit', n: 41, m: 0.25, fps: 12 },
   'squirrel-nibble': { base: 'squirrel', n: 41, m: 0.25, fps: 12 },
-};
-/** start a clip on o (anything with sleep/sleepTarget); returns false when its strip isn't loaded */
-function clipStart(o, name, onEnd) {
-  if (!CLIPS[name] || !SPR.has(name)) return false;
-  o.clip = { name, t: 0, k: o.clip ? o.clip.k : 0, onEnd, ended: false };
-  return true;
-}
-/** fade a running clip out quickly (when the animal is sent somewhere) */
-function clipStop(o) { if (o.clip) { o.clip.ended = true; o.clip.fast = true; } }
-function clipTick(o, dt) {
-  const c = o.clip;
-  if (!c) return;
-  const C = CLIPS[c.name], dur = C.n / C.fps;
-  c.t += dt;
-  if (!c.ended && c.t >= dur) {
-    c.ended = true;
-    if (C.sleep) { o.sleep = 1; o.sleepTarget = 1; } // the last frame is the sleep painting
-    if (c.onEnd) c.onEnd(o);
-  }
-  c.k = clamp(c.k + (c.ended ? -dt / (c.fast ? 0.15 : 0.35) : dt / 0.2));
-  if (c.ended && c.k <= 0) o.clip = null;
-}
-/** draws frame (clip time) in the same box as SPR.draw, alpha k, night tint per frame */
-function drawClip(ctx, w, name, t, cx, cy, wd, ht, k) {
-  const C = CLIPS[name], sheet = SPR.img[name], im = SPR.img[C.base];
-  if (!sheet || !im || k <= 0.01) return;
-  const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
-  const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = C.m;
-  const fw = sheet.width / C.n, fh = sheet.height;
-  const i = Math.min(C.n - 1, Math.floor(t * C.fps));
-  let src = sheet, sx = i * fw;
-  if (w && w.tint) {
-    const e = SPR.depth[C.base] || SPR.depth.default;
-    const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
-    const off = drawClip.off || (drawClip.off = document.createElement('canvas'));
-    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
-    const g = off.getContext('2d');
-    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
-    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
-    g.globalCompositeOperation = 'source-over';
-    src = off; sx = 0;
-  }
-  ctx.save(); ctx.globalAlpha *= k;
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(src, sx, 0, fw, fh, x0 - m * dw, y0 - m * dh, dw * (1 + 2 * m), dh * (1 + 2 * m));
-  ctx.restore();
-}
-/** the usual painting (drawStill) cross-faded with a running clip */
-function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
-  const c = o.clip, k = c ? c.k : 0;
-  if (k < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - k; drawStill(); ctx.restore(); }
-  if (k > 0.01) drawClip(ctx, w, c.name, c.t, cx, cy, wd, ht, k);
-}
+});
 Object.assign(LIVE, {
   rabbit: { eyes: [[91, 131, 15, 16, 1.32]], belly: 0.7 },
   lizard: { eyes: [[87, 83, 16, 16, 1.35]], belly: 0.62 },

@@ -1,5 +1,11 @@
 'use strict';
 Object.assign(SPR.walk, { bird: { n: 9, m: 0.25 } }); // painted wing beats while it flies (from an AI video, 7.12.2026)
+Object.assign(SPR.walk, { bunny: { n: 11, m: 0.25, fps: 6 } }); // one painted hop per jump between the stones (AI video, 7.12.2026)
+Object.assign(CLIPS, { // painted one-shot clips (AI video, 7.12.2026) — see CLIPS in entities.js
+  'bird-nap': { base: 'bird', n: 41, m: 0.25, fps: 8, sleep: true },
+  'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
+  'owl-fluff': { base: 'owl', n: 41, m: 0.25, fps: 12 },
+});
 /* ============================================================
    לילה טוב ליער — Goodnight Forest · game flow, input, render
    ============================================================ */

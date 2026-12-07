@@ -390,6 +390,67 @@ SPR.drawLivePairWalk = function (ctx, w, o, name, sleepName, cx, cy, wd, ht, s, 
   return true;
 };
 
+/* ---------- painted one-shot clips from AI video (7.12.2026, "ALL IN": mountain, then forest) ----------
+   A strip "<clip>.webp" of n frames in the sprite's own box (padded by m), played once:
+   falling asleep (the video's last frame is the sleep painting, so it ends there without a jump),
+   or a small action in place that starts and ends on the awake painting (sniff, nibble).
+   Made with tools/walksheet.py (LOOP=0:121 STEP=3). */
+const CLIPS = {}; // clip name → { base, n, m, fps, sleep? } — each world adds its own
+/** start a clip on o (anything with sleep/sleepTarget); returns false when its strip isn't loaded */
+function clipStart(o, name, onEnd) {
+  if (!CLIPS[name] || !SPR.has(name)) return false;
+  o.clip = { name, t: 0, k: o.clip ? o.clip.k : 0, onEnd, ended: false };
+  return true;
+}
+/** fade a running clip out quickly (when the animal is sent somewhere) */
+function clipStop(o) { if (o.clip) { o.clip.ended = true; o.clip.fast = true; } }
+function clipTick(o, dt) {
+  const c = o.clip;
+  if (!c) return;
+  const C = CLIPS[c.name], dur = C.n / C.fps;
+  c.t += dt;
+  if (!c.ended && c.t >= dur) {
+    c.ended = true;
+    if (C.sleep) { o.sleep = 1; o.sleepTarget = 1; } // the last frame is the sleep painting
+    if (c.onEnd) c.onEnd(o);
+  }
+  c.k = clamp(c.k + (c.ended ? -dt / (c.fast ? 0.15 : 0.35) : dt / 0.2));
+  if (c.ended && c.k <= 0) o.clip = null;
+}
+/** draws frame (clip time) in the same box as SPR.draw, alpha k, night tint per frame */
+function drawClip(ctx, w, name, t, cx, cy, wd, ht, k) {
+  const C = CLIPS[name], sheet = SPR.img[name], im = SPR.img[C.base];
+  if (!sheet || !im || k <= 0.01) return;
+  const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
+  const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = C.m;
+  const fw = sheet.width / C.n, fh = sheet.height;
+  const i = Math.min(C.n - 1, Math.floor(t * C.fps));
+  let src = sheet, sx = i * fw;
+  if (w && w.tint) {
+    const e = SPR.depth[C.base] || SPR.depth.default;
+    const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
+    const off = drawClip.off || (drawClip.off = document.createElement('canvas'));
+    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
+    const g = off.getContext('2d');
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
+    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'source-over';
+    src = off; sx = 0;
+  }
+  ctx.save(); ctx.globalAlpha *= k;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, sx, 0, fw, fh, x0 - m * dw, y0 - m * dh, dw * (1 + 2 * m), dh * (1 + 2 * m));
+  ctx.restore();
+}
+/** the usual painting (drawStill) cross-faded with a running clip */
+function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
+  const c = o.clip, k = c ? c.k : 0;
+  if (k < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - k; drawStill(); ctx.restore(); }
+  if (k > 0.01) drawClip(ctx, w, c.name, c.t, cx, cy, wd, ht, k);
+}
+
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {
   constructor(seed = 0) { this.t = 0; this.next = 1.5 + seed * 1.3; this.b = -1; this.dur = 0.2; this.lid = 0; }
@@ -727,6 +788,14 @@ function smoothWalk(t) {
 /* ============================================================
    Phase 1 — Sunset
    ============================================================ */
+/** a bush that leans softly with the breeze (skewed from its base, more when the wind is up) — 7.12.2026 */
+function swayDraw(ctx, w, name, x, y, wd, ht) {
+  const sk = (Math.sin(w.t * 0.8 + x * 0.013) * 0.018 + Math.sin(w.t * 1.7 + x * 0.007) * 0.006) * (0.45 + 0.55 * (w.wind || 0));
+  ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, sk, 1, 0, 0); ctx.translate(-x, -y);
+  SPR.draw(ctx, w, name, x, y - 5, wd, ht);
+  ctx.restore();
+}
+
 class Sunflower {
   constructor(x, y, h, seed) {
     this.x = x; this.y = y; this.h = h; this.seed = seed;
@@ -745,7 +814,14 @@ class Sunflower {
   draw(ctx, w) {
     const { x, y, hx, hy } = this;
     const f = this.fold;
-    if (SPR.draw(ctx, w, f > 0.5 ? 'sunflower-closed' : 'sunflower', (hx + x) / 2, y + 5 - (this.h + 70) / 2, 110, this.h + 70)) return;
+    if (SPR.has('sunflower')) { // the head closes slowly: a soft cross-fade and a small bow, no jump (7.12.2026)
+      const c = ease(clamp((f - 0.15) / 0.7)), cx = (hx + x) / 2, cy = y + 5 - (this.h + 70) / 2, H = this.h + 70;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.05 * Math.sin(Math.PI * f) + (hx - x) * 0.002); ctx.translate(-x, -y);
+      if (c < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - c; SPR.draw(ctx, w, 'sunflower', cx, cy, 110, H); ctx.restore(); }
+      if (c > 0.01) { ctx.save(); ctx.globalAlpha *= c; SPR.draw(ctx, w, 'sunflower-closed', cx, cy, 110, H); ctx.restore(); }
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = w.col([96, 138, 62]);
     ctx.lineWidth = 6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x, y);
@@ -812,7 +888,7 @@ class Bird {
     this.inNest = false; this.nestT = 0; this.sleep = 0; this.flap = 0; this.eyes = new Eyes(0.3);
     this.drag = new Draggable(x, y, tx, ty, {
       snap: 170, hitR: 64, path: true, travel: { speed: 230, arc: 80 }, mark: { kind: 'feathers', step: 85, scale: 1.7, rgb: [236, 168, 118] }, // flies anywhere; a few feathers float down // flies the rest of the way, in a soft arc
-      onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; if (onArrive) onArrive(forced); },
+      onArrive: forced => { this.inNest = true; this.nestT = forced ? 10 : 0; this.napped = forced; if (onArrive) onArrive(forced); },
     });
   }
   get pos() { return { x: this.drag.x, y: this.drag.y }; }
@@ -820,7 +896,10 @@ class Bird {
     this.drag.update(dt); SPR.walkStep(this, this.drag.travelling, dt, 'bird');
     if (this.drag.moving) this.flap += dt * (this.drag.travelling ? 22 : 16);
     if (this.inNest) this.nestT += dt;
-    const s = (this.inNest && this.nestT > 2.5) || w.dream ? 1 : 0;
+    // in the nest it fluffs up and falls asleep (painted clip that ends on the sleep painting, 7.12.2026)
+    if (this.inNest && !this.napped && this.nestT > 1) { this.napped = true; this.napClip = clipStart(this, 'bird-nap'); }
+    clipTick(this, dt);
+    const s = (this.inNest && (this.napClip ? this.sleep > 0.99 : this.nestT > 2.5)) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.2));
     this.eyes.update(dt, w.tired);
   }
@@ -842,7 +921,7 @@ class Bird {
       ctx.restore();
       return;
     }
-    if (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, d.y + bob, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, d.y + bob, 90, 70, v, lid)) return;
+    if (SPR.has('bird')) { drawWithClip(ctx, w, this, d.x, d.y + bob, 90, 70, () => (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'bird-sleep', d.x, d.y + bob, 90, 70, v) : SPR.drawLive(ctx, w, 'bird', d.x, d.y + bob, 90, 70, v, lid))); return; }
     ctx.save();
     ctx.translate(d.x, d.y + bob);
     ctx.scale(br, br);
@@ -904,7 +983,7 @@ class Basket {
 class BerryBush {
   constructor(x, y) { this.x = x; this.y = y; this.blobs = [[-40, 5, 38], [0, -18, 46], [40, 4, 38], [-15, 18, 36], [22, 20, 34]]; }
   draw(ctx, w) {
-    if (SPR.draw(ctx, w, 'berry-bush', this.x, this.y - 5, 190, 140)) return;
+    if (SPR.has('berry-bush')) { swayDraw(ctx, w, 'berry-bush', this.x, this.y, 190, 140); return; }
     for (const [i, c] of [[0, [62, 98, 52]], [1, [86, 128, 66]]]) {
       ctx.fillStyle = w.col(c);
       for (const [bx, by, r] of this.blobs) {
@@ -945,14 +1024,17 @@ class Hedgehog {
   constructor(x, y) { this.x = x; this.y = y; this.sleep = 0; this.cozy = false; this.eyes = new Eyes(0); }
   get pos() { return { x: this.x, y: this.y }; }
   update(dt, w) {
-    const s = this.cozy || w.dream ? 1 : 0;
+    // under the leaf blanket it yawns and curls up (painted clip that ends on the sleep painting, 7.12.2026)
+    if (this.cozy && !this.napped) { this.napped = true; this.napClip = clipStart(this, 'hedgehog-nap'); }
+    clipTick(this, dt);
+    const s = (this.cozy && (!this.napClip || this.sleep > 0.99)) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1));
     this.eyes.update(dt, w.tired);
   }
   draw(ctx, w) {
     const br = 1 + 0.04 * w.breathe * Math.max(this.sleep, 0.3);
     const v = w.breath(0, this.sleep), lid = Math.max(this.eyes.lid, this.sleep * 2);
-    if (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'hedgehog-sleep', this.x, this.y - 25, 130, 80, v) : SPR.drawLive(ctx, w, 'hedgehog', this.x, this.y - 25, 130, 80, v, lid)) return;
+    if (SPR.has('hedgehog')) { drawWithClip(ctx, w, this, this.x, this.y - 25, 130, 80, () => (this.sleep > 0.5 ? SPR.drawLive(ctx, w, 'hedgehog-sleep', this.x, this.y - 25, 130, 80, v) : SPR.drawLive(ctx, w, 'hedgehog', this.x, this.y - 25, 130, 80, v, lid))); return; }
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(br, br);
@@ -1037,7 +1119,7 @@ class Bunny {
       h.t += dt / h.dur;
       const k = Math.min(1, h.t), e = ease(k);
       this.x = lerp(h.fx, h.tx, e); this.y = lerp(h.fy, h.ty, e);
-      this.lift = Math.sin(Math.PI * k) * (h.last ? 30 : 42);
+      this.lift = Math.sin(Math.PI * k) * (h.last ? 30 : 42) * (this.walkK > 0.5 ? 0.5 : 1); // the painted hop carries part of the jump
       this.scale = h.last ? 1 - clamp((k - 0.6) / 0.4) * 0.35 : 1;
       if (k >= 1) {
         this.lift = 0; this.hop = null; this.step++; this.scale = 1;
@@ -1045,6 +1127,7 @@ class Bunny {
         if (h.onLand) h.onLand(h.last);
       }
     }
+    SPR.walkStep(this, !!this.hop, dt, 'bunny'); // painted hops (AI video, 7.12.2026)
     if (this.inBurrow) this.burrowT += dt;
     const s = (this.inBurrow && this.burrowT > 1.2) || w.dream ? 1 : 0;
     this.sleep += (s - this.sleep) * (1 - Math.exp(-dt * 1.1));
@@ -1053,7 +1136,12 @@ class Bunny {
   draw(ctx, w) {
     if (this.inBurrow) return this.drawBurrow(ctx, w);
     const v = this.hop ? 0 : w.breath(2.3, 0);
-    if (SPR.drawLive(ctx, w, 'bunny', this.x, this.y - 40 - this.lift, 90, 100, v, this.eyes.lid)) return;
+    if (SPR.has('bunny')) {
+      const wk = this.walkK || 0, cy = this.y - 40 - this.lift;
+      if (wk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - wk; SPR.drawLive(ctx, w, 'bunny', this.x, cy, 90, 100, v, this.eyes.lid); ctx.restore(); }
+      if (wk > 0.01) SPR.drawWalk(ctx, w, 'bunny', this.walkT || 0, this.x, cy, 90, 100, wk);
+      return;
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.15)';
     ctx.beginPath(); ctx.ellipse(this.x, this.y + 2, 28 * (1 - this.lift / 90), 7, 0, 0, TAU); ctx.fill();
     ctx.save();
@@ -1181,7 +1269,7 @@ class FireflyBush {
   }
   hit(px, py) { return !this.released && dist(px, py, this.x, this.y) < 85; }
   draw(ctx, w) {
-    if (SPR.draw(ctx, w, 'firefly-bush', this.x, this.y - 5, 190, 140)) return;
+    if (SPR.has('firefly-bush')) { swayDraw(ctx, w, 'firefly-bush', this.x, this.y, 190, 140); return; }
     const blobs = [[-42, 8, 40], [0, -16, 50], [42, 6, 40], [0, 18, 42]];
     for (const [i, c] of [[0, [52, 86, 62]], [1, [70, 110, 76]]]) {
       ctx.fillStyle = w.col(c);
@@ -1202,8 +1290,14 @@ class Owl {
   constructor(x, y) { this.x = x; this.y = y; this.lid = 0; this.blinkT = -1; this.sleep = 0; this.eyes = new Eyes(1.4); }
   get pos() { return { x: this.x, y: this.y - 10 }; }
   hit(px, py) { return dist(px, py, this.x, this.y) < 52; }
-  blink() { if (this.blinkT < 0) { this.blinkT = 0; return true; } return false; }
+  /** touched: it fluffs its feathers and blinks (painted clip, 7.12.2026); the old slow blink when there is none */
+  blink() {
+    if (this.clip || this.blinkT >= 0) return false;
+    if (this.sleep < 0.5 && clipStart(this, 'owl-fluff')) return true;
+    this.blinkT = 0; return true;
+  }
   update(dt, w) {
+    clipTick(this, dt);
     let target = 0;
     if (this.blinkT >= 0) {
       this.blinkT += dt;
@@ -1224,7 +1318,7 @@ class Owl {
     ctx.beginPath(); ctx.moveTo(this.x - 60, this.y + 34); ctx.lineTo(this.x + 55, this.y + 30); ctx.stroke();
     const br = 1 + 0.035 * w.breathe * this.sleep;
     const v = w.breath(3.4, this.sleep), lid = Math.max(this.eyes.lid, this.lid * 1.6);
-    if (lid > 0.97 ? SPR.drawLive(ctx, w, 'owl-sleep', this.x, this.y, 75, 85, v) : SPR.drawLive(ctx, w, 'owl', this.x, this.y, 75, 85, v, lid)) { ctx.restore(); return; }
+    if (SPR.has('owl')) { drawWithClip(ctx, w, this, this.x, this.y, 75, 85, () => (lid > 0.97 ? SPR.drawLive(ctx, w, 'owl-sleep', this.x, this.y, 75, 85, v) : SPR.drawLive(ctx, w, 'owl', this.x, this.y, 75, 85, v, lid))); ctx.restore(); return; }
     ctx.translate(this.x, this.y); ctx.scale(br, br);
     ctx.fillStyle = w.col([122, 100, 82]);
     ctx.beginPath(); ctx.ellipse(0, 0, 26, 34, 0, 0, TAU); ctx.fill();
