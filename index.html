@@ -348,6 +348,7 @@
         let full = true;
         try { full = localStorage.getItem('roomIntro') !== eveningKey(); localStorage.setItem('roomIntro', eveningKey()); } catch (e) {}
         if (/[?&]intro\b/.test(location.search)) full = true; // ?intro — replay the opening (for checking)
+        try { if (localStorage.getItem('forestDev') === '1') full = true; } catch (e) {} // dev mode: the full opening every time (inside the installed app too)
         if (!full) document.body.classList.add('lit');
         Room.begin(full, {
           lamp: () => { document.body.classList.add('lit'); sfx('lamp'); },
