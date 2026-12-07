@@ -786,7 +786,7 @@ class Bird {
       ctx.save();
       ctx.translate(d.x, d.y + bob);
       ctx.rotate(d.tdir * (-0.12 + 0.22 * d.tk)); // nose up as it rises, down as it lands
-      ctx.scale(1 + 0.05 * beat, 1 - 0.09 * beat);
+      ctx.scale((d.tdir < 0 ? -1 : 1) * (1 + 0.05 * beat), 1 - 0.09 * beat); // always faces where it flies (the drawing faces right)
       SPR.drawLive(ctx, w, 'bird', 0, 0, 90, 70, 0, lid);
       ctx.restore();
       return;
