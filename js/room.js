@@ -10,7 +10,13 @@
   // the clip's frame box, in the reference frame's pixels (fox base at x 640, y 680; book height bh = 450 px)
   const CLIP = { n: 42, fps: 8, L: 300, T: 80, R: 1100, B: 710, cx: 640, base: 680, unit: 450 };
   let clipT = -1;            // seconds since the curl clip started (-1 = not yet)
-  const load = () => Object.entries(SRC).map(([k, s]) => new Promise(res => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = () => res(); i.src = s; }));
+  // the clip strip (~13,400 px wide) is cut into small frames once — too wide for a tablet's GPU to draw from directly
+  const cut = (im, n) => Promise.all(Array.from({ length: n }, (_, i) => {
+    const x = Math.round(i * im.width / n), w = Math.round((i + 1) * im.width / n) - x;
+    const viaCanvas = () => { const c = document.createElement('canvas'); c.width = w; c.height = im.height; c.getContext('2d').drawImage(im, x, 0, w, im.height, 0, 0, w, im.height); return c; };
+    return typeof createImageBitmap === 'function' ? createImageBitmap(im, x, 0, w, im.height).catch(viaCanvas) : Promise.resolve(viaCanvas());
+  }));
+  const load = () => Object.entries(SRC).map(([k, s]) => new Promise(res => { const i = new Image(); i.onload = () => { if (k === 'clip') cut(i, CLIP.n).then(fr => { IMG.clip = fr; res(); }, () => res()); else { IMG[k] = i; res(); } }; i.onerror = () => res(); i.src = s; }));
 
   let W = 0, H = 0, DPR = 1, vmin = 1;
   const resize = () => { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; vmin = Math.min(W, H) / 100; cv.width = W * DPR; cv.height = H * DPR; };
@@ -142,11 +148,11 @@
     if (clipT < 0) { draw(IMG.sit, 1, sitW, .012 * breath); return; }
     if (clipT < dur + .4) {
       clipT += dt;
-      const f = Math.min(CLIP.n - 1, Math.floor(clipT * CLIP.fps)), k = bh / CLIP.unit, im = IMG.clip;
-      const fw = im.width / CLIP.n, x = cx + (CLIP.L - CLIP.cx) * k, y = base + (CLIP.T - CLIP.base) * k, w = (CLIP.R - CLIP.L) * k, h = (CLIP.B - CLIP.T) * k;
+      const f = Math.min(CLIP.n - 1, Math.floor(clipT * CLIP.fps)), k = bh / CLIP.unit, im = IMG.clip[f];
+      const x = cx + (CLIP.L - CLIP.cx) * k, y = base + (CLIP.T - CLIP.base) * k, w = (CLIP.R - CLIP.L) * k, h = (CLIP.B - CLIP.T) * k;
       const inA = clamp(clipT / .25), outA = clamp((clipT - dur) / .4);   // soft hand-over at both ends
       if (inA < 1) draw(IMG.sit, 1 - inA, sitW, 0);
-      g.globalAlpha = inA * (1 - outA); g.drawImage(im, f * fw, 0, fw, im.height, x, y, w, h); g.globalAlpha = 1;
+      g.globalAlpha = inA * (1 - outA); g.drawImage(im, x, y, w, h); g.globalAlpha = 1;
       if (outA > 0) draw(IMG.curl, outA, curlW, 0);
       return;
     }

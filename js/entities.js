@@ -24,7 +24,7 @@ const SPR = {
           const im = new Image();
           im.src = base + (key === n ? n + '.png' : n);
           return (im.decode ? im.decode() : new Promise((res, rej) => { im.onload = res; im.onerror = rej; }))
-            .then(() => { this.img[key] = im; })
+            .then(() => this.keep(key, im))
             .catch(() => {})
             .finally(() => onFile && onFile());
         }));
@@ -32,6 +32,27 @@ const SPR = {
       .catch(() => {});
   },
   has(name) { return !!this.img[name]; },
+  /* Painted clips / walk cycles come as one long strip (up to ~13,500 px wide). That is wider than a tablet's
+     GPU can hold, so drawing from it re-uploads the whole strip every frame — the lake stuttered at night when
+     the duck family dozed off together (7.12.2026). So every strip is cut once, at load, into its own small
+     frames (ImageBitmaps), and the big strip is dropped. SPR.img[strip] becomes a tiny stand-in {width,height}. */
+  frames: {},
+  stripN(key) {
+    if (typeof CLIPS !== 'undefined' && CLIPS[key]) return CLIPS[key].n;
+    const b = key.endsWith('-walk') && key.slice(0, -5);
+    return b && this.walk && this.walk[b] ? this.walk[b].n : 0;
+  },
+  keep(key, im) {
+    const n = this.stripN(key);
+    if (!n) { this.img[key] = im; return; }
+    return SPR.cutStrip(im, n).then(fr => { this.frames[key] = fr; this.img[key] = { width: im.width, height: im.height, strip: true }; });
+  },
+  /** one frame of a strip: { src, sx, fw, fh } — a small frame when cut, else the strip itself */
+  frameOf(key, sheet, n, i) {
+    const fr = this.frames[key];
+    if (fr && fr[i]) return { src: fr[i], sx: 0, fw: fr[i].width, fh: fr[i].height };
+    return { src: sheet, sx: i * (sheet.width / n), fw: sheet.width / n, fh: sheet.height };
+  },
   _tinted: new Map(),
   /** the sprite multiplied by the phase tint (same maths as w.col), cached per tint step */
   // how deep each sprite sinks into the night (1 = same as the drawn parts; higher = darker & bluer)
@@ -345,6 +366,28 @@ function liveView(g) {
    A horizontal strip "<name>-walk.webp" of n frames; each frame is the sprite's own box padded by m on every side,
    so the frame sits exactly where the sprite sits. Played while the animal travels, cross-faded in and out. */
 SPR.walk = {}; // name → { n, m, fps }
+/** cut a horizontal strip of n frames into n small images (ImageBitmap, or canvases where that's missing) */
+SPR.cutStrip = function (im, n) {
+  const fw = im.width / n, fh = im.height, out = [];
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(i * fw), w = Math.round((i + 1) * fw) - x;
+    if (typeof createImageBitmap === 'function') out.push(createImageBitmap(im, x, 0, w, fh).catch(() => SPR.cutCanvas(im, x, w, fh)));
+    else out.push(Promise.resolve(SPR.cutCanvas(im, x, w, fh)));
+  }
+  return Promise.all(out);
+};
+SPR.cutCanvas = function (im, x, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(im, x, 0, w, h, 0, 0, w, h); return c;
+};
+/** one reusable scratch canvas per frame size (several clips at once no longer resize a shared one every draw) */
+SPR._scratch = {};
+SPR.scratch = function (w, h) {
+  const k = w + 'x' + h;
+  let c = this._scratch[k];
+  if (!c) { c = this._scratch[k] = document.createElement('canvas'); c.width = w; c.height = h; }
+  return c;
+};
 SPR.hasWalk = function (name) { return !!(this.walk[name] && this.img[name + '-walk']); };
 /** call from update(): keeps o.walkT (seconds walking) and o.walkK (0 = still sprite … 1 = walk frames) */
 SPR.walkStep = function (o, on, dt, name) {
@@ -360,19 +403,18 @@ SPR.drawWalk = function (ctx, w, name, t, cx, cy, wd, ht, k = 1) {
   if (!meta || !sheet || !im || k <= 0.01) return false;
   const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
   const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = meta.m;
-  const fw = sheet.width / meta.n, fh = sheet.height;
   const i = Math.floor(t * (meta.fps || 12)) % meta.n;
-  let src = sheet, sx = i * fw;
+  let { src, sx, fw, fh } = this.frameOf(name + '-walk', sheet, meta.n, i);
+  const sheetSrc = src;
   if (w && w.tint) { // tint just this frame (a tinted copy of the whole strip per tint step would eat memory)
     const e = this.depth[name] || this.depth.default;
     const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
-    const off = this._walkOff || (this._walkOff = document.createElement('canvas'));
-    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
+    const off = this.scratch(Math.ceil(fw), fh);
     const g = off.getContext('2d');
     g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
-    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.drawImage(sheetSrc, sx, 0, fw, fh, 0, 0, fw, fh);
     g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheetSrc, sx, 0, fw, fh, 0, 0, fw, fh);
     g.globalCompositeOperation = 'source-over';
     src = off; sx = 0;
   }
@@ -423,19 +465,18 @@ function drawClip(ctx, w, name, t, cx, cy, wd, ht, k) {
   if (!sheet || !im || k <= 0.01) return;
   const sc = Math.min(wd / im.width, ht / im.height), dw = im.width * sc, dh = im.height * sc;
   const x0 = cx - dw / 2, y0 = cy + ht / 2 - dh, m = C.m;
-  const fw = sheet.width / C.n, fh = sheet.height;
   const i = Math.min(C.n - 1, Math.floor(t * C.fps));
-  let src = sheet, sx = i * fw;
+  let { src, sx, fw, fh } = SPR.frameOf(name, sheet, C.n, i);
+  const sheetSrc = src;
   if (w && w.tint) {
     const e = SPR.depth[C.base] || SPR.depth.default;
     const tint = w.tint.map(c => Math.round(255 * Math.pow(c / 255, e)));
-    const off = drawClip.off || (drawClip.off = document.createElement('canvas'));
-    if (off.width !== Math.ceil(fw) || off.height !== fh) { off.width = Math.ceil(fw); off.height = fh; }
+    const off = SPR.scratch(Math.ceil(fw), fh);
     const g = off.getContext('2d');
     g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, off.width, fh);
-    g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.drawImage(sheetSrc, sx, 0, fw, fh, 0, 0, fw, fh);
     g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`; g.fillRect(0, 0, off.width, fh);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, sx, 0, fw, fh, 0, 0, fw, fh);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheetSrc, sx, 0, fw, fh, 0, 0, fw, fh);
     g.globalCompositeOperation = 'source-over';
     src = off; sx = 0;
   }
