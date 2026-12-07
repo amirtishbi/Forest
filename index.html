@@ -38,9 +38,24 @@
       position: absolute; top: max(3vmin, env(safe-area-inset-top)); left: max(5vmin, env(safe-area-inset-left));
       width: 38vmin; height: 55vmin; padding: 0; border: 0; cursor: pointer; background: none; /* drawn on #room — big: the day→night happens here */
     }
-        .win-label { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 55.5vmin); left: max(5vmin, env(safe-area-inset-left)); width: 38vmin; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; font-size: max(12px, 2.8vmin); opacity: .55; }
-        /* a full shelf (5+ books) reaches under the window: the label moves up onto the sill */
-        body.many .win-label { top: calc(max(3vmin, env(safe-area-inset-top)) + 41vmin); min-height: 0; }
+    /* parents' corner (7.12.2026): a small dim ⚙️ under the window, held for 3 seconds (a ring fills around it).
+       A short tap only shows "hold for parents" for a moment. Same gesture idea as the moon in the good-night room. */
+    .pc-gear { position: absolute; z-index: 2; top: calc(max(3vmin, env(safe-area-inset-top)) + 56vmin); left: calc(max(5vmin, env(safe-area-inset-left)) + 19vmin - 26px);
+      width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; display: grid; place-items: center;
+      touch-action: none; -webkit-touch-callout: none; }
+    .pc-gear .g { font-size: 24px; line-height: 1; opacity: .38; filter: saturate(.4); transition: opacity .3s; }
+    .pc-gear.holding .g { opacity: .9; }
+    .pc-gear svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .25s; }
+    .pc-gear.holding svg { opacity: 1; }
+    .pc-gear circle { fill: none; stroke-linecap: round; }
+    .pc-gear .rb { stroke: rgba(255,244,230,.15); stroke-width: 2.5; }
+    .pc-gear .rf { stroke: #ffe2b4; stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 2px rgba(255,226,180,.9)); }
+    /* a full shelf (5+ books) reaches under the window: the gear moves up onto the sill */
+    body.many .pc-gear { top: calc(max(3vmin, env(safe-area-inset-top)) + 40vmin); }
+    .pc-tip { position: absolute; z-index: 3; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+      padding: 6px 12px; border-radius: 99px; background: rgba(20,18,58,.8); border: 1px solid rgba(255,226,180,.25); font-size: max(12px, 2.6vmin); color: #fff4e6;
+      opacity: 0; transition: opacity .5s; }
+    .pc-tip.show { opacity: .85; }
     .lamp { position: absolute; top: max(4vmin, env(safe-area-inset-top)); right: max(6vmin, env(safe-area-inset-right)); width: 17vmin; height: 15.5vmin; background: url(menu/room-lamp.webp) center / contain no-repeat; }
     .lamp::before { content: ""; position: absolute; left: 50%; top: 38%; width: 2vmin; height: 2vmin; margin: -1vmin; border-radius: 50%; box-shadow: 0 0 14vmin 7vmin rgba(255,190,120,.22); animation: breathe 7s ease-in-out infinite alternate; z-index: -1; opacity: 0; transition: opacity 4s ease; }
     .lamp { filter: brightness(.7) saturate(.7); transition: filter 4s ease; }
@@ -72,6 +87,11 @@
     /* books sleep until the night comes, then wake one by one (js/room.js) */
     .shelf.asleep .book:not(.woke) { filter: brightness(.62) saturate(.7); }
     .shelf .book.woke { transition: filter 1.8s ease, transform .5s ease, box-shadow .5s ease; }
+    /* the worlds sleep until 6:00 once one was played tonight (js/nightlock.js 'worldsAsleepUntil'): dim, with a small 💤 */
+    body.tonight .shelf .book, body.tonight .shelf .book.woke { filter: brightness(.48) saturate(.55); }
+    body.tonight .shelf.picking .book.on { filter: brightness(.75) saturate(.75); }
+    body.tonight .book::before { content: "💤"; position: absolute; z-index: 2; top: 7%; left: 9%; font-size: calc(var(--w) * .2); pointer-events: none; filter: drop-shadow(0 0 calc(var(--w) * .03) rgba(255,244,220,.95)); animation: zz 5s ease-in-out infinite alternate; }
+    @keyframes zz { from { opacity: .55; transform: translateY(0); } to { opacity: 1; transform: translateY(-6%); } }
     .book::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(255,240,200,.85), rgba(255,210,150,0) 70%); }
     .book.woke::after { animation: wake 2.4s ease-in-out; }
     @keyframes wake { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
@@ -130,6 +150,10 @@
     .pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vmin, 16px); }
     .pc-box { padding: clamp(10px, 2.4vmin, 20px); border-radius: 20px; background: rgba(53,45,82,.7); border: 1px solid rgba(73,67,96,.5); }
     .pc-box.soft { background: rgba(42,35,68,.75); }
+    .pc-box.wide { grid-column: 1 / -1; }
+    .pc-how { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+    .pc-how li { display: flex; gap: 10px; align-items: baseline; color: #e9e1f2; }
+    .pc-how li b { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #efbf73; color: #281800; font-size: .8em; }
     .pc-box h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1em; font-weight: 600; }
     .pc-box h3 svg { flex: none; width: 20px; height: 20px; }
     .pc-box p { margin: 2px 0 0; color: #c9bedb; font-size: .92em; }
@@ -145,7 +169,12 @@
     .pc-foot { display: flex; justify-content: flex-end; margin-top: clamp(10px, 2.4vmin, 18px); }
     .pc-foot button { min-height: 44px; padding: 0 32px; border: 0; border-radius: 99px; background: #efbf73; color: #281800; font: inherit; font-weight: 600; cursor: pointer; }
     @keyframes pcIn { from { opacity: 0; } to { opacity: 1; } }
-    @media (max-height: 420px) { .pc-box p.more { display: none; } }
+    @media (max-height: 460px) {
+      .pc-head p { display: none; } .pc-head { padding-bottom: 6px; margin-bottom: 8px; } .pc-head h2 { font-size: 18px; }
+      .pc-box { padding: 8px 12px; } .pc-box > p { display: none; } .pc-box.soft > p { display: block; }
+      .pc-how { gap: 2px; margin-top: 4px; } .pc-langs, .pc-vol { margin-top: 6px; } .pc-foot { margin-top: 8px; }
+      .parents { padding: 6px 4vmin; } .pc { padding: 10px 16px; font-size: 13px; } .pc-langs button, .pc-foot button, .pc-x { min-height: 38px; } .pc-x { width: 38px; height: 38px; } .pc-vol input { height: 34px; } .pc-ico { width: 36px; height: 36px; } .pc-how li { line-height: 1.4; } .pc-grid { gap: 6px; } .pc-box.soft.wide h3 { display: none; } .pc-box.soft.wide > p { margin: 0; }
+    }
 
     @media (orientation: portrait) {
       .book { --w: min(14vw, 180px); }
@@ -193,7 +222,11 @@
   <canvas id="room" aria-hidden="true"></canvas>
   <button class="window" id="moon" type="button" aria-label="להורים">
   </button>
-  <button class="win-label" id="winLabel" type="button">להורים</button>
+  <button class="pc-gear" id="gear" type="button" aria-label="להורים: החזיקו לחוץ">
+    <span class="g" aria-hidden="true">⚙️</span>
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle class="rb" cx="20" cy="20" r="17" pathLength="100"/><circle class="rf" cx="20" cy="20" r="17" pathLength="100"/></svg>
+    <span class="pc-tip" id="gearTip">החזיקו לחוץ להורים</span>
+  </button>
   <div class="lamp" aria-hidden="true"></div>
 
   <h1>לילה טוב</h1>
@@ -223,6 +256,14 @@
         <button class="pc-x" type="button" id="closeParentsX" aria-label="סגירה">✕</button>
       </header>
       <div class="pc-grid">
+        <section class="pc-box wide">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="#efbf73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3a8 8 0 1 0 7 11.5A7 7 0 0 1 14 3Z"/></svg>איך משתמשים</h3>
+          <ul class="pc-how">
+            <li><b>1</b><span>עולם אחד בערב, באור עמום, כמסך האחרון של היום.</span></li>
+            <li><b>2</b><span>בסוף העולם המסך ננעל בחדר לילה חשוך עד 6:00 בבוקר.</span></li>
+            <li><b>3</b><span>כדי לצאת מהחדר: שתי אצבעות על הירח, 3 שניות.</span></li>
+          </ul>
+        </section>
         <section class="pc-box">
           <h3>שפה</h3>
           <p>הקריינות והטקסטים</p>
@@ -241,15 +282,9 @@
             <output id="volOut">100%</output>
           </div>
         </section>
-        <section class="pc-box soft">
+        <section class="pc-box soft wide">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="#adcfaf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5c3-1 7-1 10 1 3-2 7-2 10-1v14c-3-1-7-1-10 1-3-2-7-2-10-1Z"/><path d="M12 6v14"/></svg>על "להוריד הילוך"</h3>
-          <p>היום היה ארוך, והראש עוד ממשיך לרוץ. במקום לכבות את המסך בבת אחת, "להוריד הילוך" לוקח את הילד מהיום אל הלילה בכמה דקות של שקט: הכול מאט לאט, והילד מאט יחד איתו.</p>
-          <p class="more">בלי ניקוד, בלי לחץ ובלי פרסומות. תנו לו להיות המסך האחרון של הערב.</p>
-        </section>
-        <section class="pc-box soft">
-          <h3><svg viewBox="0 0 24 24" fill="none" stroke="#efbf73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>חדר "לילה טוב"</h3>
-          <p>בסוף כל עולם המסך נועל את עצמו בחדר לילה חשוך עד 6:00 בבוקר. כדי לחזור למדף: שתי אצבעות על הירח שבחלון, 3 שניות.</p>
-          <p class="more">ככה עולם אחד מספיק לערב.</p>
+          <p>בלי ניקוד, בלי לחץ ובלי פרסומות. תנו לו להיות המסך האחרון של הערב.</p>
         </section>
       </div>
       <footer class="pc-foot"><button type="button" id="closeParents">חזרה למדף</button></footer>
@@ -292,6 +327,14 @@
       const voices = {};
       for (const [w, n] of Object.entries(VOICE)) { const a = new Audio(); a.preload = 'auto'; voices[w] = a; }
       let picked = null, leaving = false, hintTimer = 0;
+      // the entry line, once the books are awake: "לילה טוב... לאן הולכים הערב?" (record.html?world=menu, narration-8; silent until recorded).
+      // Not when the worlds are already asleep tonight, and not if a child already picked a book.
+      const welcome = new Audio(); welcome.preload = 'auto';
+      fetch('menu/audio/' + (window.EN ? 'en/' : '') + 'narration-8.mp3').then(r => r.ok ? r.blob() : null).then(b => { if (b) welcome.src = URL.createObjectURL(b); }).catch(() => {});
+      const sayWelcome = () => {
+        if (!welcome.src || picked || leaving || document.body.classList.contains('tonight') || document.getElementById('parents').classList.contains('open')) return;
+        welcome.volume = .9 * appVolume(); welcome.play().catch(() => {});
+      };
       // background music: a 28s loop, gapless via Web Audio; starts softly on the first touch
       const LOOP_SECS = 28.0, MUSIC_VOL = 0.45;
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -353,6 +396,7 @@
         Room.begin(full, {
           lamp: () => { document.body.classList.add('lit'); sfx('lamp'); },
           wake: (i, isLast) => { if (full) sfx((isLast ? 'book-last-' : 'book-') + Math.min(5, i + 1)); },
+          ready: () => setTimeout(sayWelcome, full ? 1800 : 1200),
         });
       };
 
@@ -382,9 +426,11 @@
         if (document.hidden) ctx.suspend().catch(() => {}); else if (musicOn && !leaving) ctx.resume().catch(() => {});
       });
 
+      // a world was played tonight → the worlds sleep until 6:00 (dim + 💤); a parent can still open one
+      try { if ((+localStorage.getItem('worldsAsleepUntil') || 0) > Date.now()) document.body.classList.add('tonight'); } catch (e) {}
       try { const last = localStorage.getItem('lastWorld'); const b = books.find(x => x.dataset.world === last); if (b) b.classList.add('last'); } catch (e) {}
 
-      const say = w => { for (const a of Object.values(voices)) { a.pause(); a.currentTime = 0; } const a = voices[w]; if (a) { a.volume = .9 * appVolume(); a.play().catch(() => {}); } };
+      const say = w => { try { welcome.pause(); } catch (e) {} for (const a of Object.values(voices)) { a.pause(); a.currentTime = 0; } const a = voices[w]; if (a) { a.volume = .9 * appVolume(); a.play().catch(() => {}); } };
       const clear = () => { picked = null; shelf.classList.remove('picking'); books.forEach(b => b.classList.remove('on')); hint.classList.remove('show'); };
 
       books.forEach(b => b.addEventListener('click', e => {
@@ -454,12 +500,46 @@
       // coming back with the back button: undo the closing animation
       addEventListener('pageshow', () => { if (musicOn && ctx && gain) { ctx.resume().catch(() => {}); const t = ctx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(MUSIC_VOL, t + 2); } leaving = false; veil.classList.remove('on'); dim.classList.remove('on'); if (fly) { fly.remove(); fly = null; } books.forEach(b => b.classList.remove('flown')); clear(); });
 
-      // parents' corner: a tap on the moon window or on the label under it
+      // parents' corner: hold the ⚙️ (or the moon window) for 3 seconds; the ring around the ⚙️ fills while holding.
+      // A short tap on the ⚙️ shows "hold for parents" for a moment; a short tap on the window does nothing (children tap it).
       const moon = document.getElementById('moon'), parents = document.getElementById('parents');
+      const gear = document.getElementById('gear'), gearTip = document.getElementById('gearTip'), gearFill = gear.querySelector('.rf');
       const closeParents = e => { if (e) e.stopPropagation(); parents.classList.remove('open'); };
-      const openParents = e => { e.stopPropagation(); clear(); syncVol(); parents.classList.add('open'); };
-      moon.addEventListener('click', openParents);
-      document.getElementById('winLabel').addEventListener('click', openParents);
+      const openParents = () => { clear(); syncVol(); parents.classList.add('open'); };
+      const HOLD_MS = 3000;
+      let holdRaf = 0, holdT0 = 0, tipTimer = 0;
+      const showTip = ms => { gearTip.classList.add('show'); clearTimeout(tipTimer); tipTimer = setTimeout(() => gearTip.classList.remove('show'), ms); };
+      const stopHold = () => { cancelAnimationFrame(holdRaf); holdRaf = 0; gear.classList.remove('holding'); gearFill.style.strokeDashoffset = 100; };
+      const holdTick = ts => {
+        if (!holdT0) holdT0 = ts;
+        const k = Math.min(1, (ts - holdT0) / HOLD_MS);
+        gearFill.style.strokeDashoffset = (100 * (1 - k)).toFixed(1);
+        if (k >= 1) { stopHold(); gearTip.classList.remove('show'); openParents(); return; }
+        holdRaf = requestAnimationFrame(holdTick);
+      };
+      const holdable = (node, tipOnTap) => {
+        let down = 0;
+        node.addEventListener('pointerdown', e => {
+          e.stopPropagation(); if (leaving || holdRaf) return;
+          down = performance.now(); holdT0 = 0; gear.classList.add('holding'); holdRaf = requestAnimationFrame(holdTick);
+          try { node.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+        const up = () => {
+          if (!down) return;
+          const tap = performance.now() - down < 600; down = 0;
+          if (holdRaf) { stopHold(); if (tipOnTap && tap) showTip(2200); }
+        };
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => node.addEventListener(t, up));
+        node.addEventListener('click', e => e.stopPropagation());
+        node.addEventListener('contextmenu', e => e.preventDefault());
+      };
+      holdable(gear, true);
+      holdable(moon, false);
+      // the first evenings, the hint shows by itself for a few seconds once the room is lit, so parents learn the gesture
+      try {
+        const n = +localStorage.getItem('gearTipShown') || 0;
+        if (n < 3) setTimeout(() => { if (!parents.classList.contains('open')) { showTip(5000); try { localStorage.setItem('gearTipShown', String(n + 1)); } catch (e) {} } }, 9000);
+      } catch (e) {}
       document.getElementById('closeParents').addEventListener('click', closeParents);
       document.getElementById('closeParentsX').addEventListener('click', closeParents);
       parents.addEventListener('click', e => { e.stopPropagation(); if (e.target === parents) closeParents(); });

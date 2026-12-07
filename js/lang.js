@@ -65,6 +65,12 @@
       'At the end of each world, the screen locks itself in a dark night room until 6:00 in the morning. To get back to the shelf: two fingers on the moon in the window, for 3 seconds.',
     'ככה עולם אחד מספיק לערב.': 'That way, one world is enough for one evening.',
     'חזרה למדף': 'Back to the shelf',
+    'להורים: החזיקו לחוץ': 'Parents: press and hold',
+    'החזיקו לחוץ להורים': 'Press and hold for parents',
+    'איך משתמשים': 'How to use it',
+    'עולם אחד בערב, באור עמום, כמסך האחרון של היום.': 'One world an evening, in dim light, as the last screen of the day.',
+    'בסוף העולם המסך ננעל בחדר לילה חשוך עד 6:00 בבוקר.': 'When the world ends, the screen locks in a dark night room until 6:00 in the morning.',
+    'כדי לצאת מהחדר: שתי אצבעות על הירח, 3 שניות.': 'To leave the room: two fingers on the moon, for 3 seconds.',
     'סגירה': 'Close',
     'המדף מתכונן…': 'The shelf is getting ready…',
     // the good-night room (js/nightlock.js)

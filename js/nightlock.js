@@ -2,12 +2,15 @@
    After a world ends, the picture fades into a dark children's room (moon in the window, a dim night light)
    while the music keeps playing softly. Nothing can be started from it: a parent opens it by holding
    TWO fingers on the moon for 3 seconds. The lock survives closing and reopening the app, and lifts
-   by itself at 06:00 the next morning. */
+   by itself at 06:00 the next morning.
+   7.12.2026: once the room is in, one shared closing line is heard (menu/audio/narration-7.mp3,
+   "כולם כבר נרדמו. נבוא לבקר שוב מחר." — silent until recorded), then the night light goes out slowly.
+   The worlds on the shelf stay asleep (dim + 💤) until 06:00 even after a parent opens the lock ('worldsAsleepUntil'). */
 // shared by every page (this file loads everywhere): the parents' corner volume, 0–1, default full
 window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appVolume')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch (e) { return 1; } };
 
 (() => {
-  const KEY = 'nightLockUntil', HOLD = 3, MORNING = 6;
+  const KEY = 'nightLockUntil', SLEEP = 'worldsAsleepUntil', HOLD = 3, MORNING = 6;
   const base = (document.currentScript && document.currentScript.src.replace(/js\/nightlock\.js.*$/, '')) || './';
 
   const until = () => { try { return +localStorage.getItem(KEY) || 0; } catch (e) { return 0; } };
@@ -17,9 +20,9 @@ window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appV
     if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
     return d.getTime();
   };
-  const lock = () => { try { localStorage.setItem(KEY, String(nextMorning())); } catch (e) {} };
+  const lock = () => { try { const m = String(nextMorning()); localStorage.setItem(KEY, m); localStorage.setItem(SLEEP, m); } catch (e) {} };
   const clear = () => { try { localStorage.removeItem(KEY); } catch (e) {} };
-  if (/[?&]unlock\b/.test(location.search)) clear(); // dev escape hatch
+  if (/[?&]unlock\b/.test(location.search)) { clear(); try { localStorage.removeItem(SLEEP); } catch (e) {} } // dev escape hatch
 
   const CSS = `
   #nightLock { position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none;
@@ -50,6 +53,10 @@ window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appV
   #nightLock .nl-st { position: absolute; width: .7vmin; height: .7vmin; border-radius: 50%; background: #fff3d8; box-shadow: 0 0 1.2vmin #fff3d8; animation: nlTw 4s ease-in-out infinite alternate; }
   #nightLock .nl-dot { position: absolute; width: 9vmin; height: 9vmin; margin: -4.5vmin 0 0 -4.5vmin; border-radius: 50%; pointer-events: none;
     background: radial-gradient(circle, rgba(255,236,200,.35), rgba(255,236,200,0) 70%); animation: nlDot 1.6s ease-out forwards; }
+  /* the night light goes out slowly after the closing line */
+  #nightLock .nl-lamp, #nightLock .nl-lamp::before { transition: filter 7s ease, opacity 7s ease; }
+  #nightLock.lamp-off .nl-lamp { filter: brightness(.14); }
+  #nightLock.lamp-off .nl-lamp::before { opacity: 0; animation: none; }
   #nightLock.wake .nl-wall { filter: brightness(.6); transition: filter 1.2s; }
   @keyframes nlMoon { to { filter: brightness(1) drop-shadow(0 0 10vmin rgba(170,190,255,.4)); } }
   @keyframes nlLamp { to { box-shadow: 0 0 15vmin 7vmin rgba(255,180,110,.2); } }
@@ -128,7 +135,7 @@ window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appV
     onOpen = opts.onOpen || null;
     build();
     el.style.setProperty('--fade', fadeSec + 's');
-    if (fadeSec <= 0) { el.style.transition = 'none'; el.classList.add('on'); void el.offsetWidth; el.style.transition = ''; }
+    if (fadeSec <= 0) { el.classList.add('lamp-off'); el.style.transition = 'none'; el.classList.add('on'); void el.offsetWidth; el.style.transition = ''; }
     else requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
   }
 
@@ -145,7 +152,19 @@ window.appVolume = () => { try { const v = parseFloat(localStorage.getItem('appV
   function fromWorld(audio, fadeSec = 8) {
     if (el) return;
     if (audio && audio.toNightMusic) audio.toNightMusic(fadeSec);
+    // the shared closing line, once the room is in; then the night light goes out
+    const bye = new Audio(base + 'menu/audio/' + (window.EN ? 'en/' : '') + 'narration-7.mp3'); bye.preload = 'auto';
+    const lampOut = () => { if (el) el.classList.add('lamp-off'); };
+    let lampTimer = 0;
+    setTimeout(() => {
+      if (!el) return;
+      bye.volume = 0.9 * appVolume();
+      bye.onended = () => { clearTimeout(lampTimer); lampTimer = setTimeout(lampOut, 1500); };
+      bye.play().catch(() => { clearTimeout(lampTimer); lampTimer = setTimeout(lampOut, 3000); });
+      lampTimer = setTimeout(lampOut, 7000); // no file yet / blocked: the light still goes out
+    }, (fadeSec + 1.5) * 1000);
     show(fadeSec, { onOpen: () => {
+      try { bye.pause(); } catch (e) {}
       if (audio && audio.fadeOutAll) audio.fadeOutAll(1);
       setTimeout(() => { location.href = base; }, 1100);
     } });
