@@ -10,6 +10,8 @@
 "crab-sleep.webp",
 "crab-walk.webp",
 "crab.webp",
+"dolphin-walk.webp",
+"dolphin.webp",
 "fish.webp",
 "hand.webp",
 "jelly.webp",
@@ -22,6 +24,7 @@
 "seagull-fly.webp",
 "seagull-nap.webp",
 "seagull-sleep.webp",
+"seagull-yawn.webp",
 "seagull.webp",
 "seastar-sleep.webp",
 "seastar-walk.webp",
@@ -35,6 +38,7 @@
 "turtle-nap.webp",
 "turtle-sleep.webp",
 "turtle-walk.webp",
+"turtle-yawn.webp",
 "turtle.webp",
 "water.webp"
 ]

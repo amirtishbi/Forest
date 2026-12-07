@@ -457,7 +457,12 @@ Object.assign(CLIPS, {
   'crab-nap': { base: 'crab', n: 41, m: 0.25, fps: 8, sleep: true },
   'turtle-nap': { base: 'turtle', n: 41, m: 0.25, fps: 8, sleep: true },
   'seagull-nap': { base: 'seagull', n: 41, m: 0.25, fps: 8, sleep: true },
+  'turtle-yawn': { base: 'turtle', n: 41, m: 0.25, fps: 9 },   // the contagious yawn at the start of the dream (turtle first …
+  'seagull-yawn': { base: 'seagull', n: 41, m: 0.4, fps: 9 }, // … then the seagull on the pier catches it)
 });
+Object.assign(SPR.walk, { dolphin: { n: 13, m: 0.3 } }); // flukes beating while it leaps (AI video)
+/* two little dolphins leap once through the moon's path, right after the lighthouse paints it (a "wow" that follows the child's action) */
+const DOLPHIN_LEAPS = [{ delay: 6.8, x0: 1060, x1: 1235, y: 600, h: 105, wd: 96, ht: 69, dur: 1.7 }, { delay: 7.7, x0: 1095, x1: 1240, y: 560, h: 80, wd: 74, ht: 53, dur: 1.5 }];
 /** the jumping fish (painted facing right, tail on the left): the tail half flicks while the head stays still (7.12.2026) */
 function fishTailDraw(ctx, w, name, cx, cy, wd, ht, ph, amp) {
   const N = 10, left = cx - wd / 2;
@@ -754,7 +759,7 @@ class SeaGame {
     this.crab = new Crab(1290, 862);
     this.turtle = new Turtle();
     this.lighthouse = new Lighthouse();
-    this.moonPath = { start: -1, k: 0 }; // once the lighthouse is lit, the moon paints a path of light across the sea to the shore
+    this.dolphins = DOLPHIN_LEAPS.map(d => ({ ...d, k: -1 })); this.moonPath = { start: -1, k: 0 }; // once the lighthouse is lit, the moon paints a path of light across the sea to the shore
     this.stars = [[150, 150], [380, 70], [610, 200], [880, 95], [1340, 215]].map(([x, y], i) => new SkyStar(x, y, i));
     const inDream = o => ({ get sleep() { return g.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
     this.bubbles = [
@@ -1147,7 +1152,10 @@ class SeaGame {
     this.turtle.goHome(770, 672);
     this.seastar.sleepTarget = 1;
     // one after another, painted (only 2 clips at once): the seagull on the pier, the crab if still awake, the turtle once it drifted home
-    this.napQueue = [[this.t + 0.8, this.gull, 'seagull-nap'], [this.t + 3, this.crab, 'crab-nap'], [this.t + 6, this.turtle, 'turtle-nap']];
+    // a big yawn that spreads (the turtle, then the seagull) — then they fall asleep in turn
+    const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
+    this.napQueue = [[this.t + 0.8, yawn(this.turtle, 'turtle-yawn')], [this.t + 3.2, yawn(this.gull, 'seagull-yawn')],
+      [this.t + 7.5, () => napOrDoze(this.gull, 'seagull-nap')], [this.t + 9.5, () => napOrDoze(this.crab, 'crab-nap')], [this.t + 12, () => napOrDoze(this.turtle, 'turtle-nap')]];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
@@ -1262,11 +1270,13 @@ class SeaGame {
     this.s = Math.min(cw / CONFIG.W, ch / CONFIG.H);
     this.ox = (cw - CONFIG.W * this.s) / 2;
     this.oy = (ch - CONFIG.H * this.s) * (ch > cw ? 0.45 : 0.75);
+    this.s0 = this.s; this.ox0 = this.ox; this.oy0 = this.oy; // base view (camPush zooms from here in the dream)
   }
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
+    camPush(this, dt, { x: 770, y: 640 }); // the slow dream push-in
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1331,13 +1341,17 @@ class SeaGame {
     const rock = 0.35 + 1.6 * this.choppy;
     this.boats.forEach(b => b.update(dt, w, rock));
     this.shells.forEach(s => s.update(dt));
-    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, c, n]) => (this.t >= at ? (napOrDoze(c, n), false) : true));
+    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (fn(), false) : true));
     this.crab.update(dt, w);
     this.turtle.update(dt, w, rock);
     this.lighthouse.update(dt, w);
     const MP = this.moonPath;
     if (this.lighthouse.on && MP.start < 0) MP.start = this.t;
     if (MP.start >= 0) MP.k = ease(clamp((this.t - MP.start - 1.2) / 5)); // from the horizon down to the child, ~5s
+    if (MP.start >= 0) for (const d of this.dolphins) { // once only: up out of the water, an arc, back in — a ring and a soft splash at both ends
+      if (d.k < 0 && this.t >= MP.start + d.delay && d.k !== 2) { d.k = 0; this.particles.ring(d.x0, d.y, [220, 240, 255], 8, 46, 1.8, 1.4); this.audio.play('splash', 0, 0.4, 'surprise'); }
+      if (d.k >= 0 && d.k < 1) { d.k = Math.min(1, d.k + dt / d.dur); d.t = (d.t || 0) + dt; if (d.k >= 1) { d.k = 2; this.particles.ring(d.x1, d.y, [220, 240, 255], 8, 46, 1.8, 1.4); this.audio.play('splash', 0, 0.35, 'surprise'); } }
+    }
     this.stars.forEach(s => s.update(dt));
     this.bubbles.forEach(b => {
       b.update(dt, w);
@@ -1415,6 +1429,15 @@ class SeaGame {
       const k = f.k, fx = f.x + f.dir * 130 * k, fy = f.y - Math.sin(Math.PI * k) * 70;
       ctx.save(); ctx.translate(fx, fy); ctx.scale(f.dir, 1); ctx.rotate(-Math.cos(Math.PI * k) * 0.8);
       fishTailDraw(ctx, w, 'fish', 0, -14, 44, 36, this.t * 18 + f.x, 2.6); ctx.restore(); // the tail flicks while it leaps
+    }
+    for (const d of this.dolphins) {
+      if (!(d.k >= 0 && d.k < 1) || !SPR.has('dolphin')) continue;
+      const k = d.k, x = lerp(d.x0, d.x1, k), y = d.y - Math.sin(Math.PI * k) * d.h;
+      const ang = Math.atan2(-Math.cos(Math.PI * k) * Math.PI * d.h, d.x1 - d.x0); // the way it is moving: up, level, down
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, CONFIG.W, d.y + 2); ctx.clip(); // only the part above the water shows
+      ctx.translate(x, y); ctx.rotate(ang + 0.62); // the painting already points ~35° up
+      if (!SPR.drawWalk(ctx, w, 'dolphin', d.t || 0, 0, 0, d.wd, d.ht)) SPR.draw(ctx, w, 'dolphin', 0, 0, d.wd, d.ht);
+      ctx.restore();
     }
     ctx.save(); S.clipOutRocks(ctx); // the wave washes around the rocks, never over them
     S.drawShoreWave(ctx, w, this.wave, this.choppy);

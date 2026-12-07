@@ -492,6 +492,19 @@ function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
   if (k > 0.01) drawClip(ctx, w, c.name, c.t, cx, cy, wd, ht, k);
 }
 
+/* ---------- the dream camera (7.12.2026): in the dream the view drifts in very slowly toward the sleepers, like the end of a film ----------
+   Each world keeps its base view (s0/ox0/oy0, set in resize) and calls camPush(this, dt, focus) right after update().
+   It scales s/ox/oy themselves, so taps (dream bubbles) still land where they look. Back to normal quickly if the dream ends. */
+const CAM_ZOOM = 0.14, CAM_SEC = 45;
+function camPush(g, dt, focus) {
+  if (g.s0 == null) return;
+  g.camK = clamp((g.camK || 0) + ((g.dreamAmt || 0) > 0.5 ? dt / CAM_SEC : -dt / 1.5));
+  const z = 1 + CAM_ZOOM * ease(g.camK);
+  g.s = g.s0 * z;
+  g.ox = g.ox0 + focus.x * g.s0 * (1 - z);
+  g.oy = g.oy0 + focus.y * g.s0 * (1 - z);
+}
+
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {
   constructor(seed = 0) { this.t = 0; this.next = 1.5 + seed * 1.3; this.b = -1; this.dur = 0.2; this.lid = 0; }

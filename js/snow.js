@@ -341,7 +341,11 @@ Object.assign(CLIPS, {
   'bear-nap': { base: 'bear', n: 41, m: 0.5, fps: 8, sleep: true }, // ends curled up (the sleep painting is wider: bigger margin)
   'chick-nap': { base: 'chick', n: 41, m: 0.25, fps: 8, sleep: true },
   'owl-fluff': { base: 'owl', n: 41, m: 0.25, fps: 12 }, // a tap: fluffs up and blinks
+  'bear-yawn': { base: 'bear', n: 41, m: 0.4, fps: 9 },      // the contagious yawn at the start of the dream (bear first …
+  'penguin-yawn': { base: 'penguin', n: 41, m: 0.4, fps: 9 }, // … then mom penguin catches it)
+  'mom-hug': { base: 'hug-pair', n: 41, m: 0.25, fps: 9 },    // mom wraps a flipper round the chick (both in one painting)
 });
+const HUG_BOX = { x: 948, y: 832, wd: 136, ht: 182 }; // where hug-pair.webp sits: mom (930, 790) + chick close by (980, 832)
 /** start a falling-asleep clip, or doze off the old way when its frames aren't there */
 function napOrDoze(c, name) { if (c.sleep > 0.97 || (c.clip && !c.clip.ended)) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
 Object.assign(LIVE, {
@@ -510,7 +514,7 @@ class SnowGame {
     // leaving little footprints in the snow (two misses → one touch is enough)
     this.prints = []; this._printAt = null; this._printSide = 1;
     this.chickDrag = new Draggable(1530, 836, 1012, 792, { hitR: 70, snap: 160, path: true, travel: { speed: 88 }, zone: (x, y) => ({ x: clamp(x, 300, 1580), y: clamp(y, 760, 890) }), /* on the snow in front; its own footprints are drawn by the world (drawPrints) */ onArrive: f => { g.hugT = f ? 99 : 0; if (!f) { A.play('huddle'); g.particles.ring(1012, 832, [235, 240, 255], 10, 50, 2, 1.6); } } });
-    this.hugT = -1; this.hugDx = 0; this._hugSaid = false;
+    this.hugT = -1; this.hugDx = 0; this._hugSaid = false; this.hug = { sleep: 0 }; // the painted hug clip runs on this
     this.seal = new Sleeper('seal', 470, 712, 150, 72);
     this.snowman = { x: 262, sleep: 0, sleepTarget: 0, get pos() { return { x: 262, y: 520 }; } };
     this.balls = [
@@ -700,10 +704,13 @@ class SnowGame {
     const hug = Math.sin(Math.PI * clamp((T - 1.5) / 2.6));  // lean in … and ease back
     const rest = clamp((T - 2.8) / 1.3);                    // stay snuggled
     this.hugDx = -32 * near;
+    if (prev < 1.7 && T >= 1.7 && !this.hug.clip) clipStart(this.hug, 'mom-hug'); // the painted hug (AI video) takes over from here
+    clipTick(this.hug, dt);
+    const painted = this.hug.clip ? this.hug.clip.k : 0; // while it plays, the code lean/squeeze fades out
     const step = T < 1.8 ? Math.sin(T * 7) * 0.06 * (1 - near) : 0;
-    this.mom.lean = 0.17 * hug + 0.05 * rest;
-    this.chick.lean = -0.13 * hug - 0.035 * rest + step;
-    this.mom.squeeze = 0.03 * hug; this.chick.squeeze = 0.04 * hug;
+    this.mom.lean = (0.17 * hug + 0.05 * rest) * (1 - painted);
+    this.chick.lean = (-0.13 * hug - 0.035 * rest + step) * (1 - painted);
+    this.mom.squeeze = 0.03 * hug * (1 - painted); this.chick.squeeze = 0.04 * hug * (1 - painted);
     this.hugGlow = hug;
     if (prev < 1.6 && T >= 1.6) {
       this.audio.play('chime-soft', 2);
@@ -997,8 +1004,11 @@ class SnowGame {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
     // everyone falls asleep one after another (painted clips, ~2 s apart so only 2–3 run at once)
+    // first a big yawn that spreads (the bear, then mom penguin) — then everyone falls asleep in turn
     const order = [[this.bear, 'bear-nap'], [this.chick, 'chick-nap'], [this.mom, 'penguin-nap'], ...this.huddle.map(p => [p, 'penguin-nap']), [this.seal, 'seal-nap']];
-    this.napQueue = order.map(([c, n], i) => [this.t + 0.6 + i * 2, c, n]);
+    const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
+    this.napQueue = [[this.t + 0.8, yawn(this.bear, 'bear-yawn')], [this.t + 3.2, yawn(this.mom, 'penguin-yawn')],
+      ...order.map(([c, n], i) => [this.t + 7.5 + i * 2, () => napOrDoze(c, n)])];
     this.snowman.sleepTarget = 1; this.owl.sleepTarget = 1;
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
@@ -1120,11 +1130,13 @@ class SnowGame {
     this.s = Math.min(cw / CONFIG.W, ch / CONFIG.H);
     this.ox = (cw - CONFIG.W * this.s) / 2;
     this.oy = (ch - CONFIG.H * this.s) * (ch > cw ? 0.45 : 0.75);
+    this.s0 = this.s; this.ox0 = this.ox; this.oy0 = this.oy; // base view (camPush zooms from here in the dream)
   }
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
+    camPush(this, dt, { x: 1150, y: 760 }); // the slow dream push-in
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1179,7 +1191,7 @@ class SnowGame {
     this._prevBreath = this.breath;
 
     S.updateFlakes(dt, w, this.dreamAmt > 0.5 ? 1 : this.calm, this.touchGlow);
-    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, c, n]) => (this.t >= at ? (napOrDoze(c, n), false) : true));
+    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (fn(), false) : true));
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
     SPR.walkStep(this.seal, this.seal.state === 'walk', dt); // the painted galumph while it goes to the penguins
     this.chickDrag.update(dt); this.updateHug(dt);
@@ -1314,9 +1326,14 @@ class SnowGame {
     this.huddle.forEach(p => items.push([p.y, () => p.draw(ctx, w)]));
     items.push([this.seal.y, () => this.seal.draw(ctx, w)]);
     this.lanterns.forEach(l => items.push([l.y, () => l.draw(ctx, w)]));
-    items.push([this.mom.y, () => this.mom.draw(ctx, w)]);
+    const hk = this.hug.clip ? this.hug.clip.k : 0; // the painted hug: mom + chick in one clip, the two paintings fade under it
+    items.push([this.mom.y, () => { if (hk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - hk; this.mom.draw(ctx, w); ctx.restore(); } }]);
     items.push([this.bear.y, () => this.bear.draw(ctx, w, this.breath)]);
-    items.push([this.chickDrag.moving ? 2000 : this.chick.y, () => { this.chick.draw(ctx, w); if (this.scarf.drag.done) this.scarf.draw(ctx, w); }]);
+    items.push([this.chickDrag.moving ? 2000 : this.chick.y, () => {
+      if (hk < 0.99) { ctx.save(); ctx.globalAlpha *= 1 - hk; this.chick.draw(ctx, w); ctx.restore(); }
+      if (hk > 0.01) drawClip(ctx, w, 'mom-hug', this.hug.clip.t, HUG_BOX.x, HUG_BOX.y - HUG_BOX.ht / 2, HUG_BOX.wd, HUG_BOX.ht, hk);
+      if (this.scarf.drag.done) this.scarf.draw(ctx, w);
+    }]);
     if (!this.scarf.drag.done) items.push([this.scarf.drag.moving ? 2001 : this.scarf.drag.y + 30, () => this.scarf.draw(ctx, w)]);
     items.push([845, () => this.drawSnowman(ctx, w)]);
     this.balls.forEach(b => { if (!b.drag.done) items.push([b.drag.moving ? 2002 : b.y + b.ht / 2, () => b.draw(ctx, w)]); });

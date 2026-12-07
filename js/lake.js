@@ -1074,11 +1074,13 @@ class LakeGame {
     this.s = Math.min(cw / CONFIG.W, ch / CONFIG.H);
     this.ox = (cw - CONFIG.W * this.s) / 2;
     this.oy = (ch - CONFIG.H * this.s) * (ch > cw ? 0.45 : 0.75);
+    this.s0 = this.s; this.ox0 = this.ox; this.oy0 = this.oy; // base view (camPush zooms from here in the dream)
   }
   frame(ts) {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
+    camPush(this, dt, { x: 800, y: 760 }); // the slow dream push-in
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
