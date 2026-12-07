@@ -279,6 +279,16 @@ class LakeScene {
    ============================================================ */
 /* living characters of the lake (eyes in sprite pixels, see LIVE in entities.js) */
 Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 } }); // paddling (AI video, 7.12.2026)
+/* painted one-shot clips for the lake (AI video → frames, 7.12.2026) — see CLIPS in entities.js */
+Object.assign(CLIPS, {
+  'deer-drink': { base: 'deer', n: 41, m: 0.25, fps: 8 }, // bows to the water, sips, lifts her head again
+  'deer-nap': { base: 'deer', n: 41, m: 0.25, fps: 8, sleep: true },
+  'duck-mom-nap': { base: 'duck-mom', n: 41, m: 0.25, fps: 8, sleep: true },
+  'duck-dad-nap': { base: 'duck-dad', n: 41, m: 0.25, fps: 8, sleep: true },
+  'duckling-nap': { base: 'duckling', n: 41, m: 0.25, fps: 8, sleep: true },
+});
+/** start a falling-asleep clip, or doze off the old way when its frames aren't there */
+function napOrDoze(c, name) { if (c.sleep > 0.5 || c.clip) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
 Object.assign(LIVE, {
   frog: { eyes: [[179, 60, 16, 16, 1.35], [294, 49, 10, 13, 1.4]], belly: 0.62 },
   'duck-mom': { eyes: [[302, 76, 10, 9, 1.45]], belly: 0.6 },
@@ -307,6 +317,7 @@ class Critter {
   }
   update(dt, t = 0) {
     this.sleep += (this.sleepTarget - this.sleep) * (1 - Math.exp(-dt * 0.6));
+    clipTick(this, dt);
     this.blinkT = Math.max(0, this.blinkT - dt); this.wig *= Math.exp(-dt * 2);
     this.bob = this.floats ? Math.sin(t * 1.1 + this.x * 0.01) * 2.5 : 0;
     const m = this.go;
@@ -330,7 +341,8 @@ class Critter {
     const lid = Math.max(this.eyes.at(w), this.blinkT > 0 ? Math.sin(Math.PI * clamp(this.blinkT / 0.5)) * 1.2 : 0);
     const still = this.go || this.still;
     const br = still ? 0 : w.breath(this.x * 0.01, s);
-    const pair = () => SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, br, lid);
+    const pair = () => drawWithClip(ctx, w, this, 0, -this.ht / 2, this.wd, this.ht, () =>
+      SPR.drawLivePairWalk(ctx, w, this, this.name, this.name + '-sleep', 0, -this.ht / 2, this.wd, this.ht, s, br, lid));
     const N = this.neck, bend = N ? N.bend : 0;
     if (bend < 0.005) pair();
     else { // head and neck bow down as one piece around the base of the neck (in painted space, facing left)
@@ -361,21 +373,55 @@ function waterRing(ctx, w, x, y, rx, a = 1, t = 0) {
   }
 }
 
+/** a tall painting that bends from its root in the wind: drawn in thin bands, each one shifted more the higher it is */
+function bendDraw(ctx, w, name, cx, cy, wd, ht, t, amp = 9) {
+  const N = 16, top = cy - ht / 2;
+  const sway = Math.sin(t * 0.8) * 0.65 + Math.sin(t * 1.9 + 1) * 0.25 + Math.sin(t * 0.31) * 0.35;
+  for (let i = 0; i < N; i++) {
+    const y0 = top + ht * i / N, h = ht / N + 1, v = 1 - (i + 0.5) / N; // v: 1 at the tips, 0 at the root
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - wd, y0, wd * 2, h); ctx.clip();
+    ctx.translate(amp * sway * v * v, 0);
+    SPR.draw(ctx, w, name, cx, cy, wd, ht); ctx.restore();
+  }
+}
+/** a fish (painted facing right) whose tail half sways up and down while the head stays still */
+function tailDraw(ctx, w, name, cx, cy, wd, ht, ph, amp) {
+  const N = 12, left = cx - wd / 2;
+  for (let i = 0; i < N; i++) {
+    const x0 = left + wd * i / N, u = 1 - (i + 0.5) / N, k = Math.max(0, (u - 0.45) / 0.55); // k: 0 from mid-body to the head, 1 at the tail tip
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, cy - ht, wd / N + 1, ht * 2); ctx.clip();
+    ctx.translate(0, Math.sin(ph - u * 2) * amp * k * k);
+    SPR.draw(ctx, w, name, cx, cy, wd, ht); ctx.restore();
+  }
+}
+
 /** a closed water-lily bud on its pad that opens into a flower */
 class Lily {
   constructor(x, y, i) { this.x = x; this.y = y; this.i = i; this.open = false; this.k = 0; }
   get top() { return { x: this.x, y: this.y - 40 }; }
   hit(px, py) { return !this.open && dist(px, py, this.x, this.y - 34) < 72; }
   force() { this.open = true; this.k = 1; }
-  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 1.4); }
+  update(dt) { if (this.open) this.k = Math.min(1, this.k + dt / 3); } // opens slowly, so the unfurling is seen
   bob(t) { return Math.sin(t * 0.9 + this.i * 2) * 2.2; }
   draw(ctx, w, t) {
     const y = this.y + this.bob(t), pop = 1 + 0.12 * Math.sin(Math.PI * this.k);
     waterRing(ctx, w, this.x, y + 6, 70, 0.7, t + this.i);
     ctx.save(); ctx.translate(this.x, y); ctx.scale(pop, pop);
     const a0 = ctx.globalAlpha;
-    if (this.k < 0.99) { ctx.globalAlpha = a0 * (1 - this.k); SPR.draw(ctx, w, 'lily-bud', 0, -40, 150, 132); }
-    if (this.k > 0.01) { ctx.globalAlpha = a0 * this.k; SPR.draw(ctx, w, 'lily', 0, -40, 150, 132); }
+    // opening (7.12.2026): the bud swells a little and fades, while the flower unfurls from its heart outward —
+    // it grows from small and turns softly into place, seen through a widening soft window (flower heart ≈ (0, -57))
+    const e = ease(this.k), FY = -57;
+    if (this.k < 0.99) {
+      ctx.save(); ctx.globalAlpha = a0 * (1 - ease(clamp((this.k - 0.2) / 0.6)));
+      ctx.translate(0, FY); ctx.scale(1 + 0.16 * e, 1 - 0.08 * e); ctx.translate(0, -FY);
+      SPR.draw(ctx, w, 'lily-bud', 0, -40, 150, 132); ctx.restore();
+    }
+    if (this.k > 0.01) {
+      ctx.save(); ctx.globalAlpha = a0 * ease(clamp(this.k / 0.4));
+      if (this.k < 0.99) { const rx = lerp(16, 130, e); ctx.beginPath(); ctx.ellipse(0, FY, rx, rx * 0.8, 0, 0, TAU); ctx.clip(); }
+      ctx.translate(0, FY); ctx.rotate((1 - e) * 0.3); ctx.scale(0.55 + 0.45 * e, 0.55 + 0.45 * e); ctx.translate(0, -FY);
+      SPR.draw(ctx, w, 'lily', 0, -40, 150, 132); ctx.restore();
+    }
     ctx.globalAlpha = a0;
     ctx.restore();
   }
@@ -403,6 +449,12 @@ class Firefly {
   hit(px, py) { return !this.on && dist(px, py, this.x, this.y) < 70; }
   force() { this.on = true; this.lit = 1; }
   update(dt) { this.lit += ((this.on ? 1 : 0) - this.lit) * (1 - Math.exp(-dt * 1.2)); }
+  /** a firefly's own soft blink (7.12.2026): glows up gently, stays a moment, fades slowly, rests dim — each at its own pace */
+  flash(t) {
+    const P = 3.1 + (this.i % 3) * 0.85, u = ((t + this.ph * 1.3) % P) / P;
+    const b = u < 0.2 ? ease(u / 0.2) : u < 0.42 ? 1 : u < 0.78 ? 1 - ease((u - 0.42) / 0.36) : 0;
+    return 0.42 + 0.58 * b;
+  }
   /** where it is: x, y on screen, and gy = the water surface under it (its double lies as far below gy as it flies above) */
   at(t) {
     const home = { x: this.x + Math.sin(t * 0.7 + this.ph) * 26 * this.lit, y: this.y + Math.sin(t * 1.1 + this.ph * 2) * 14 * this.lit, gy: MIRROR };
@@ -428,7 +480,7 @@ class Firefly {
   flying(t) { return this.flyAt != null && t > this.flyAt && t < this.flyAt + this.i * FLY.gap + FLY.out + FLY.loop + FLY.back; }
   drawGlow(ctx, w, vis) { // additive
     if (vis <= 0.01) return;
-    const p = this.at(w.t), pulse = 0.75 + 0.25 * Math.sin(w.t * 2.2 + this.ph);
+    const p = this.at(w.t), pulse = this.flash(w.t);
     const nb = this.isNext && !this.on ? 0.5 + 0.5 * Math.sin(w.t * 3) : 0;
     if (!this.on) { // hiding: a faint flicker; the next one pulses big and bright
       drawGlow(ctx, p.x, p.y, 14 + nb * 30, [255, 230, 140], (0.18 + 0.1 * Math.sin(w.t * 1.7 + this.ph) + nb * 0.5) * vis);
@@ -441,7 +493,7 @@ class Firefly {
   /** …and once more in the water — drawn in the water layer, so lilies and the pad cover it (never on top of them) */
   drawReflection(ctx, w, vis) { // additive
     if (vis <= 0.01 || !this.on) return;
-    const p = this.at(w.t), pulse = 0.75 + 0.25 * Math.sin(w.t * 2.2 + this.ph), l = this.lit * vis;
+    const p = this.at(w.t), pulse = this.flash(w.t), l = this.lit * vis;
     const ry = p.gy + (p.gy - p.y) * 0.8; // mirrored around the water right under it, all along the flight
     if (!inWater(p.x, ry)) return;
     const wob = Math.sin(w.t * 2 + this.ph) * 4, fb = this.flying(w.t) ? 1.4 : 1; // in flight the double glows a little brighter, so it's seen all the way
@@ -456,6 +508,8 @@ class Firefly {
     if (this.face === -1) ctx.scale(-1, 1); // looks where it flies
     ctx.rotate(Math.sin(w.t * 1.4 + this.ph) * 0.12);
     SPR.draw(ctx, null, 'firefly', 0, 0, 54, 48);
+    ctx.globalCompositeOperation = 'lighter'; // the glowing tail breathes with the blink
+    drawGlow(ctx, -19, 13, 13, [255, 236, 150], 0.55 * this.flash(w.t));
     ctx.restore();
   }
 }
@@ -467,7 +521,9 @@ class Firefly {
 const LILIES = [[560, 650, 0], [800, 684, 1], [1040, 640, 2]];
 const DUCKLINGS = [[930, 812], [700, 850], [480, 808], [330, 790]];
 const NEST = [[1150, 806], [1214, 822], [1282, 828], [1348, 818]]; // beside mum and dad
-const DEER_SPOT = { x: 150, y: 846 }, DRINK = { x: 290, y: 800 };
+const DEER_SPOT = { x: 185, y: 846 }, DRINK = { x: 290, y: 800 };
+const DRINK_SIPS = [2, 2.5, 3.2]; // seconds into the painted drink where her muzzle touches the water
+const DRINK_MUZZLE = { u: 0.03, v: 0.66 }; // her muzzle at the lowest point, as a fraction of one clip frame (measured from the strip)
 const DEER_NECK = {
   head: [[-0.1, -0.1], [0.6, -0.1], [0.6, 0.33], [0.5, 0.36], [0.19, 0.52], [-0.1, 0.52]],
   body: [[0.6, -0.1], [1.1, -0.1], [1.1, 1.1], [-0.1, 1.1], [-0.1, 0.52], [0.19, 0.52], [0.5, 0.36], [0.6, 0.33]],
@@ -625,7 +681,8 @@ class LakeGame {
       focus: () => (D().arrived && touched < 0 ? [{ x: DRINK.x, y: DRINK.y, r: 62, strong: true }] : []),
       down(p) {
         if (!D().arrived || touched >= 0 || dist(p.x, p.y, DRINK.x, DRINK.y) > 130) return false;
-        touched = g.t; g.drinkT = 0;
+        touched = g.t;
+        if (clipStart(D(), 'deer-drink')) g.drinkClip = 0; else g.drinkT = 0; // the painted drink (AI video), or the old bowing neck
         g.audio.play('ripple');
         g.ripples.add(DRINK.x, DRINK.y, 4, 1.25, 0.6);
         return true;
@@ -873,14 +930,19 @@ class LakeGame {
     this.setState('transition');
     this.narrate(NARRATION.transition[next - 1], 'big');
     if (next === 1) this.stirAt = this.t; // dusk: everyone jumps and splashes — the lake gets all stirred up
-    if (next === 2) { [this.mom, this.dad, ...this.ducklings].forEach(c => { c.sleepTarget = 1; }); } // night: the duck family dozes together
+    if (next === 2) { // night: the duck family dozes off together, each a moment after the other (painted clips)
+      this.napQueue = [[this.mom, 'duck-mom-nap'], [this.dad, 'duck-dad-nap'], ...this.ducklings.map(c => [c, 'duckling-nap'])]
+        .map(([c, n], i) => [this.t + 1.5 + i * 0.9 + rand(0, 0.4), c, n]);
+    }
     if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
     else this.enterDream(CONFIG.transitionSec[2]);
   }
   enterDream(dur) {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
-    [this.frog, this.mom, this.dad, this.deer, this.fish, ...this.ducklings].forEach(c => { c.sleepTarget = 1; });
+    this.napQueue = null;
+    [this.frog, this.mom, this.dad, this.fish, ...this.ducklings].forEach(c => { if (!c.clip) c.sleepTarget = 1; });
+    if (this.deer.shown) napOrDoze(this.deer, 'deer-nap'); else this.deer.sleepTarget = 1; // she nods off where she stands
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
@@ -889,7 +951,8 @@ class LakeGame {
     this.build();
     for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
     if (k === 1) { this.murk = this.murkT = 1; this.stirAt = -99; this.clearAt = null; this.wait = { k: 0, pauseUntil: 0, started: false, soundAt: -99, done: false }; }
-    if (k >= 2) [this.mom, this.dad, ...this.ducklings].forEach(c => { c.sleepTarget = c.sleep = 1; });
+    if (k >= 2) [this.mom, this.dad, ...this.ducklings].forEach(c => { c.sleepTarget = c.sleep = 1; c.clip = null; });
+    this.napQueue = null;
     this.particles.list.length = 0; this.ripples.list.length = 0; this.busyUntil = 0;
     this.quietUntil = this.t + 4;
     this.phase = k; this.phaseF = k; this.phaseT = 0; this.taskIdx = 0;
@@ -1092,6 +1155,7 @@ class LakeGame {
         for (let i = 0; i < 2; i++) this.particles.add({ x: tx + rand(-6, 6), y: c.y - 4, vx: -c.flip * rand(20, 60), vy: rand(-90, -40), max: rand(0.35, 0.55), size: rand(2.5, 4), rgb: [225, 240, 250], type: 'spark', drag: 0.98, grav: 300 });
       }
     });
+    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, c, n]) => (this.t >= at ? (napOrDoze(c, n), false) : true));
     this.mom.update(dt, this.t); this.dad.update(dt, this.t);
     const D = this.deer;
     D.update(dt, this.t);
@@ -1109,6 +1173,13 @@ class LakeGame {
           this.ripples.add(m.x, m.y, at === 1.6 ? 3 : 1, at === 1.6 ? 0.75 : 0.4, 0.5);
         }
       } else { D.lean = 0; D.neck.bend = 0; }
+      if (this.drinkClip != null && D.clip && D.clip.name === 'deer-drink') { // rings at her muzzle with each sip of the painted drink
+        const t0 = this.drinkClip; this.drinkClip += dt; const t1 = this.drinkClip;
+        for (const at of DRINK_SIPS) if (t0 < at && t1 >= at) {
+          const m = this.clipPoint(D, 'deer-drink', DRINK_MUZZLE);
+          this.ripples.add(m.x, m.y, at === DRINK_SIPS[0] ? 3 : 1, at === DRINK_SIPS[0] ? 0.75 : 0.4, 0.5);
+        }
+      }
     }
     if (this.fishLeap) {
       const L = this.fishLeap;
@@ -1129,9 +1200,16 @@ class LakeGame {
     this.particles.update(dt, w);
   }
 
+  /** a point of a clip frame (u, v = fraction of the frame) in the world — same box maths as drawClip */
+  clipPoint(c, name, { u, v }) {
+    const C = CLIPS[name], im = SPR.img[C.base], m = C.m;
+    const sc = Math.min(c.wd / im.width, c.ht / im.height) * c.scale, dw = im.width * sc, dh = im.height * sc;
+    const lx = -dw / 2 - m * dw + u * dw * (1 + 2 * m), ly = -dh - m * dh + v * dh * (1 + 2 * m);
+    return { x: c.x + lx * c.flip, y: c.y + ly };
+  }
   /** where the fawn's muzzle is in the world (follows the bowing neck) */
-  deerMuzzle() {
-    const D = this.deer, N = D.neck;
+  deerMuzzle(bend) {
+    const D = this.deer, N = { ...D.neck, bend: bend == null ? D.neck.bend : bend };
     const P = ([u, v]) => [(u - 0.5) * D.wd, (v - 1) * D.ht];
     const [mx, my] = P([0.03, 0.29]), [px, py] = P(N.pivot), a = -N.bend;
     const dx = mx - px, dy = my - py;
@@ -1208,7 +1286,7 @@ class LakeGame {
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
     this.ducklings.forEach(c => c.drag.drawTrail(ctx, undefined, 10)); // the way the child draws
     // reeds in front, at the right edge of the lake
-    ctx.save(); ctx.translate(1560, 912); ctx.rotate(Math.sin(this.t * 0.7) * 0.02); SPR.draw(ctx, w, 'reeds', 0, -120, 140, 250); ctx.restore();
+    ctx.save(); ctx.translate(1560, 912); bendDraw(ctx, w, 'reeds', 0, -120, 140, 250, this.t); ctx.restore();
 
     const ffVis = clamp((this.phaseF - 1.6) / 0.5);
     this.fireflies.forEach(f => f.draw(ctx, w, ffVis));
@@ -1304,11 +1382,13 @@ class LakeGame {
     ctx.save();
     if (sharp < 0.99) ctx.filter = `blur(${(7 * (1 - ease(sharp)) * this.dpr * this.s).toFixed(1)}px)`; // seen through the water: soft, then sharp
     for (const [x, y] of BOTTOM.shells) { ctx.globalAlpha = 0.45 * a * S.clearF(y); SPR.draw(ctx, w, 'shell', x, y, 60, 34); }
-    BOTTOM.fish.forEach(([x, y, s], i) => {
+    BOTTOM.fish.forEach(([x, y, s], i) => { // asleep, but drifting slowly to and fro, turning round softly, tails swaying (7.12.2026)
       ctx.globalAlpha = 0.45 * a * S.clearF(y);
-      ctx.save(); ctx.translate(x + Math.sin(this.t * 0.4 + i) * 4, y + Math.sin(this.t * 0.6 + i * 2) * 2);
-      if (i === 1) ctx.scale(-1, 1);
-      SPR.draw(ctx, w, 'fish-sleep', 0, 0, 92 * s, 74 * s); ctx.restore();
+      const ph = this.t * 0.11 + i * 2.1, dir = clamp(Math.cos(ph) * 3, -1, 1) * (i === 1 ? -1 : 1);
+      ctx.save(); ctx.translate(x + Math.sin(ph) * 38, y + Math.sin(this.t * 0.6 + i * 2) * 3);
+      ctx.scale(Math.abs(dir) < 0.15 ? Math.sign(dir || 1) * 0.15 : dir, 1);
+      tailDraw(ctx, w, 'fish-sleep', 0, 0, 92 * s, 74 * s, this.t * 1.6 + i, 3.5 * s);
+      ctx.restore();
     });
     ctx.restore();
   }
