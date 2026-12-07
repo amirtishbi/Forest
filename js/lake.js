@@ -567,7 +567,7 @@ class LakeGame {
   build() {
     this.phase = 0; this.phaseF = 0; this.phaseT = 0;
     this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
-    this.haloA = 0; this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
+    this.haloA = 0; this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0; this.deerLie = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
     this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
     const S = this.scene;
@@ -1101,6 +1101,8 @@ class LakeGame {
     this.audio.setPhaseF(this.phaseF);
     this.audio.setWind(0.15);
     this.dreamAmt += (this.dreamTarget - this.dreamAmt) * (1 - Math.exp(-dt * 0.25));
+    // asleep at last, the deer lies down in her nook among the reeds (7.12.2026: sleeping standing in the open felt sad)
+    if (this.dreamTarget > 0 && this.deer.shown && !this.deer.clip && !this.deer.go && this.deer.sleep > 0.85) this.deerLie = Math.min(1, this.deerLie + dt / 2.6);
     if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
@@ -1222,6 +1224,19 @@ class LakeGame {
     return { x: c.x + lx * c.flip, y: c.y + ly };
   }
   /** where the fawn's muzzle is in the world (follows the bowing neck) */
+  /** the deer: standing as always, crossfading into the lying-down sleeper at the very end */
+  drawDeer(ctx, w) {
+    const D = this.deer, k = ease(this.deerLie);
+    if (k < 0.995) D.draw(ctx, w, true, 1 - k);
+    if (k > 0.005 && SPR.has('deer-lie')) {
+      const wd = 236, ht = wd * 256 / 420;
+      if (k > 0.5) groundShadow(ctx, w, D.x, D.y - 2, wd * 0.42, 9, 0.2 * k);
+      ctx.save(); ctx.globalAlpha *= k; ctx.translate(D.x, D.y - (1 - k) * 10);
+      ctx.scale(D.flip, 1);
+      SPR.drawLive(ctx, w, 'deer-lie', 0, -ht / 2, wd, ht, w.breath(D.x * 0.01, 1)); // slow sleepy breathing
+      ctx.restore();
+    }
+  }
   deerMuzzle(bend) {
     const D = this.deer, N = { ...D.neck, bend: bend == null ? D.neck.bend : bend };
     const P = ([u, v]) => [(u - 0.5) * D.wd, (v - 1) * D.ht];
@@ -1296,7 +1311,9 @@ class LakeGame {
         waterRing(ctx, w, c.x, c.y + c.bob - 2, c.wd * 0.42, 0.8, this.t + c.x * 0.01); c.draw(ctx, w, false);
       }]);
     }
-    if (this.deer.shown) items.push([this.deer.y, () => this.deer.draw(ctx, w, true)]);
+    // two clumps of reeds behind the deer's spot: her sheltered nook for the night
+    for (const [rx, ry, rw, rh, ph] of [[112, 836, 120, 220, 0], [246, 824, 104, 196, 2.1]]) { ctx.save(); ctx.translate(rx, ry); bendDraw(ctx, w, 'reeds', 0, -rh / 2, rw, rh, this.t + ph, 6); ctx.restore(); }
+    if (this.deer.shown) items.push([this.deer.y, () => this.drawDeer(ctx, w)]);
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
     this.ducklings.forEach(c => c.drag.drawTrail(ctx, undefined, 10)); // the way the child draws
     // reeds in front, at the right edge of the lake

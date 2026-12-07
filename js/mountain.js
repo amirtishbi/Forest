@@ -493,6 +493,11 @@ class MountainGame {
     this.rabbit = new Critter('rabbit', 650, 712, 92, 103); this.rabbit.autoWalk = true;
     this.buds = [[570, 592, 0], [710, 556, 1], [870, 580, 2]].map(([x, y, i]) => new Bud(x, y, i));
     this.rock = { x: 1000, y: 868, wd: 230, ht: 114 };
+    // the bunny's flowering bush with a burrow (7.12.2026, playtest: she fell asleep out in the open and it felt sad).
+    // In autumn the bunny hops into the burrow's mouth and the lizard curls up beside it; in winter it wears snow.
+    this.bush = { x: 1080, y: 650, wd: 360, ht: 208, snow: 0 };
+    this.burrow = { x: 1076, y: 622 }; this.lizNook = { x: 1188, y: 654 };
+    this.lizFree = false; this.atBush = false;
     this.lizard = new Critter('lizard', 1555, 888, 140, 96);
     this.lizDrag = new Draggable(1555, 888, 995, 822, { hitR: 75, snap: 150, path: true, travel: { speed: 75 }, maxDur: 8, zone: (x, y) => ({ x: clamp(x, 770, 1580), y: clamp(y, 760, 892) }), mark: { kind: 'paws', step: 22, scale: 0.8, spread: 8, rgb: [96, 70, 34] }, /* from the bottom-right corner across the meadow — at least twice the old way (NEW-SCREEN rule 24) */ onArrive: f => this.lizardHome(f) });
     this.lizT = -1;
@@ -606,6 +611,21 @@ class MountainGame {
     Object.defineProperty(t, 'done', { get: () => g.lizDrag.done && g.lizT >= 2.2 });
     const f = t.force; t.force = () => { f(); g.lizT = 99; };
     return t;
+  }
+  /** autumn: the bunny hops into the burrow under the bush; then the lizard walks over and curls up beside it, asleep */
+  goToBush(forced) {
+    const R = this.rabbit, L = this.lizard, B = this.burrow, N = this.lizNook;
+    this.lizFree = true; this.atBush = true;
+    if (forced) {
+      clipStop(R); clipStop(L); R.go = L.go = null;
+      Object.assign(R, { x: B.x, y: B.y, flip: 1 }); Object.assign(L, { x: N.x, y: N.y, flip: 1, sleepTarget: 1, sleep: 1 });
+      return;
+    }
+    clipStop(R); R.moveTo(B.x, B.y, 1.8, 2, 26, r => { r.flip = 1; r.wig = 0.5; });
+    L.sleepTarget = 0;
+    setTimeout(() => { // one after the other, never two moving at once for long
+      clipStop(L); L.moveTo(N.x, N.y, 4.2, 0, 0, l => { l.flip = 1; if (!clipStart(l, 'lizard-nap')) l.sleepTarget = 1; });
+    }, 1900);
   }
   lizardHome(forced) {
     this.lizT = forced ? 99 : 0;
@@ -910,7 +930,7 @@ class MountainGame {
     const next = this.phase + 1;
     this.setState('transition');
     this.narrate(NARRATION.transition[next - 1], 'big');
-    if (next === 1) { if (!clipStart(this.lizard, 'lizard-nap')) this.lizard.sleepTarget = 1; this.windOn = 1; } // autumn: the lizard sleeps on its rock, the wind comes up
+    if (next === 1) { this.windOn = 1; this.goToBush(); } // autumn: the bunny and the lizard go home to the bush, the wind comes up
     if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
     else this.enterDream(CONFIG.transitionSec[2]);
   }
@@ -925,7 +945,7 @@ class MountainGame {
   jumpTo(k) {
     this.build();
     for (let p = 0; p < Math.min(k, 3); p++) this.tasks[p].forEach(t => t.force());
-    if (k >= 1) { this.capA = 0; this.streamOn = 1; this.lizard.sleepTarget = 1; this.lizard.sleep = 1; }
+    if (k >= 1) { this.capA = 0; this.streamOn = 1; this.goToBush(true); }
     this.particles.list.length = 0;
     this.quietUntil = this.t + 4;
     this.phase = k; this.phaseF = k; this.phaseT = 0; this.taskIdx = 0;
@@ -1101,17 +1121,19 @@ class MountainGame {
     S.updateStream(dt, this.streamOn);
     { const pile = 1 - Math.exp(-dt * 0.4); // slower than the ground: it settles and builds up over a few seconds
       this.treeSnow += (S.snowAt(this.tree.x) - this.treeSnow) * pile;
-      this.caveSnow += (S.snowAt(this.cave.x) - this.caveSnow) * pile; }
+      this.caveSnow += (S.snowAt(this.cave.x) - this.caveSnow) * pile;
+      this.bush.snow += (S.snowAt(this.bush.x) - this.bush.snow) * pile; }
 
     // the animals
     this.rabbit.update(dt);
     this.buds.forEach(b => b.update(dt));
     this.lizDrag.update(dt);
     if (this.lizT >= 0) this.lizT += dt;
-    this.lizard.x = this.lizDrag.x; this.lizard.y = this.lizDrag.y;
+    if (!this.lizFree) { this.lizard.x = this.lizDrag.x; this.lizard.y = this.lizDrag.y; }
     this.lizard.update(dt);
-    const lizAnim = SPR.walkStep(this.lizard, this.lizDrag.travelling, dt);
-    if (this.lizDrag.travelling) { this.lizard.flip = -this.lizDrag.tdir; this.lizard.still = true; this.lizard.lean = lizAnim ? 0 : Math.sin(this.t * 10) * 0.05; }
+    const lizAnim = SPR.walkStep(this.lizard, this.lizDrag.travelling || !!this.lizard.go, dt);
+    if (this.lizard.go) { this.lizard.still = true; this.lizard.lean = lizAnim ? 0 : Math.sin(this.t * 10) * 0.05; }
+    else if (this.lizDrag.travelling) { this.lizard.flip = -this.lizDrag.tdir; this.lizard.still = true; this.lizard.lean = lizAnim ? 0 : Math.sin(this.t * 10) * 0.05; }
     else { this.lizard.still = false; this.lizard.lean = 0; }
     this.squirrel.update(dt);
     if (this.squirrelHome) this.squirrel.scale += (0.8 - this.squirrel.scale) * (1 - Math.exp(-dt * 1.5));
@@ -1202,8 +1224,9 @@ class MountainGame {
     const items = [];
     const flowerA = 1 - 0.85 * clamp((this.phaseF - 0.3) / 0.8);
     this.buds.forEach(b => items.push([b.y - 40, () => b.draw(ctx, w, flowerA)]));
+    items.push([this.bush.y - 40, () => this.drawBush(ctx, w)]);
     items.push([this.rabbit.moving ? 1990 : this.rabbit.y, () => this.rabbit.draw(ctx, w)]);
-    items.push([this.lizDrag.moving ? 2000 : this.lizard.y, () => this.lizard.draw(ctx, w)]);
+    items.push([this.lizDrag.moving || this.lizard.moving ? 2000 : this.lizard.y, () => this.lizard.draw(ctx, w)]);
     items.push([this.squirrelHome ? this.hollow.y - 30 : this.squirrel.moving ? 1995 : this.squirrel.y, () => this.squirrel.draw(ctx, w, !this.squirrelHome)]);
     const acornA = clamp((this.phaseF - 0.55) / 0.4);
     this.acorns.forEach(a => { if (!a.taken) items.push([a.y, () => { ctx.save(); ctx.globalAlpha = acornA; groundShadow(ctx, w, a.x, a.y - 2, 15, 4); SPR.draw(ctx, w, 'acorn', a.x, a.y - 24, 36, 50); ctx.restore(); }]); });
@@ -1300,6 +1323,13 @@ class MountainGame {
   }
 
   /** a painted snow layer that settles gradually: it shows from the top down with a soft edge, and thickens */
+  /** the bunny's bush: spring painting, crossfading to the snowy one as the snow settles on it */
+  drawBush(ctx, w) {
+    const B = this.bush, k = clamp(B.snow);
+    groundShadow(ctx, w, B.x, B.y - 8, B.wd * 0.44, 12, 0.16);
+    if (k < 0.995) SPR.draw(ctx, w, 'bush', B.x, B.y - B.ht / 2, B.wd, B.ht);
+    if (k > 0.005 && SPR.has('bush-snow')) { ctx.save(); ctx.globalAlpha *= k; SPR.draw(ctx, w, 'bush-snow', B.x, B.y - B.ht / 2, B.wd, B.ht * 1.02); ctx.restore(); }
+  }
   drawPiled(ctx, w, name, x, y, size, k) {
     if (!(k > 0.005) || !SPR.has(name)) return;
     const im = w.tint ? SPR.tinted(name, w.tint) : SPR.img[name];
