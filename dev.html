@@ -95,31 +95,7 @@
     playingKey = null; playingBtn = null;
   }
 
-  /* ---------- sounds of a world: read its window.WORLD (no list to keep in sync) ---------- */
-  const sfxCache = {};
-  let defaultSfx = null;
-  async function fetchText(u) { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.text() : ''; } catch (e) { return ''; } }
-  function sounds(w) {
-    if (sfxCache[w]) return sfxCache[w];
-    sfxCache[w] = (async () => {
-      if (w === 'menu') {
-        const names = ['music', 'lamp', 'book-1', 'book-last-1', 'book-2', 'book-last-2', 'book-3', 'book-last-3', 'book-4', 'book-last-4', 'book-5', 'book-last-5'];
-        return names.map(n => ({ name: n, url: `menu/audio/${n}.mp3` }));
-      }
-      const html = await fetchText(W[w].page);
-      const m = html.match(/<script>\s*(?:\/\/[^\n]*\n\s*)*window\.WORLD\s*=([\s\S]*?)<\/script>/);
-      let world = {};
-      if (m) { try { const fake = {}; new Function('window', 'window.WORLD =' + m[1])(fake); world = fake.WORLD || {}; } catch (e) { /* keep defaults */ } }
-      if (!world.sfx) {
-        if (!defaultSfx) { const a = await fetchText('js/audio.js'); const d = a.match(/WORLD\.sfx \|\| \[([\s\S]*?)\]\)/); defaultSfx = d ? [...d[1].matchAll(/'([^']+)'/g)].map(x => x[1]) : []; }
-        world.sfx = defaultSfx;
-      }
-      const base = world.audio || W[w].audio;
-      const seq = Object.entries(world.seq || {}).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => `seq-${k}-${j + 1}`));
-      return [{ name: 'music-loop', url: base + 'music-loop.mp3' }].concat([...world.sfx, ...seq].map(n => ({ name: n, url: `${base}sfx/${n}.mp3` })));
-    })();
-    return sfxCache[w];
-  }
+  const sounds = DEV.sounds;
 
   /* ---------- marks helpers ---------- */
   const countFor = (w, t) => DEV.marks().filter(m => m.world === w && m.target && m.target.type === t.type && (t.type === 'line' ? m.target.n === t.n && (m.lang || 'he') === lang : m.target.name === t.name)).length;
@@ -150,6 +126,7 @@
     const r = h('button', { class: 'tab' + (v === 'report' ? ' on' : ''), type: 'button', on: { click: () => { location.hash = 'report'; } } }, ['📋 דוח']);
     if (n) r.appendChild(h('span', { class: 'n', text: String(n) }));
     tabs.appendChild(r);
+    tabs.appendChild(h('button', { class: 'tab', type: 'button', text: '🔊 מצב סאונד', on: { click: () => { location.href = 'sounds.html'; } } }));
     [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.l === lang));
   }
 

@@ -64,18 +64,43 @@
     return cache[w];
   }
 
+  /* ---------- sounds of a world: read its window.WORLD (no list to keep in sync) ---------- */
+  const sfxCache = {};
+  let defaultSfx = null;
+  function sounds(w) {
+    if (sfxCache[w]) return sfxCache[w];
+    sfxCache[w] = (async () => {
+      if (w === 'menu') {
+        const names = ['music', 'lamp', 'book-1', 'book-last-1', 'book-2', 'book-last-2', 'book-3', 'book-last-3', 'book-4', 'book-last-4', 'book-5', 'book-last-5'];
+        return names.map(n => ({ name: n, url: `menu/audio/${n}.mp3` }));
+      }
+      const html = await txt(WORLDS[w].page);
+      const m = html.match(/<script>\s*(?:\/\/[^\n]*\n\s*)*window\.WORLD\s*=([\s\S]*?)<\/script>/);
+      let world = {};
+      if (m) { try { const fake = {}; new Function('window', 'window.WORLD =' + m[1])(fake); world = fake.WORLD || {}; } catch (e) { /* keep defaults */ } }
+      if (!world.sfx) {
+        if (!defaultSfx) { const a = await txt('js/audio.js'); const d = a.match(/WORLD\.sfx \|\| \[([\s\S]*?)\]\)/); defaultSfx = d ? [...d[1].matchAll(/'([^']+)'/g)].map(x => x[1]) : []; }
+        world.sfx = defaultSfx;
+      }
+      const base = world.audio || WORLDS[w].audio;
+      const seq = Object.entries(world.seq || {}).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => `seq-${k}-${j + 1}`));
+      return [{ name: 'music-loop', url: base + 'music-loop.mp3' }].concat([...world.sfx, ...seq].map(n => ({ name: n, url: `${base}sfx/${n}.mp3` })));
+    })();
+    return sfxCache[w];
+  }
+
   /* ---------- report text ---------- */
   const fmtDate = d => `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   function targetLabel(t, lang) {
     if (!t || t.type === 'general') return 'כללי';
     if (t.type === 'line') return `משפט ${t.n}${lang === 'en' ? ' (אנגלית)' : ''}${t.text ? ` — "${t.text}"` : ''}`;
-    if (t.type === 'sfx') return `צליל ${t.name}`;
+    if (t.type === 'sfx') return `צליל ${t.name}${t.text ? ` (${t.text})` : ''}`;
     return t.name || '';
   }
-  function report() {
-    const list = load();
+  function report(filter) {
+    const list = filter ? load().filter(filter) : load();
     if (!list.length) return 'אין סימונים.';
-    const out = [`דוח מצב מפתח — לילה טוב (${fmtDate(new Date())})`, `סה"כ ${list.length} סימונים`, ''];
+    const out = [`${filter ? 'דוח סאונד' : 'דוח מצב מפתח'} — לילה טוב (${fmtDate(new Date())})`, `סה"כ ${list.length} סימונים`, ''];
     const order = Object.keys(WORLDS);
     const by = {};
     list.forEach(m => (by[m.world] = by[m.world] || []).push(m));
@@ -84,7 +109,7 @@
       out.push(`${W.icon} ${W.name}`);
       by[w].forEach((m, i) => {
         out.push(`${i + 1}. ${m.tags && m.tags.length ? '[' + m.tags.join(', ') + '] ' : ''}${targetLabel(m.target, m.lang)}`);
-        const where = [m.lang === 'en' ? 'אנגלית' : null, m.phaseName, m.task ? `משימה ${m.task}` : null, m.clock, m.from === 'dev' ? 'מלוח המפתח' : null].filter(Boolean).join(' · ');
+        const where = [m.lang === 'en' ? 'אנגלית' : null, m.phaseName, m.task ? `משימה ${m.task}` : null, m.clock, m.from === 'dev' ? 'מלוח המפתח' : m.from === 'sound' ? 'ממצב סאונד' : null].filter(Boolean).join(' · ');
         if (where) out.push(`   איפה: ${where}`);
         if (m.recent && m.recent.length) out.push(`   צלילים אחרונים: ${m.recent.join(', ')}`);
         if (m.note) out.push(`   הערה: ${m.note}`);
@@ -195,7 +220,7 @@
   }
   function alertLite(msg) { injectCss(); toast(msg); }
 
-  window.DEV = { on, WORLDS, TAGS, lines, marks: load, addMark, delMark, clear: () => save([]), report, openSheet, toast, targetLabel, injectCss, CODE };
+  window.DEV = { on, WORLDS, TAGS, lines, sounds, marks: load, addMark, delMark, clear: () => save([]), report, openSheet, toast, targetLabel, injectCss, CODE };
   if (!on || here === 'dev') return;
   document.body.classList.add('devmode');
   injectCss();

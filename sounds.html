@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1b1a33">
+<title>🔊 מצב סאונד · לילה טוב</title>
+<style>
+  :root { --bg:#1b1a33; --card:#262449; --ink:#f3eedf; --muted:#b9b3d6; --gold:#f2c46d; --red:#e86a6a; --line:#3b3870; --ok:#7fcf9a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  body { padding: 0 12px calc(86px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 6px; }
+  h1 { margin: 0 0 8px; font-size: 1.2rem; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+  h1 .sp { flex: 1; } h1 a { font-size: .85rem; color: var(--muted); text-decoration: none; background: var(--card); padding: 6px 10px; border-radius: 99px; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; font: inherit; font-weight: 600; border: 0; border-radius: 99px; padding: 7px 13px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .tab.on { background: var(--gold); color: #2a2208; }
+  .tab small { opacity: .75; font-weight: 400; margin-inline-start: 4px; }
+  .prog { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+  .bar { flex: 1; height: 7px; background: var(--line); border-radius: 99px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; } .bar .g { background: var(--ok); } .bar .r { background: var(--red); }
+
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 12px; border: 2px solid transparent; }
+  .card.ok { border-color: #3f6b52; } .card.fix { border-color: #8a3d3d; }
+  .top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; }
+  .top .st { margin-inline-start: auto; font-weight: 700; }
+  .label { font-size: 1.5rem; font-weight: 800; margin: 6px 0 2px; }
+  .file { font-family: ui-monospace, Menlo, monospace; direction: ltr; text-align: right; color: var(--muted); font-size: .85rem; }
+  .info { margin: 12px 0 4px; display: grid; gap: 6px; }
+  .info div { background: #1f1d3d; border-radius: 12px; padding: 8px 12px; line-height: 1.5; }
+  .info b { color: var(--gold); font-weight: 600; margin-inline-end: 6px; }
+  .player { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; }
+  .play { width: 74px; height: 74px; border-radius: 50%; border: 0; background: var(--gold); color: #2a2208; font-size: 30px; cursor: pointer; flex: none; }
+  .play.on { background: #fff; }
+  .time { flex: 1; } .time .bar { height: 6px; } .time .bar i { background: var(--gold); width: 0; }
+  .time span { display: block; color: var(--muted); font-size: .8rem; margin-top: 5px; direction: ltr; text-align: right; }
+  .err { color: var(--red); font-size: .9rem; }
+  .verdict { display: flex; gap: 8px; margin-top: 10px; }
+  .verdict button { flex: 1; font: inherit; font-weight: 700; font-size: 1.05rem; border: 0; border-radius: 14px; padding: 14px 8px; cursor: pointer; color: #fff; }
+  .good { background: #2f6b47; } .bad { background: #8a3d3d; }
+  .fixbox { margin-top: 12px; display: none; } .fixbox.open { display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: inherit; font-size: .95rem; border: 2px solid var(--line); background: #1f1d3d; color: var(--ink); border-radius: 99px; padding: 7px 12px; cursor: pointer; }
+  .chip.on { border-color: var(--gold); background: #4a3f1c; }
+  textarea { width: 100%; min-height: 60px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--line); background: #141331; color: #fff; font: inherit; padding: 10px; resize: vertical; }
+  .save { width: 100%; margin-top: 8px; font: inherit; font-weight: 700; border: 0; border-radius: 14px; padding: 13px; background: var(--gold); color: #2a2208; cursor: pointer; }
+  .nav { display: flex; gap: 8px; margin-top: 12px; }
+  .nav button { flex: 1; font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 11px; background: var(--line); color: #fff; cursor: pointer; }
+  .auto { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; margin-top: 10px; }
+  .filters { display: flex; gap: 6px; margin: 18px 0 8px; flex-wrap: wrap; }
+  .list .row { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; cursor: pointer; border: 2px solid transparent; }
+  .list .row.cur { border-color: var(--gold); }
+  .list .ic { width: 22px; text-align: center; } .list .nm { flex: 1; } .list .ph { color: var(--muted); font-size: .8rem; }
+  .dock { position: fixed; inset-inline: 0; bottom: 0; background: rgba(20,19,40,.97); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .dock .in { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  .dock button { flex: 1; font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 13px 8px; cursor: pointer; background: var(--line); color: #fff; }
+  .dock .main { background: var(--gold); color: #2a2208; }
+  pre { white-space: pre-wrap; background: #141331; border-radius: 12px; padding: 12px; font: .9rem/1.55 system-ui, Arial, sans-serif; max-height: 45vh; overflow: auto; }
+  .gate { text-align: center; padding: 80px 20px; color: var(--muted); } .gate a { color: var(--gold); }
+  #sheet { position: fixed; inset: 0; z-index: 20; background: rgba(5,6,20,.7); display: none; align-items: flex-end; justify-content: center; }
+  #sheet.open { display: flex; }
+  #sheet .box { background: #1f1d40; width: min(760px, 100%); max-height: 85vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  #sheet h2 { margin: 0 0 8px; color: var(--gold); font-size: 1.1rem; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet"><div class="box"></div></div>
+<script src="js/devtools.js"></script>
+<script src="js/soundmap.js"></script>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  if (!window.DEV || !DEV.on) { app.innerHTML = '<div class="gate">🌙<br><br>העמוד הזה לא זמין.<br><br><a href="./">חזרה</a></div>'; return; }
+  const W = DEV.WORLDS, ORDER = ['forest', 'sea', 'snow', 'mountain', 'lake', 'menu'];
+  const FIX = ['חזק מדי', 'חלש מדי', 'צורם', 'לא רגוע', 'לא מתאים לרגע', 'ארוך מדי', 'קצר מדי', 'נחתך', 'רעש ברקע', 'להחליף לגמרי'];
+  const OKKEY = 'forestDevSoundOk';
+  const h = (tag, attrs = {}, kids = []) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn); else if (v !== null && v !== undefined) e.setAttribute(k, v); } kids.forEach(k => k && e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k)); return e; };
+  const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  let world = ls('forestDevSoundWorld', 'forest'); if (!W[world]) world = 'forest';
+  let list = [], idx = 0, filter = 'all', autoplay = ls('forestDevSoundAuto', true);
+
+  /* ---------- what / where / when for a file ---------- */
+  function info(w, name) {
+    const M = SOUND_MAP[w] || {}, S = SOUND_MAP.shared;
+    let base = name, step = null;
+    const sq = name.match(/^(seq-[a-z]+)-(\d+)$/);
+    if (sq) { base = sq[1]; step = +sq[2]; }
+    const bk = name.match(/^book-(last-)?(\d)$/);
+    if (w === 'menu' && bk) return { label: bk[1] ? `ספר ${bk[2]} נפתח` : `נגיעה בספר ${bk[2]}`, stage: 'מסך הפתיחה', where: bk[1] ? `נגיעה שנייה בספר ${bk[2]} — הספר נפתח ונכנסים לעולם` : `נגיעה ראשונה בספר ${bk[2]} במדף`, used: true };
+    const e = M[base] || S[base];
+    if (!e) return { label: name, stage: '—', where: 'לא נשמע במשחק כרגע (הקובץ קיים בתיקייה)', used: false };
+    const total = sq ? list.filter(x => x.name.startsWith(base + '-')).length : 0;
+    return { label: e[0] + (step ? ` · ${step}${total ? '/' + total : ''}` : ''), stage: e[1], where: e[2] + (step ? ` — הצליל ה-${step} בשורה` : ''), used: true };
+  }
+  const key = s => `${world}|${s.name}`;
+  const isOk = s => !!ls(OKKEY, {})[key(s)];
+  const fixesOf = s => DEV.marks().filter(m => m.world === world && m.target && m.target.type === 'sfx' && m.target.name === s.name);
+  const status = s => fixesOf(s).length ? 'fix' : isOk(s) ? 'ok' : 'new';
+  const visible = () => list.map((s, i) => i).filter(i => filter === 'all' || (filter === 'new' && status(list[i]) === 'new') || (filter === 'fix' && status(list[i]) === 'fix'));
+
+  /* ---------- player ---------- */
+  const player = new Audio();
+  let raf = 0;
+  player.onended = () => { setPlay(false); };
+  function setPlay(on) {
+    const b = app.querySelector('.play'); if (b) { b.textContent = on ? '⏸' : '▶'; b.classList.toggle('on', on); }
+    cancelAnimationFrame(raf);
+    if (on) { const tick = () => { const f = app.querySelector('.time .bar i'), t = app.querySelector('.time span'); if (f && player.duration) { f.style.width = (100 * player.currentTime / player.duration) + '%'; t.textContent = `${player.currentTime.toFixed(1)} / ${player.duration.toFixed(1)} s`; } raf = requestAnimationFrame(tick); }; tick(); }
+  }
+  function playCur() {
+    const s = list[idx]; if (!s) return;
+    if (!player.src.endsWith(s.url)) player.src = s.url;
+    player.currentTime = 0;
+    player.play().then(() => setPlay(true)).catch(() => {});
+  }
+  player.onerror = () => { setPlay(false); const e = app.querySelector('.err'); if (e) e.textContent = 'הקובץ לא נמצא'; };
+  player.onloadedmetadata = () => { const t = app.querySelector('.time span'); if (t) t.textContent = `0.0 / ${player.duration.toFixed(1)} s`; };
+
+  /* ---------- screens ---------- */
+  const header = h('header'), main = h('main'), dock = h('div', { class: 'dock' }, [h('div', { class: 'in' })]);
+  app.append(header, main, dock);
+
+  function renderHeader() {
+    header.textContent = '';
+    header.append(h('h1', {}, ['🔊 מצב סאונד', h('span', { class: 'sp' }), h('a', { href: 'dev.html', text: '🛠 לוח המפתח' })]));
+    const tabs = h('div', { class: 'tabs' });
+    ORDER.forEach(w => tabs.appendChild(h('button', { class: 'tab' + (w === world ? ' on' : ''), type: 'button', on: { click: () => selectWorld(w) } }, [`${W[w].icon} ${W[w].name}`])));
+    header.appendChild(tabs);
+    if (list.length) {
+      const ok = list.filter(s => status(s) === 'ok').length, fx = list.filter(s => status(s) === 'fix').length;
+      header.appendChild(h('div', { class: 'prog' }, [`${ok + fx}/${list.length} נשמעו`, h('div', { class: 'bar' }, [h('i', { class: 'g', style: `width:${100 * ok / list.length}%` }), h('i', { class: 'r', style: `width:${100 * fx / list.length}%` })]), `✓ ${ok} · ⚑ ${fx}`]));
+    }
+  }
+
+  function renderCard() {
+    main.textContent = '';
+    const s = list[idx];
+    if (!s) { main.appendChild(h('div', { class: 'gate', text: 'טוען…' })); return; }
+    const I = info(world, s.name), st = status(s);
+    const card = h('div', { class: 'card ' + (st === 'new' ? '' : st) });
+    card.append(h('div', { class: 'top' }, [`${idx + 1} מתוך ${list.length}`, h('span', { class: 'st', text: st === 'ok' ? '✓ טוב' : st === 'fix' ? `⚑ לשנות (${fixesOf(s).length})` : 'עוד לא נשמע' })]));
+    card.append(h('div', { class: 'label', text: I.label }), h('div', { class: 'file', text: s.name + '.mp3' }));
+    card.append(h('div', { class: 'info' }, [h('div', {}, [h('b', { text: 'מתי:' }), I.stage]), h('div', {}, [h('b', { text: 'איפה:' }), I.where])]));
+    const pb = h('button', { class: 'play', type: 'button', text: '▶', 'aria-label': 'נגן' });
+    pb.addEventListener('click', () => { if (!player.paused) { player.pause(); setPlay(false); } else playCur(); });
+    card.append(h('div', { class: 'player' }, [pb, h('div', { class: 'time' }, [h('div', { class: 'bar' }, [h('i')]), h('span', { text: '' })])]), h('div', { class: 'err' }));
+    // verdict
+    const good = h('button', { class: 'good', type: 'button', text: '👍 טוב' });
+    const bad = h('button', { class: 'bad', type: 'button', text: '⚑ לשנות' });
+    good.addEventListener('click', () => { const o = ls(OKKEY, {}); o[key(s)] = 1; lsSet(OKKEY, o); DEV.toast('✓ טוב'); next(1, true); });
+    const fixbox = h('div', { class: 'fixbox' });
+    bad.addEventListener('click', () => fixbox.classList.toggle('open'));
+    card.append(h('div', { class: 'verdict' }, [good, bad]));
+    const tags = new Set(), chips = h('div', { class: 'chips' });
+    FIX.forEach(f => { const c = h('button', { class: 'chip', type: 'button', text: f }); c.addEventListener('click', () => { tags.has(f) ? tags.delete(f) : tags.add(f); c.classList.toggle('on', tags.has(f)); }); chips.appendChild(c); });
+    const note = h('textarea', { placeholder: 'מה לשנות? למשל: רך יותר, בלי הצלצול בסוף, להחליף בפעמון… (לא חובה)' });
+    const save = h('button', { class: 'save', type: 'button', text: 'שמירה והבא ›' });
+    save.addEventListener('click', () => {
+      DEV.addMark({ world, lang: 'he', from: 'sound', phaseName: I.stage, target: { type: 'sfx', name: s.name, text: I.label }, tags: [...tags], note: note.value.trim() });
+      const o = ls(OKKEY, {}); delete o[key(s)]; lsSet(OKKEY, o);
+      DEV.toast('⚑ נשמר'); next(1, true);
+    });
+    fixbox.append(chips, note, save);
+    card.append(fixbox);
+    const prevB = h('button', { type: 'button', text: '→ הקודם' }), nextB = h('button', { type: 'button', text: 'הבא ←' });
+    prevB.addEventListener('click', () => next(-1)); nextB.addEventListener('click', () => next(1));
+    card.append(h('div', { class: 'nav' }, [prevB, nextB]));
+    const ac = h('input', { type: 'checkbox', id: 'ap' }); ac.checked = autoplay;
+    ac.addEventListener('change', () => { autoplay = ac.checked; lsSet('forestDevSoundAuto', autoplay); });
+    card.append(h('label', { class: 'auto', for: 'ap' }, [ac, 'לנגן אוטומטית כשעוברים לצליל הבא']));
+    main.appendChild(card);
+    // the list
+    const fl = h('div', { class: 'filters' });
+    [['all', 'הכול'], ['new', 'עוד לא שמעתי'], ['fix', 'לשנות']].forEach(([k, t]) => fl.appendChild(h('button', { class: 'tab' + (filter === k ? ' on' : ''), type: 'button', text: t, on: { click: () => { filter = k; renderCard(); } } })));
+    main.appendChild(fl);
+    const L = h('div', { class: 'list' });
+    visible().forEach(i => {
+      const x = list[i], X = info(world, x.name), sx = status(x);
+      const r = h('div', { class: 'row' + (i === idx ? ' cur' : '') }, [h('span', { class: 'ic', text: sx === 'ok' ? '✓' : sx === 'fix' ? '⚑' : '•' }), h('span', { class: 'nm', text: X.label }), h('span', { class: 'ph', text: X.used ? X.stage : 'לא בשימוש' })]);
+      r.addEventListener('click', () => go(i, true));
+      L.appendChild(r);
+    });
+    if (!L.children.length) L.appendChild(h('div', { class: 'gate', style: 'padding:20px', text: filter === 'new' ? 'שמעת הכול בעולם הזה 🎉' : 'אין' }));
+    main.appendChild(L);
+    player.src = s.url;
+  }
+
+  function go(i, play) { player.pause(); setPlay(false); idx = i; renderHeader(); renderCard(); renderDock(); window.scrollTo({ top: 0, behavior: 'smooth' }); if (play && autoplay) playCur(); }
+  function next(d, fromVerdict) {
+    // after a verdict, jump to the next sound not yet heard (if any), else just the next one
+    let n = idx + d;
+    if (fromVerdict) { for (let k = 1; k <= list.length; k++) { const j = (idx + k) % list.length; if (status(list[j]) === 'new') { n = j; break; } } }
+    if (n < 0 || n >= list.length) { DEV.toast(n < 0 ? 'זה הראשון' : 'זה האחרון'); go(idx, false); return; }
+    go(n, true);
+  }
+
+  async function selectWorld(w) {
+    world = w; lsSet('forestDevSoundWorld', w); player.pause(); setPlay(false);
+    list = []; idx = 0; renderHeader(); renderCard();
+    const all = await DEV.sounds(w);
+    if (world !== w) return;
+    // in the game's order: stage by stage, unused files last
+    const order = { 'כל העולם': 0, 'מסך הפתיחה': 0, 'שקיעה': 1, 'אביב': 1, 'קיץ': 2, 'דמדומים': 3, 'סתיו': 3, 'לילה': 4, 'חורף': 4, 'חלום': 5, 'בכל ליטוף': 6, 'מעבר בין שלבים': 6, 'כמה מקומות': 7 };
+    list = all.slice();
+    const rank = s => { const I = info(w, s.name); return I.used ? (order[I.stage] ?? 6) : 9; };
+    list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const firstNew = list.findIndex(s => status(s) === 'new');
+    idx = firstNew < 0 ? 0 : firstNew;
+    renderHeader(); renderCard(); renderDock();
+  }
+
+  /* ---------- report (sounds only) ---------- */
+  const soundOnly = m => m.target && m.target.type === 'sfx';
+  function renderDock() {
+    const inn = dock.firstChild; inn.textContent = '';
+    const n = DEV.marks().filter(soundOnly).length;
+    const rep = h('button', { class: 'main', type: 'button', text: `📋 דוח שינויים (${n})` });
+    rep.addEventListener('click', openReport);
+    inn.appendChild(rep);
+  }
+  function openReport() {
+    const sh = document.getElementById('sheet'), box = sh.firstChild; box.textContent = '';
+    const text = DEV.report(soundOnly);
+    box.append(h('h2', { text: '📋 דוח שינויי סאונד' }), h('pre', { text }));
+    const copy = h('button', { class: 'save', type: 'button', text: 'העתק — ומדביקים לClaude' });
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(text); } catch (e) { const ta = h('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+      DEV.toast('הועתק ✓');
+    });
+    box.appendChild(copy);
+    if (navigator.share) { const s = h('button', { class: 'save', type: 'button', text: '↗ שתף', style: 'background:var(--line);color:#fff' }); s.addEventListener('click', () => navigator.share({ text }).catch(() => {})); box.appendChild(s); }
+    const clr = h('button', { class: 'save', type: 'button', text: '🗑 נקה את סימוני הסאונד (אחרי שטופלו)', style: 'background:#3b3870;color:#fff' });
+    let armed = 0;
+    clr.addEventListener('click', () => {
+      if (!armed) { armed = setTimeout(() => { armed = 0; clr.textContent = '🗑 נקה את סימוני הסאונד (אחרי שטופלו)'; }, 3000); clr.textContent = 'בטוח? לחיצה נוספת'; return; }
+      DEV.marks().filter(soundOnly).forEach(m => DEV.delMark(m.id)); lsSet(OKKEY, {});
+      sh.classList.remove('open'); selectWorld(world); DEV.toast('נוקה');
+    });
+    const close = h('button', { class: 'save', type: 'button', text: 'סגור', style: 'background:#3b3870;color:#fff' });
+    close.addEventListener('click', () => sh.classList.remove('open'));
+    box.append(clr, close);
+    sh.classList.add('open');
+  }
+  document.getElementById('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.classList.remove('open'); });
+
+  selectWorld(world);
+})();
+</script>
+</body>
+</html>
