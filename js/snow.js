@@ -15,8 +15,8 @@ const CONFIG = {
   introDelay: 1.5,
   transitionSec: [12, 12, 22],
   dreamFadeSec: 80,
-  dreamMidLineAfter: 26,        // narration 23 (after the long dream-entry line 22)
-  dreamLastLineAfter: 52,       // narration 24
+  dreamMidLineAfter: 14,        // narration 23 (~2s after the ~11s dream-entry line 22; was 26 — too empty, 8.12.2026)
+  dreamLastLineAfter: 27,       // narration 24 (~3s after line 23; was 52)
   nightlightMinutes: 20,
   lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
   lockFadeSec: 8,               // crossfade from the world into the room
