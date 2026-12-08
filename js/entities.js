@@ -498,6 +498,17 @@ function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
 const CAM_ZOOM = 0.14, CAM_SEC = 45;
 function camPush(g, dt, focus) {
   if (g.s0 == null) return;
+  // PREVIEW (9.12.2026, ?cam=strong): a real close-up — timed from the dream start to the exit, much closer, and the
+  // sleeper drifts to the middle of the screen; the world leaves right as it ends. g.camPlan = { t0, dur, zoom }.
+  if (g.camPlan && g.camPlan.t0 != null) {
+    const P = g.camPlan, k = ease(clamp((g.t - P.t0) / P.dur));
+    const z = 1 + P.zoom * k;
+    g.s = g.s0 * z;
+    const fx = g.ox0 + focus.x * g.s0, fy = g.oy0 + focus.y * g.s0;           // where the sleeper is on screen now
+    const tx = fx + (g.cw / 2 - fx) * k, ty = fy + (g.ch * 0.55 - fy) * k;    // … slides toward the middle
+    g.ox = tx - focus.x * g.s; g.oy = ty - focus.y * g.s;
+    return;
+  }
   g.camK = clamp((g.camK || 0) + ((g.dreamAmt || 0) > 0.5 ? dt / CAM_SEC : -dt / 1.5));
   const z = 1 + CAM_ZOOM * ease(g.camK);
   g.s = g.s0 * z;

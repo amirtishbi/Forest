@@ -912,7 +912,7 @@ class MountainGame {
       }
       case 'waitPhase': this.beginTransition(); break;
       case 'transition': {
-        const k = clamp(this.stateT / CONFIG.transitionSec[this.phase]);
+        const k = clamp(this.stateT / (this.transSec || CONFIG.transitionSec[this.phase]));
         this.phaseF = this.phase + ease(k);
         if (k >= 1) {
           this.phase++; this.phaseF = this.phase; this.phaseT = 0; this.taskIdx = 0;
@@ -931,8 +931,13 @@ class MountainGame {
     const next = this.phase + 1;
     this.setState('transition');
     this.narrate(NARRATION.transition[next - 1], 'big');
+    // no empty wait after the line (9.12.2026, NEW-SCREEN rule 32): the sky change ends with the line, so the next
+    // invitation comes ~1.5s after it (intro 1.5 + 0.3); never shorter than 8s so the evening still changes slowly.
+    // Into the dream: unchanged.
+    { const v = Math.max(0, this.narrUntil - this.t - 1.2);
+      this.transSec = next < 3 ? clamp(v - 0.3, 8, CONFIG.transitionSec[this.phase]) : CONFIG.transitionSec[this.phase]; }
     if (next === 1) { this.windOn = 1; this.goToBush(); } // autumn: the bunny and the lizard go home to the bush, the wind comes up
-    if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
+    if (next < 3) this.audio.setPhase(next, this.transSec);
     else this.enterDream(CONFIG.transitionSec[2]);
   }
   enterDream(dur) {
@@ -966,7 +971,7 @@ class MountainGame {
       if (this.state !== 'active') { t._said = true; this.narrUntil = 0; this.setState('active'); }
       t.force();
     } else if (this.state === 'pause') this.stateT = CONFIG.pauseAfterAction;
-    else if (this.state === 'transition') this.stateT = CONFIG.transitionSec[this.phase];
+    else if (this.state === 'transition') this.stateT = this.transSec || CONFIG.transitionSec[this.phase];
   }
 
   async requestWakeLock() {

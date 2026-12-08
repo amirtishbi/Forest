@@ -33,6 +33,7 @@ const CONFIG = {
    21 לפני הכוכבים   22 כניסה לחלום    23 באמצע החלום     24 סיום */
 const NARRATION = { open: 1, transition: [10, 16, 22], mid: 23, last: 24 };
 const POOL = { x: 420, y: 858 };
+const CAM_STRONG = new URLSearchParams(location.search).get('cam') === 'strong'; // preview only (9.12.2026)
 
 const HORIZON = 460, SHORE = 738;
 // seagull path: enters from the left, soars in long gentle swells, fades out before the right edge
@@ -1132,7 +1133,7 @@ class SeaGame {
         break;
       case 'waitPhase': this.beginTransition(); break;
       case 'transition': {
-        const k = clamp(this.stateT / CONFIG.transitionSec[this.phase]);
+        const k = clamp(this.stateT / (this.transSec || CONFIG.transitionSec[this.phase]));
         this.phaseF = this.phase + ease(k);
         if (k >= 1) {
           this.phase++; this.phaseF = this.phase; this.phaseT = 0; this.taskIdx = 0;
@@ -1151,7 +1152,12 @@ class SeaGame {
     const next = this.phase + 1;
     this.setState('transition');
     this.narrate(NARRATION.transition[next - 1], 'big');
-    if (next < 3) this.audio.setPhase(next, CONFIG.transitionSec[this.phase]);
+    // no empty wait after the line (9.12.2026, NEW-SCREEN rule 32): the sky change ends with the line, so the next
+    // invitation comes ~1.5s after it (intro 1.5 + 0.3); never shorter than 8s so the evening still changes slowly.
+    // Into the dream: unchanged.
+    { const v = Math.max(0, this.narrUntil - this.t - 1.2);
+      this.transSec = next < 3 ? clamp(v - 0.3, 8, CONFIG.transitionSec[this.phase]) : CONFIG.transitionSec[this.phase]; }
+    if (next < 3) this.audio.setPhase(next, this.transSec);
     else this.enterDream(CONFIG.transitionSec[2]);
   }
   enterDream(dur) {
@@ -1166,6 +1172,8 @@ class SeaGame {
       [this.t + 7.5, () => napOrDoze(this.gull, 'seagull-nap')], [this.t + 9.5, () => napOrDoze(this.crab, 'crab-nap')], [this.t + 12, () => napOrDoze(this.turtle, 'turtle-nap')]];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
+    // preview of the strong close-up: from here to the exit (last line + its delay + lockAfterLastLine)
+    if (CAM_STRONG) this.camPlan = { t0: this.t, dur: CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine, zoom: 0.75 };
   }
 
   jumpTo(k) {
@@ -1190,7 +1198,7 @@ class SeaGame {
       if (this.state !== 'active') { t._said = true; this.narrUntil = 0; this.setState('active'); }
       t.force();
     } else if (this.state === 'pause') this.stateT = CONFIG.pauseAfterAction;
-    else if (this.state === 'transition') this.stateT = CONFIG.transitionSec[this.phase];
+    else if (this.state === 'transition') this.stateT = this.transSec || CONFIG.transitionSec[this.phase];
   }
 
   async requestWakeLock() {
@@ -1284,7 +1292,7 @@ class SeaGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 770, y: 640 }); // the slow dream push-in
+    camPush(this, dt, CAM_STRONG ? { x: 770, y: 650 } : { x: 770, y: 640 }); // the slow dream push-in
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1578,6 +1586,7 @@ class SeaGame {
   const canvas = document.getElementById('game');
   const audio = new AudioManager();
   const game = new SeaGame(canvas, audio);
+  if (CAM_STRONG) window.game = game;
   window.__game = game;
   if (typeof Lighting !== 'undefined') game.fx = Lighting.create(canvas);
 
