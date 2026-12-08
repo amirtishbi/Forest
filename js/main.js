@@ -20,7 +20,7 @@ const CONFIG = {
   transitionSec: [12, 12, 22],  // 1→2, 2→3, 3→dream (slow, meditative)
   minPhaseSec: [0, 0, 0],       // optional extra floor per phase (0 = move on right after the breathing pause)
   dreamFadeSec: 80,             // audio fade to silence (60–90s)
-  dreamLastLineAfter: 30,       // seconds into the dream transition for narration 8
+  dreamLastLineAfter: 16.5,       // last line ~3s after the dream-entry line ends (it starts 2.2s in); was 30 — a ~17s empty gap (9.12.2026, NEW-SCREEN rule 32)
   nightlightMinutes: 20,        // keep the screen awake this long in the dream state
   lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
   lockFadeSec: 8,               // crossfade from the world into the room

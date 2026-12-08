@@ -15,7 +15,7 @@ const CONFIG = {
   stepGap: 2.5,
   introDelay: 1.5,
   transitionSec: [12, 12, 22],
-  dreamLastLineAfter: 30,       // narration 22 (after the long dream-entry line 21)
+  dreamLastLineAfter: 17,       // last line ~3s after the dream-entry line ends (it starts 2.2s in); was 30 — a ~17s empty gap (9.12.2026, NEW-SCREEN rule 32)
   nightlightMinutes: 20,
   lockAfterLastLine: 3,
   lockFadeSec: 8,
