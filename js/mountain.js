@@ -514,6 +514,7 @@ class MountainGame {
     this.grey = { k: 0, light: 0, held: false, gone: false, in: 0, startAt: -1 };
     this.stars = [[490, 180], [650, 104], [808, 58], [966, 104], [1126, 180]].map(([x, y], i) => new SkyStar(x, y, i));
     this.shooting = []; this.nextShoot = 30;
+    this.glints = []; this.nextGlint = 0; this.falling = []; this.nextAcorn = 0; this.puffs = []; this.puffPrev = 0; // closing the mountain (8.12.2026)
     const g2 = this;
     const inDream = o => ({ get sleep() { return g2.dreamAmt > 0.4 ? o.sleep : 0; }, get pos() { return o.pos; } });
     this.bubbles = [
@@ -1183,7 +1184,75 @@ class MountainGame {
     });
     if (this.running && this.phaseF > 2.2 && this.dreamAmt < 0.9 && this.t > this.nextShoot) { this.nextShoot = this.t + rand(25, 45); this.shoot(); }
     this.shooting = this.shooting.filter(s => { s.k += dt / 1.4; return s.k < 1; });
+    this.updateExtras(dt);
     this.particles.update(dt, w);
+  }
+
+  /* ---------- the last touches (code only, 8.12.2026): star glints, acorns dropping from the oak, the bear's breath in the cold ---------- */
+  updateExtras(dt) {
+    const S = this.scene;
+    // a star now and then catches the light: a soft four-pointed glint that grows and fades (night only, not in the deep dream)
+    if (this.phaseF > 2 && this.dreamAmt < 0.95 && this.t > this.nextGlint && S.bgStars && S.bgStars.length) {
+      this.nextGlint = this.t + rand(1.4, 3.2);
+      const vis = S.bgStars.filter(b => b.x > 40 && b.x < 1560 && b.y > 30 && b.y < HORIZON - 120);
+      const st = vis[Math.floor(Math.random() * vis.length)] || S.bgStars[0];
+      this.glints.push({ x: st.x, y: st.y, k: 0, r: rand(10, 18), rot: rand(-0.3, 0.3) });
+    }
+    this.glints = this.glints.filter(g => (g.k += dt / 1.3) < 1);
+    // autumn, once the squirrel is home with its acorns: an acorn drops from the oak now and then, bounces once and rests a moment
+    if (this.squirrelHome && this.phaseF > 1.2 && this.phaseF < 2.4 && this.t > this.nextAcorn && this.falling.length < 2) {
+      this.nextAcorn = this.t + rand(5, 9);
+      const T = this.tree, x = T.x + rand(-120, 140);
+      this.falling.push({ x, y: T.y - rand(230, 300), vy: 0, vx: rand(-14, 14), gy: T.y + rand(8, 40), rot: rand(-0.4, 0.4), vr: rand(-2, 2), bounced: false, rest: 0, a: 1 });
+    }
+    this.falling = this.falling.filter(f => {
+      if (f.rest > 0) { f.rest += dt; f.a = 1 - clamp((f.rest - 1.6) / 1.2); return f.a > 0; }
+      f.vy += 900 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+      if (f.y >= f.gy) {
+        f.y = f.gy;
+        if (!f.bounced) { f.bounced = true; f.vy = -f.vy * 0.32; f.vx *= 0.5; f.vr *= 0.5; this.particles.sparkles(f.x, f.y - 6, 3, [230, 200, 150], 14); }
+        else { f.rest = 0.001; f.rot *= 0.5; }
+      }
+      return true;
+    });
+    // winter: the sleeping bear's breath shows in the cold air — a soft puff from the cave on every breath out
+    const B = this.bear, inCave = this.bearT != null && this.bearT >= 0 && this.phaseF > 2;
+    const out = B.sleep > 0.5 ? 1 - breathAt(this.t * 0.8) : 0; // slow sleeping breath
+    if (inCave && out > 0.55 && this.puffPrev <= 0.55 && this.dreamAmt < 0.98) this.puffs.push({ x: B.x - 52, y: B.y - 66, k: 0 });
+    this.puffPrev = out;
+    this.puffs = this.puffs.filter(p => (p.k += dt / 3.2) < 1);
+  }
+  drawGlints(ctx) {
+    for (const g of this.glints) {
+      const a = Math.sin(Math.PI * g.k), r = g.r * (0.5 + 0.5 * a);
+      ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot);
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const gr = ctx.createLinearGradient(-r * dx, -r * dy, r * dx, r * dy);
+        gr.addColorStop(0, 'rgba(230,236,255,0)'); gr.addColorStop(0.5, `rgba(240,244,255,${0.75 * a})`); gr.addColorStop(1, 'rgba(230,236,255,0)');
+        ctx.fillStyle = gr; ctx.fillRect(dx ? -r : -1, dy ? -r : -1, dx ? r * 2 : 2, dy ? r * 2 : 2);
+      }
+      ctx.restore();
+      drawGlow(ctx, g.x, g.y, r * 0.5, [235, 240, 255], 0.6 * a);
+    }
+  }
+  drawPuffs(ctx) {
+    for (const p of this.puffs) {
+      const a = Math.sin(Math.PI * Math.min(1, p.k * 1.4)) * (1 - p.k) * 0.55;
+      drawGlow(ctx, p.x - p.k * 22, p.y - p.k * 42, 10 + p.k * 26, [235, 240, 250], a);
+    }
+  }
+  /** spring/summer: a breath of wind runs across the meadow — a soft band of light sweeping over the grass */
+  drawMeadowWind(ctx) {
+    const a = 1 - clamp((this.phaseF - 0.7) / 0.5);
+    if (a <= 0) return;
+    const P = 9, ph = (this.t % P) / P, x = -300 + ph * 2300, y0 = 760, y1 = 900;
+    const k = Math.sin(Math.PI * ph) * a * 0.16;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const gr = ctx.createLinearGradient(x - 220, 0, x + 220, 0);
+    gr.addColorStop(0, 'rgba(255,250,215,0)'); gr.addColorStop(0.5, `rgba(255,250,215,${k})`); gr.addColorStop(1, 'rgba(255,250,215,0)');
+    ctx.fillStyle = gr; ctx.beginPath();
+    ctx.moveTo(x - 260, y1); ctx.lineTo(x - 140, y0); ctx.lineTo(x + 260, y0); ctx.lineTo(x + 140, y1); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
 
   /* ---------------- render ---------------- */
@@ -1200,6 +1269,7 @@ class MountainGame {
       const x = s.x + 260 * s.k, y = s.y + 110 * s.k, a = Math.sin(Math.PI * s.k);
       for (let i = 0; i < 10; i++) drawGlow(ctx, x - i * 14, y - i * 6, 10 - i * 0.7, [230, 236, 255], a * 0.6 * (1 - i / 10));
     }
+    this.drawGlints(ctx);
     this.drawConstellation(ctx, w);
     this.stars.forEach(s => s.draw(ctx, w));
     ctx.globalCompositeOperation = 'source-over';
@@ -1211,6 +1281,7 @@ class MountainGame {
     ctx.globalCompositeOperation = 'lighter';
     S.drawStream(ctx, w, this.streamOn, this.melt.f);
     ctx.globalCompositeOperation = 'source-over';
+    this.drawMeadowWind(ctx);
     this.drawGreyClouds(ctx, w);
 
     // the cave, the tree and the warm rock
@@ -1235,7 +1306,12 @@ class MountainGame {
     items.push([this.hedgehog.y, () => this.drawHedgehog(ctx, w)]);
     if (!this.blanket.done) items.push([this.blanket.moving ? 2010 : this.blanket.y + 20, () => this.drawBlanket(ctx, w, acornA)]);
     items.push([this.bearDrag.moving ? 2005 : this.bear.y, () => this.bear.draw(ctx, w, this.bearT < 0)]);
+    this.falling.forEach(f => items.push([f.rest > 0 ? f.gy : 1985, () => {
+      ctx.save(); ctx.globalAlpha = f.a; if (f.rest > 0 || f.bounced) groundShadow(ctx, w, f.x, f.gy - 2, 10, 3);
+      ctx.translate(f.x, f.y - 16); ctx.rotate(f.rot); SPR.draw(ctx, w, 'acorn', 0, 0, 24, 33); ctx.restore();
+    }]));
     items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    this.drawPuffs(ctx);
     this.lizDrag.drawTrail(ctx); this.bearDrag.drawTrail(ctx); // the way the child draws
 
     // the leaves: on the ground first, the ones in the air in front of everything
