@@ -14,8 +14,8 @@ const CONFIG = {
   introDelay: 1.5,
   transitionSec: [12, 12, 22],
   dreamFadeSec: 80,
-  dreamMidLineAfter: 26,        // narration 23 (after the ~16s dream-entry line 22)
-  dreamLastLineAfter: 52,       // narration 24
+  dreamMidLineAfter: 19,        // narration 23 (~2s after the ~16s dream-entry line 22; was 26 — too empty, 8.12.2026)
+  dreamLastLineAfter: 33,       // narration 24 (~3s after line 23; was 52)
   nightlightMinutes: 20,
   lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
   lockFadeSec: 8,               // crossfade from the world into the room
@@ -1054,7 +1054,7 @@ class SeaGame {
   /* --- the glowing sea (the sea's fireflies): touch the dark water and it lights up --- */
   taskGlowSea() {
     const g = this;
-    let held = false, last = null, fx = 0;
+    let held = false, last = null, fx = 0, moved = 0;
     const inSea = p => p.y > HORIZON + 10 && p.y < SHORE + 30;
     const glowAt = (p, n) => {
       for (let i = 0; i < n; i++) {
@@ -1074,20 +1074,24 @@ class SeaGame {
       focus: () => (g.plank < 0.05 ? [{ x: 820, y: 640, r: 80 }] : []),
       down(p) {
         if (!inSea(p)) return false;
-        held = true; last = p; glowAt(p, 12); bump(0.02);
+        // the line says "touch the dark water" — so a plain tap counts: each touch lights a bright patch (5 touches fill the sea);
+        // stroking still works too (8.12.2026, Amir: it waited for a long stroke, confusing)
+        held = true; last = p; moved = 0; glowAt(p, 22); g.particles.ring(p.x, p.y, [140, 255, 225], 10, 90, 3, 2, 0.9);
+        if (!ended) g.audio.strokeTouch(1);
+        bump(0.2);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         return true;
       },
       move(p) {
         if (!held || !inSea(p)) return;
         const d = dist(p.x, p.y, last.x, last.y);
-        fx += d; bump(strokeDt(last, p, d) / STROKE_SEC);
+        fx += d; moved += d; bump(strokeDt(last, p, d) / STROKE_SEC);
         g.touchGlow = { x: p.x, y: p.y, a: 1 };
         if (fx > 45) { fx = 0; glowAt(p, 3); }
         if (!ended) g.audio.strokeTouch(clamp(d / 40, 0.5, 1)); // the sea-stroke plays the lullaby too
         last = p;
       },
-      up() { held = false; if (g.plank < 1 && strokeLift(this, g.plank)) bump(1); },
+      up() { held = false; if (moved > 60 && g.plank < 1 && strokeLift(this, g.plank)) bump(1); }, // a tap just waits for the next tap
       get spent() { return g.plank >= 1; },
       get done() { return g.plank >= 1 && g.jellies.every(j => j.k > 0.5); },
       force() { g.plank = 1; g.jellies.forEach(j => { j.up = true; j.k = 1; }); },
