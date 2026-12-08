@@ -643,8 +643,12 @@ class Blanket {
     ctx.save();
     ctx.translate(d.x, d.y);
     if (!on) { ctx.fillStyle = w.col([120, 90, 60], 0.12); ctx.beginPath(); ctx.ellipse(0, 6, 44, 8, 0, 0, TAU); ctx.fill(); }
-    ctx.rotate(on ? 0 : Math.sin(w.t * 0.8) * 0.03);
-    SPR.draw(ctx, w, 'seaweed', 0, on ? -6 : -14, on ? 92 : 100, on ? 40 : 48); // only over the lower arms: the face stays free
+    const r = Math.sin(w.t * 0.8) * 0.03, k = d.drape, e = ease(k);
+    if (!on) this.r0 = r;
+    ctx.rotate(on ? lerp(this.r0 || 0, 0, e) : r);
+    // only over the lower arms: the face stays free. It unfolds onto the sea star, no jump to size (8.12.2026)
+    if (on) SPR.drawDrape(ctx, w, 'seaweed', 0, lerp(-14, -6, e), lerp(100, 92, e), lerp(48, 40, e), k);
+    else SPR.draw(ctx, w, 'seaweed', 0, -14, 100, 48);
     ctx.restore();
   }
 }

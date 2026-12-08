@@ -1435,8 +1435,12 @@ class MountainGame {
     const d = this.blanket, on = d.done;
     if (!on) groundShadow(ctx, w, d.x, d.y + 18, 50, 7, 0.12);
     ctx.save(); ctx.globalAlpha *= a; ctx.translate(d.x, d.y);
-    ctx.rotate(on ? -0.08 : Math.sin(this.t * 0.8) * 0.04);
-    SPR.draw(ctx, w, 'leaf-blanket', 0, 0, on ? 104 : 120, on ? 64 : 74); // only over the back: the face stays free
+    const r = Math.sin(this.t * 0.8) * 0.04, k = d.drape, e = ease(k);
+    if (!on) this.blanketR0 = r;
+    ctx.rotate(on ? lerp(this.blanketR0 || 0, -0.08, e) : r);
+    // only over the back: the face stays free. It unfolds onto the hedgehog, no jump to size (8.12.2026)
+    if (on) SPR.drawDrape(ctx, w, 'leaf-blanket', 0, 0, lerp(120, 104, e), lerp(74, 64, e), k);
+    else SPR.draw(ctx, w, 'leaf-blanket', 0, 0, 120, 74);
     ctx.restore();
   }
 

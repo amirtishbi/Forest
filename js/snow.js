@@ -474,8 +474,12 @@ class Scarf {
     const d = this.drag, on = d.done;
     if (!on) snowShadow(ctx, w, d.x, d.y + 12, 46, 7, 0.12);
     ctx.save(); ctx.translate(d.x, d.y);
-    ctx.rotate(on ? 0 : Math.sin(w.t * 0.8) * 0.04);
-    SPR.draw(ctx, w, 'scarf', 0, 0, on ? 84 : 110, on ? 30 : 40); // only around the lower body: the face stays free
+    const r = Math.sin(w.t * 0.8) * 0.04, k = d.drape, e = ease(k);
+    if (!on) this.r0 = r;
+    ctx.rotate(on ? lerp(this.r0 || 0, 0, e) : r);
+    // only around the lower body: the face stays free. It wraps on softly, no jump to size (8.12.2026)
+    if (on) SPR.drawDrape(ctx, w, 'scarf', 0, 0, lerp(110, 84, e), lerp(40, 30, e), k);
+    else SPR.draw(ctx, w, 'scarf', 0, 0, 110, 40);
     ctx.restore();
   }
 }

@@ -814,6 +814,7 @@ class Draggable {
     }
   }
   update(dt) {
+    if (this.state === 'done') this.doneT = (this.doneT || 0) + dt; // time since it reached its place (a cover unfolds onto the animal)
     if (this.path) this.dropMarks(dt);
     if (this.path && this.state !== 'drag' && this.state !== 'travel') this.trailA = Math.max(0, this.trailA - dt * 1.5); // a missed or finished way fades
     if (this.state === 'drag') {
@@ -872,10 +873,47 @@ class Draggable {
   }
   force() {
     if (this.state === 'done') return;
-    this.x = this.tx; this.y = this.ty; this.state = 'done';
+    this.x = this.tx; this.y = this.ty; this.state = 'done'; this.doneT = 99; // skipped: already tucked in
     if (this.onArrive) this.onArrive(true);
   }
+  /** 0→1 over the few seconds after arriving: a blanket / scarf / leaf unfolds gently onto the animal (8.12.2026) */
+  get drape() { return this.state === 'done' ? clamp((this.doneT || 0) / DRAPE_SEC) : 0; }
 }
+const DRAPE_SEC = 1.9;
+
+/** A cover (blanket, leaf, scarf, seaweed) settling onto a sleepy animal — never a jump to its final size
+ *  (8.12.2026, Amir; rule 31 in docs/NEW-SCREEN.md). k = drag.drape (0 = just arrived, 1 = tucked in).
+ *  Like a parent tucking a child in: it gathers and lifts a little over the animal, then opens out to its full
+ *  width while floating down, a soft ripple running through the cloth that fades as it settles.
+ *  Call inside the caller's translate/rotate, with sizes already eased from "carried" to "tucked". */
+SPR.drawDrape = function (ctx, w, name, cx, cy, wd, ht, k) {
+  if (k >= 1) return SPR.draw(ctx, w, name, cx, cy, wd, ht);
+  const im = SPR.img[name];
+  if (!im) return false;
+  const gather = clamp(k / 0.22), open = ease(clamp((k - 0.18) / 0.62));
+  const sx = lerp(lerp(1, 0.62, ease(gather)), 1, open);          // folds in a little, then opens out
+  const lift = -18 * Math.sin(Math.PI * clamp(k / 0.85));         // rises over the animal, floats down
+  const amp = 6 * Math.sin(Math.PI * clamp(k / 0.9)) * (1 - ease(k)); // the cloth ripples, then lies still
+  // paint it once (with the world's tint) on a scratch canvas at screen resolution, then lay it down in strips
+  const m = ctx.getTransform(), res = clamp(Math.hypot(m.a, m.b), 0.5, 3);
+  const pad = 4, cw = Math.ceil((wd + pad * 2) * res), ch = Math.ceil((ht + pad * 2) * res);
+  const c = SPR._drapeCv || (SPR._drapeCv = document.createElement('canvas'));
+  if (c.width < cw || c.height < ch) { c.width = Math.max(c.width, cw); c.height = Math.max(c.height, ch); }
+  const g = c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  g.setTransform(res, 0, 0, res, (wd / 2 + pad) * res, (ht / 2 + pad) * res);
+  SPR.draw(g, w, name, 0, 0, wd, ht);
+  const N = 18, sw = (wd + pad * 2) / N, phase = k * 9;
+  ctx.save();
+  ctx.translate(cx, cy + lift);
+  for (let i = 0; i < N; i++) {
+    const u = (i + 0.5) / N, dy = Math.sin(u * TAU * 1.1 - phase) * amp * Math.sin(Math.PI * u); // edges stay calmer
+    const x0 = -wd / 2 - pad + i * sw;
+    ctx.drawImage(c, i * sw * res, 0, Math.min(Math.ceil(sw * res) + 1, cw - i * sw * res), ch, x0 * sx, -ht / 2 - pad + dy, (sw + 0.6) * sx, ht + pad * 2);
+  }
+  ctx.restore();
+  return true;
+};
 /** walking pace: a soft start and stop, steady in the middle */
 function smoothWalk(t) {
   const a = 0.18; // ease-in / ease-out share
@@ -1207,10 +1245,12 @@ class LeafBlanket {
     const { x, y } = this.drag;
     const d = this.drag;
     // tucked in: a green leaf drapes over the hedgehog's back only — the sleeping face stays visible
-    const rot = d.done ? -0.3 + Math.sin(w.t * TAU / 8) * 0.01 : d.moving ? Math.sin(w.t * 3) * 0.08 : 0.22;
+    let rot = d.done ? -0.3 + Math.sin(w.t * TAU / 8) * 0.01 : d.moving ? Math.sin(w.t * 3) * 0.08 : 0.22;
+    const k = d.drape;
+    if (!d.done) this.rot0 = rot; else if (k < 1) rot = lerp(this.rot0 ?? rot, rot, ease(k)); // unfolds onto it, no jump
     ctx.save();
     ctx.translate(x, y); ctx.rotate(rot);
-    if (SPR.draw(ctx, w, 'leaf', 0, 0, 136, 43)) { ctx.restore(); return; }
+    if (SPR.drawDrape(ctx, w, 'leaf', 0, 0, 136, 43, d.done ? k : 1)) { ctx.restore(); return; }
     const g = ctx.createLinearGradient(-60, 0, 60, 0);
     g.addColorStop(0, w.col([214, 96, 46])); g.addColorStop(1, w.col([242, 176, 70]));
     ctx.fillStyle = g;

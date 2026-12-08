@@ -419,8 +419,12 @@ class Blanket {
     const d = this.drag, on = d.done;
     if (!on) groundShadow(ctx, w, d.x, d.y + 14, 60, 7, 0.12);
     ctx.save(); ctx.translate(d.x, d.y);
-    ctx.rotate(on ? -0.04 : Math.sin(w.t * 0.8) * 0.04);
-    SPR.draw(ctx, w, 'leaf-blanket', 0, 0, on ? 150 : 170, on ? 44 : 50); // only over the legs and body: the face stays free
+    const r = Math.sin(w.t * 0.8) * 0.04, k = d.drape, e = ease(k);
+    if (!on) this.r0 = r;
+    ctx.rotate(on ? lerp(this.r0 || 0, -0.04, e) : r);
+    // only over the legs and body: the face stays free. It unfolds onto the fairy, no jump to size (8.12.2026)
+    if (on) SPR.drawDrape(ctx, w, 'leaf-blanket', 0, 0, lerp(170, 150, e), lerp(50, 44, e), k);
+    else SPR.draw(ctx, w, 'leaf-blanket', 0, 0, 170, 50);
     ctx.restore();
   }
 }
