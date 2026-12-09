@@ -135,7 +135,9 @@
     const plank = rectOf(document.querySelector('.plank')); if (!plank) return;
     const bh = bs[0].getBoundingClientRect().height;
     const base = plank.top + plank.height * .42;           // the fox sits on the plank
-    const cx = Math.min(W - 16 * vmin, right + bh * .62);
+    // 9.12.2026: the fox has its own spot at the shelf's right end (index.html .fox-spot), so books never cover it
+    const spot = rectOf(document.querySelector('#shelf .fox-spot'));
+    const cx = spot ? spot.left + spot.width / 2 : Math.min(W - 16 * vmin, right + bh * .62);
     const breath = Math.sin(T * 2 * Math.PI / 8);           // 4s in / 4s out
     const draw = (im, a, w, sy) => {
       if (!im || a <= 0) return; const h = im.height * w / im.width;
