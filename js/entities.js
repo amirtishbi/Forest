@@ -498,15 +498,20 @@ function drawWithClip(ctx, w, o, cx, cy, wd, ht, drawStill) {
 const CAM_ZOOM = 0.14, CAM_SEC = 45;
 function camPush(g, dt, focus) {
   if (g.s0 == null) return;
-  // PREVIEW (9.12.2026, ?cam=strong): a real close-up — timed from the dream start to the exit, much closer, and the
-  // sleeper drifts to the middle of the screen; the world leaves right as it ends. g.camPlan = { t0, dur, zoom }.
-  if (g.camPlan && g.camPlan.t0 != null) {
-    const P = g.camPlan, k = ease(clamp((g.t - P.t0) / P.dur));
+  // a real close-up (9.12.2026): the sleeper drifts to the middle of the screen. g.camPlan = { t0, dur | tEnd, zoom, focus?, out? }
+  //   in:  from the normal view into the close-up (the dream; the world leaves right as it ends)
+  //   out: the opening shot (forest, 9.12.2026) — holds the close-up until t0 is set, then opens to the whole world and clears itself
+  if (g.camPlan && (g.camPlan.t0 != null || g.camPlan.out)) {
+    const P = g.camPlan, f = P.focus || focus;
+    const len = P.tEnd != null ? P.tEnd - P.t0 : P.dur;
+    let k = P.t0 == null ? 0 : ease(clamp((g.t - P.t0) / Math.max(0.1, len)));
+    if (P.out) k = 1 - k;
     const z = 1 + P.zoom * k;
     g.s = g.s0 * z;
-    const fx = g.ox0 + focus.x * g.s0, fy = g.oy0 + focus.y * g.s0;           // where the sleeper is on screen now
+    const fx = g.ox0 + f.x * g.s0, fy = g.oy0 + f.y * g.s0;                   // where the sleeper is on screen now
     const tx = fx + (g.cw / 2 - fx) * k, ty = fy + (g.ch * 0.55 - fy) * k;    // … slides toward the middle
-    g.ox = tx - focus.x * g.s; g.oy = ty - focus.y * g.s;
+    g.ox = tx - f.x * g.s; g.oy = ty - f.y * g.s;
+    if (P.out && P.t0 != null && g.t >= P.t0 + len) g.camPlan = null;         // opened: back to the normal view
     return;
   }
   g.camK = clamp((g.camK || 0) + ((g.dreamAmt || 0) > 0.5 ? dt / CAM_SEC : -dt / 1.5));

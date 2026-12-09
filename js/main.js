@@ -24,6 +24,10 @@ const CONFIG = {
   nightlightMinutes: 20,        // keep the screen awake this long in the dream state
   lockAfterLastLine: 3,         // seconds after the last line before fading into the good-night room
   lockFadeSec: 8,               // crossfade from the world into the room
+  // the world opens and ends on the same shot (9.12.2026): a close-up of the hedgehog — awake in daylight at the start,
+  // opening to the whole forest during the hello line; asleep at night at the end, the camera closing in through the dream
+  closeZoom: +(new URLSearchParams(location.search).get('cz') || 2.6),
+  closeFocus: { x: 560, y: 812 },
 };
 
 /* ------------------------------------------------------------
@@ -93,6 +97,7 @@ class Game {
   build() {
     this.phase = 0; this.phaseF = 0; this.phaseT = 0; this.tired = 0; this.brPh = this.brPh || 0;
     this.state = 'intro'; this.stateT = 0; this.taskIdx = 0;
+    this.camPlan = { out: true, t0: null, dur: 4, zoom: CONFIG.closeZoom, focus: CONFIG.closeFocus }; // the opening shot: only the hedgehog
     this.haloA = 0; this.calm = 0; this.windAmp = 1;
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
@@ -453,6 +458,8 @@ class Game {
       document.body.classList.add('dream');
       this.audio.setPhase(3, CONFIG.transitionSec[2]);
       this.lastLineAt = this.t + CONFIG.dreamLastLineAfter;
+      // the closing shot: back to the hedgehog — the same framing as the opening, now asleep at night (end refined once the last line plays)
+      this.camPlan = { t0: this.t, tEnd: this.t + CONFIG.dreamLastLineAfter + 10 + 1.2 + CONFIG.lockAfterLastLine, zoom: CONFIG.closeZoom, focus: CONFIG.closeFocus };
     }
   }
 
@@ -470,12 +477,14 @@ class Game {
       this.audio.restore();
       this.audio.setPhase(3, 2);
       this.lastLineAt = this.t + 8;
+      this.camPlan = { t0: this.t, tEnd: this.t + 8 + 11 + CONFIG.lockAfterLastLine, zoom: CONFIG.closeZoom, focus: CONFIG.closeFocus };
     } else {
       this.audio.restore();
       this.audio.setPhase(k, 2);
       this.setState('intro');
     }
     this.openSaid = k > 0;
+    if (k > 0 && k < 3) this.camPlan = null; // jumped past the opening: the whole world
   }
 
   skip() {
@@ -654,10 +663,15 @@ class Game {
     // the long breathing light between stages (4s in / 4s out): the animals breathe with it
     this.breathJoin = this.cueT >= 0 && this.cueLen >= 16 && this.cueT < this.cueLen - 1.5;
     this.breathLead = this.breathJoin ? -Math.cos((this.cueT / 8) * TAU) : null;
-    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
+    if (this.running && !this.openSaid && this.totalT > 2.2) {
+      this.openSaid = true; this.narrate(NARRATION.open);
+      // the opening shot opens to the whole forest during the hello, and is wide right as the line ends
+      if (this.camPlan && this.camPlan.out) { this.camPlan.t0 = this.t; this.camPlan.dur = Math.max(4, this.narrUntil - 1.2 - this.t); }
+    }
     if (this.lastLineAt && this.t >= this.lastLineAt) { this.lastLineAt = 0; this.narrate(NARRATION.last); }
     // after the last line: straight into the locked good-night room (music keeps playing)
     if (this.lastLineAt === 0 && this.dreamTarget > 0 && !this.lockAt && this.t > 5) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    if (this.lockAt > 0 && this.camPlan && !this.camPlan.out && !this.camPlan.fixed) { this.camPlan.fixed = true; this.camPlan.tEnd = this.lockAt; } // the close-up lands as the world leaves
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     const w = (this._w = this.view());
