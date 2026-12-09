@@ -463,7 +463,9 @@ Object.assign(CLIPS, {
 });
 Object.assign(SPR.walk, { dolphin: { n: 13, m: 0.3 } }); // flukes beating while it leaps (AI video)
 /* two little dolphins leap once through the moon's path, right after the lighthouse paints it (a "wow" that follows the child's action) */
-const DOLPHIN_LEAPS = [{ delay: 6.8, x0: 1060, x1: 1235, y: 600, h: 105, wd: 96, ht: 69, dur: 1.7 }, { delay: 7.7, x0: 1095, x1: 1240, y: 560, h: 80, wd: 74, ht: 53, dur: 1.5 }];
+// 9.12.2026: Amir didn't see them at all — they were small, by the horizon, sea-coloured and quick. Now: in the front of the path,
+// near the shore, twice the size, a slow high arc with a moonlit halo and droplets, the moment the path reaches the shore.
+const DOLPHIN_LEAPS = [{ delay: 5.6, x0: 1010, x1: 1290, y: 712, h: 240, wd: 260, ht: 187, dur: 2.8 }, { delay: 6.3, x0: 1070, x1: 1300, y: 668, h: 190, wd: 200, ht: 144, dur: 2.5 }];
 /** the jumping fish (painted facing right, tail on the left): the tail half flicks while the head stays still (7.12.2026) */
 function fishTailDraw(ctx, w, name, cx, cy, wd, ht, ph, amp) {
   const N = 10, left = cx - wd / 2;
@@ -743,7 +745,7 @@ class SeaGame {
     this.haloA = 0; this.calm = 0; this.windAmp = 1; this.sheen = [];
     this.dreamTarget = 0; this.dreamAmt = 0; this.dreamT = 0;
     this.cueT = -1; this.cueLen = 16; this.totalT = 0;
-    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0;
+    this.narrUntil = 0; this.openSaid = false; this.quietUntil = 0; this.dreamLines = null; this.lockAt = 0; this.camPlan = null;
     const A = this.audio, g = this;
     this.boats = [
       new Boat('boat-1', 720, 600, 58, 118, 676, 80, 0),
@@ -1167,13 +1169,16 @@ class SeaGame {
     this.seastar.sleepTarget = 1;
     // one after another, painted (only 2 clips at once): the seagull on the pier, the crab if still awake, the turtle once it drifted home
     // a big yawn that spreads (the turtle, then the seagull) — then they fall asleep in turn
+    // 9.12.2026: the close-up runs from here to the exit, and the yawns come at its end, when the turtle and the seagull are big on screen
+    const D = CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine; // ≈ until the world leaves
     const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
-    this.napQueue = [[this.t + 0.8, yawn(this.turtle, 'turtle-yawn')], [this.t + 3.2, yawn(this.gull, 'seagull-yawn')],
-      [this.t + 7.5, () => napOrDoze(this.gull, 'seagull-nap')], [this.t + 9.5, () => napOrDoze(this.crab, 'crab-nap')], [this.t + 12, () => napOrDoze(this.turtle, 'turtle-nap')]];
+    this.napQueue = [[this.t + 3, () => napOrDoze(this.crab, 'crab-nap')], // the crab is out of the shot — it sleeps early
+      [this.t + D - 12.5, yawn(this.turtle, 'turtle-yawn')], [this.t + D - 10, yawn(this.gull, 'seagull-yawn')],
+      [this.t + D - 6.5, () => napOrDoze(this.turtle, 'turtle-nap')], [this.t + D - 4.5, () => napOrDoze(this.gull, 'seagull-nap')]];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
     // preview of the strong close-up: from here to the exit (last line + its delay + lockAfterLastLine)
-    if (CAM_STRONG) this.camPlan = { t0: this.t, dur: CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine, zoom: 0.75 };
+    this.camPlan = { t0: this.t, dur: D, zoom: 0.75 }; // the strong close-up (was a preview behind ?cam=strong) — now the default
   }
 
   jumpTo(k) {
@@ -1292,7 +1297,7 @@ class SeaGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, CAM_STRONG ? { x: 770, y: 650 } : { x: 770, y: 640 }); // the slow dream push-in
+    camPush(this, dt, { x: 630, y: 640 }); // the dream close-up: between the turtle (home) and the seagull on the pier — both in the shot
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1366,7 +1371,8 @@ class SeaGame {
     if (MP.start >= 0) MP.k = ease(clamp((this.t - MP.start - 1.2) / 5)); // from the horizon down to the child, ~5s
     if (MP.start >= 0) for (const d of this.dolphins) { // once only: up out of the water, an arc, back in — a ring and a soft splash at both ends
       if (d.k < 0 && this.t >= MP.start + d.delay && d.k !== 2) { d.k = 0; this.particles.ring(d.x0, d.y, [220, 240, 255], 8, 46, 1.8, 1.4); this.audio.play('splash', 0, 0.4, 'surprise'); }
-      if (d.k >= 0 && d.k < 1) { d.k = Math.min(1, d.k + dt / d.dur); d.t = (d.t || 0) + dt; if (d.k >= 1) { d.k = 2; this.particles.ring(d.x1, d.y, [220, 240, 255], 8, 46, 1.8, 1.4); this.audio.play('splash', 0, 0.35, 'surprise'); } }
+      if (d.k >= 0 && d.k < 1) { d.k = Math.min(1, d.k + dt / d.dur); d.t = (d.t || 0) + dt;
+        if ((d.drop = (d.drop || 0) - dt) <= 0) { d.drop = 0.11; const dk = d.k, dx = lerp(d.x0, d.x1, dk), dy = d.y - Math.sin(Math.PI * dk) * d.h; this.particles.sparkles(dx - d.wd * 0.3, dy + d.ht * 0.1, 1, [215, 235, 255], 10); } if (d.k >= 1) { d.k = 2; this.particles.ring(d.x1, d.y, [220, 240, 255], 8, 46, 1.8, 1.4); this.audio.play('splash', 0, 0.35, 'surprise'); } }
     }
     this.stars.forEach(s => s.update(dt));
     this.bubbles.forEach(b => {
@@ -1450,6 +1456,7 @@ class SeaGame {
       if (!(d.k >= 0 && d.k < 1) || !SPR.has('dolphin')) continue;
       const k = d.k, x = lerp(d.x0, d.x1, k), y = d.y - Math.sin(Math.PI * k) * d.h;
       const ang = Math.atan2(-Math.cos(Math.PI * k) * Math.PI * d.h, d.x1 - d.x0); // the way it is moving: up, level, down
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, x, y, d.wd * 0.62, [190, 215, 255], 0.32 * Math.sin(Math.PI * k)); ctx.restore(); // moonlight on it
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, CONFIG.W, d.y + 2); ctx.clip(); // only the part above the water shows
       ctx.translate(x, y); ctx.rotate(ang + 0.62); // the painting already points ~35° up
       if (!SPR.drawWalk(ctx, w, 'dolphin', d.t || 0, 0, 0, d.wd, d.ht)) SPR.draw(ctx, w, 'dolphin', 0, 0, d.wd, d.ht);
@@ -1523,6 +1530,8 @@ class SeaGame {
         this.jellies.forEach(j => add(j.gx, j.gy, 200, [140, 190, 255], 0.5 * j.k));
         const b = this.bottle; add(b.cx, b.cy - 18, 220, [255, 220, 150], 0.7 * b.glow);
         if (this.plank > 0.02) add(800, 760, 900, [100, 255, 215], 0.35 * this.plank);
+        for (const [c, dy] of [[this.turtle, -30], [this.gull, -25]]) if (c.clip && /yawn/.test(c.clip.name)) add(c.x, c.y + dy, 260, [210, 222, 255], 0.55 * c.clip.k); // moonlight on the yawner
+        for (const d of this.dolphins) if (d.k >= 0 && d.k < 1) add(lerp(d.x0, d.x1, d.k), d.y - Math.sin(Math.PI * d.k) * d.h, 300, [200, 220, 255], 0.6 * Math.sin(Math.PI * d.k));
       },
     });
   }
