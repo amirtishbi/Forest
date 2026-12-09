@@ -502,7 +502,7 @@ function camPush(g, dt, focus) {
   //   in:  from the normal view into the close-up (the dream; the world leaves right as it ends)
   //   out: the opening shot (forest, 9.12.2026) — holds the close-up until t0 is set, then opens to the whole world and clears itself
   if (g.camPlan && (g.camPlan.t0 != null || g.camPlan.out)) {
-    const P = g.camPlan, f = P.focus || focus;
+    const P = g.camPlan, f0 = P.focus || focus, f = typeof f0 === 'function' ? f0() : f0; // focus may follow a moving character
     const len = P.tEnd != null ? P.tEnd - P.t0 : P.dur;
     let k = P.t0 == null ? 0 : ease(clamp((g.t - P.t0) / Math.max(0.1, len)));
     if (P.out) k = 1 - k;
@@ -520,6 +520,15 @@ function camPush(g, dt, focus) {
   g.ox = g.ox0 + focus.x * g.s0 * (1 - z);
   g.oy = g.oy0 + focus.y * g.s0 * (1 - z);
 }
+
+/* ---------- open and close on the same shot (9.12.2026, all worlds - NEW-SCREEN rule 33) ----------
+   camOpen in build(): only the main character, close; camOpenGo right after the hello line starts: it opens to the whole world
+   as the line ends; camClose at the dream entry: back to the same character, same framing, asleep; camCloseLand each frame:
+   once the last line has played (lockAt known), the close-up lands exactly as the world leaves. */
+function camOpen(g, zoom, focus) { g.camPlan = { out: true, t0: null, dur: 4, zoom, focus }; }
+function camOpenGo(g) { const P = g.camPlan; if (P && P.out && P.t0 == null) { P.t0 = g.t; P.dur = Math.max(4, g.narrUntil - 1.2 - g.t); } }
+function camClose(g, zoom, focus, estSec) { g.camPlan = { t0: g.t, tEnd: g.t + estSec, zoom, focus }; }
+function camCloseLand(g) { const P = g.camPlan; if (g.lockAt > 0 && P && !P.out && !P.fixed) { P.fixed = true; P.tEnd = Math.max(g.lockAt, g.t + 2); } }
 
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {

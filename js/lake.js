@@ -34,6 +34,8 @@ const CONFIG = {
    15 מעבר ללילה + לפני הגחליליות           16 אחרי הגחליליות
    17 לפני הירח (ליטוף) 18 אחרי הירח          19 לפני הכוכבים            20 אחרי הכוכבים
    21 כניסה לחלום        22 סיום */
+// open and close on the same shot (9.12.2026, NEW-SCREEN rule 33); ?cz= to try another zoom
+const CLOSE_ZOOM = +(new URLSearchParams(location.search).get('cz') || 0.9);
 const NARRATION = { open: 1, transition: [9, 15, 21], last: 22 };
 
 const HORIZON = 480;     // taps above this count as "sky"
@@ -603,6 +605,7 @@ class LakeGame {
       new DreamBubble(inDream(this.deer), 'reeds', 2, 10, -40),
       new DreamBubble(fishBed, 'shell', 3, 0, -40),
     ];
+    camOpen(this, CLOSE_ZOOM, () => ({ x: (this.mom.x + this.dad.x) / 2, y: (this.mom.y + this.dad.y) / 2 - 55 })); // the opening shot: only the main character
     this.particles = new Particles();
     this.tasks = [
       [this.taskLilies(), this.taskDucklings(), this.taskDeer()],
@@ -964,6 +967,7 @@ class LakeGame {
     if (this.deer.shown) napOrDoze(this.deer, 'deer-nap'); else this.deer.sleepTarget = 1; // she nods off where she stands
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
+    camClose(this, CLOSE_ZOOM, () => ({ x: (this.mom.x + this.dad.x) / 2, y: (this.mom.y + this.dad.y) / 2 - 55 }), CONFIG.dreamLastLineAfter + 11 + CONFIG.lockAfterLastLine); // the closing shot: same framing as the opening, now asleep
   }
 
   jumpTo(k) {
@@ -982,6 +986,7 @@ class LakeGame {
       this.dreamLines = [[this.t + 8, NARRATION.last, 'soft']];
     } else { this.audio.setPhase(k, 2); this.setState('intro'); }
     this.openSaid = k > 0;
+    if (k > 0 && k < 3) this.camPlan = null; // jumped past the opening: the whole world
   }
 
   skip() {
@@ -1113,9 +1118,10 @@ class LakeGame {
     if (this.touchGlow) this.touchGlow.a *= Math.exp(-dt * 2.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
-    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
+    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); camOpenGo(this); }
     if (this.dreamLines && this.dreamLines.length && this.t >= this.dreamLines[0][0]) { const [, n, m] = this.dreamLines.shift(); this.narrate(n, m); }
     if (this.dreamLines && !this.dreamLines.length && !this.lockAt) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    camCloseLand(this);
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     this.breath = breathAt(this.t);

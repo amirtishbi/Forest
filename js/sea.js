@@ -31,6 +31,8 @@ const CONFIG = {
    14 לפני שמיכת האצות                 15 אחרי שמיכת האצות
    16 מעבר ללילה     17 לפני המגדלור   18 אחרי המגדלור    19 לפני הים הזוהר  20 אחרי הים הזוהר
    21 לפני הכוכבים   22 כניסה לחלום    23 באמצע החלום     24 סיום */
+// open and close on the same shot (9.12.2026, NEW-SCREEN rule 33); ?cz= to try another zoom
+const CLOSE_ZOOM = +(new URLSearchParams(location.search).get('cz') || 2.1);
 const NARRATION = { open: 1, transition: [10, 16, 22], mid: 23, last: 24 };
 const POOL = { x: 420, y: 858 };
 const CAM_STRONG = new URLSearchParams(location.search).get('cam') === 'strong'; // preview only (9.12.2026)
@@ -775,6 +777,7 @@ class SeaGame {
       new DreamBubble(inDream(this.seastar), 'hill', 2, 0, -60),
       new DreamBubble(inDream(this.gull), 'feather', 3, 10, -55),
     ];
+    camOpen(this, CLOSE_ZOOM, () => ({ x: this.turtle.x, y: this.turtle.y - 28 })); // the opening shot: only the main character
     this.particles = new Particles();
     this.tasks = [
       [this.taskSeastar(), this.taskWaves(), this.taskRest(), this.taskBoats()],
@@ -1178,7 +1181,7 @@ class SeaGame {
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
     // preview of the strong close-up: from here to the exit (last line + its delay + lockAfterLastLine)
-    this.camPlan = { t0: this.t, dur: D, zoom: 0.75 }; // the strong close-up (was a preview behind ?cam=strong) — now the default
+    camClose(this, CLOSE_ZOOM, () => ({ x: this.turtle.x, y: this.turtle.y - 28 }), D); // the closing shot: same framing as the opening, now asleep
   }
 
   jumpTo(k) {
@@ -1195,6 +1198,7 @@ class SeaGame {
       this.dreamLines = [[this.t + 6, NARRATION.mid, 'prompt'], [this.t + 20, NARRATION.last, 'soft']];
     } else { this.audio.setPhase(k, 2); this.setState('intro'); }
     this.openSaid = k > 0;
+    if (k > 0 && k < 3) this.camPlan = null; // jumped past the opening: the whole world
   }
 
   skip() {
@@ -1336,10 +1340,11 @@ class SeaGame {
     for (const c of this.scene.crests) if (c.lean) c.lean *= Math.exp(-dt * 1.5);
     this.haloA += ((this.state === 'active' && this.running ? 1 : 0) - this.haloA) * (1 - Math.exp(-dt * 1.2));
     if (this.cueT >= 0) { this.cueT += dt; if (this.cueT > this.cueLen) this.cueT = -1; }
-    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); }
+    if (this.running && !this.openSaid && this.totalT > 2.2) { this.openSaid = true; this.narrate(NARRATION.open); camOpenGo(this); }
     if (this.dreamLines && this.dreamLines.length && this.t >= this.dreamLines[0][0]) { const [, n, m] = this.dreamLines.shift(); this.narrate(n, m); }
     // after the last line: straight into the locked good-night room (music keeps playing)
     if (this.dreamLines && !this.dreamLines.length && !this.lockAt) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
+    camCloseLand(this);
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     this.wave = waveAt(this.t);
