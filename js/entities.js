@@ -597,7 +597,7 @@ function resampleLine(pts, step) {
 /* ---------- generous touch (7.12.2026, playtest: tap areas should be bigger) ----------
    If a touch misses what the task expects, it is moved onto the nearest glowing focus mark when it landed
    close enough (≥ 2.2 × the mark's radius, at least 120 units) — so "almost" counts on a phone. */
-const TOUCH_REACH = 2.2, TOUCH_MIN = 120;
+const TOUCH_REACH = 3, TOUCH_MIN = 170; // 9.12.2026 (Amir: the circles needed too precise a tap) — was 2.2 / 120
 function taskDown(task, p) {
   if (task.down(p)) return true;
   const pts = typeof task.focus === 'function' ? task.focus() : null;
@@ -1046,13 +1046,16 @@ class Sunflower {
 
 class Nest {
   constructor(x, y) { this.x = x; this.y = y; }
+  // the bird sits IN the nest (9.12.2026): the whole nest behind it, only the front rim over its belly (like the basket, rule 30)
   drawBack(ctx, w) {
+    if (SPR.has('nest-front')) { SPR.draw(ctx, w, 'nest', this.x, this.y + 8, 100, 50); return; }
     if (SPR.has('nest')) return;
     ctx.fillStyle = w.col([84, 58, 38]);
     ctx.beginPath(); ctx.ellipse(this.x, this.y, 40, 11, 0, 0, TAU); ctx.fill();
   }
   drawFront(ctx, w) {
     const { x, y } = this;
+    if (SPR.has('nest-front')) { SPR.draw(ctx, w, 'nest-front', x, y + 8, 100, 50); return; }
     if (SPR.draw(ctx, w, 'nest', x, y + 8, 100, 50)) return;
     ctx.fillStyle = w.col([150, 106, 64]);
     ctx.beginPath(); ctx.ellipse(x, y, 47, 25, 0, 0, Math.PI); ctx.closePath(); ctx.fill();

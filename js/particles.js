@@ -301,7 +301,7 @@ function haloSprite(rgb) {
 function drawFocusMark(ctx, pt, a, t) {
   const k = (pt.weak ? 0.45 : 1) * (pt.a === undefined ? 1 : pt.a) * a;
   if (k <= 0.01) return;
-  const b = 0.5 + 0.5 * Math.sin(t * TAU / 4), st = pt.strong ? 1 : 0, R = pt.r;
+  const b = 0.5 + 0.5 * Math.sin(t * TAU / 4), st = pt.strong ? 1 : 0, R = pt.r * 1.2; // 9.12.2026: bigger ring — a child aims at what they see
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   // warm halo around the item, never over its face
