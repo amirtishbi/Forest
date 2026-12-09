@@ -1022,9 +1022,12 @@ class SnowGame {
     const D = CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine;
     const early = [[this.chick, 'chick-nap'], ...this.huddle.map(p => [p, 'penguin-nap']), [this.seal, 'seal-nap']];
     const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
-    this.napQueue = [...early.map(([c, n], i) => [this.t + 1 + i * 1.8, () => napOrDoze(c, n)]),
-      [this.t + D - 12.5, yawn(this.bear, 'bear-yawn')], [this.t + D - 10, yawn(this.mom, 'penguin-yawn')],
-      [this.t + D - 6.5, () => napOrDoze(this.bear, 'bear-nap')], [this.t + D - 4.5, () => napOrDoze(this.mom, 'penguin-nap')]];
+    // 9.12.2026 (Amir): the yawn comes early, while the camera is still wide enough to show mom penguin catching it —
+    // the closing shot is on the bear alone, so everyone else falls asleep before it closes in (2–3 clips at a time)
+    this.napQueue = [[this.t + 2, yawn(this.bear, 'bear-yawn')], [this.t + 4.5, yawn(this.mom, 'penguin-yawn')],
+      [this.t + 9, () => napOrDoze(this.mom, 'penguin-nap')],
+      ...early.map(([c, n], i) => [this.t + 11 + i * 1.8, () => napOrDoze(c, n)]),
+      [this.t + D - 6.5, () => napOrDoze(this.bear, 'bear-nap')]];
     camClose(this, CLOSE_ZOOM, () => ({ x: this.bear.x, y: this.bear.y - 72 }), D); // the closing shot: same framing as the opening, now asleep
     this.snowman.sleepTarget = 1; this.owl.sleepTarget = 1;
     this.audio.setPhase(3, dur);

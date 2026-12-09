@@ -1175,9 +1175,11 @@ class SeaGame {
     // 9.12.2026: the close-up runs from here to the exit, and the yawns come at its end, when the turtle and the seagull are big on screen
     const D = CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine; // ≈ until the world leaves
     const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
-    this.napQueue = [[this.t + 3, () => napOrDoze(this.crab, 'crab-nap')], // the crab is out of the shot — it sleeps early
-      [this.t + D - 12.5, yawn(this.turtle, 'turtle-yawn')], [this.t + D - 10, yawn(this.gull, 'seagull-yawn')],
-      [this.t + D - 6.5, () => napOrDoze(this.turtle, 'turtle-nap')], [this.t + D - 4.5, () => napOrDoze(this.gull, 'seagull-nap')]];
+    // 9.12.2026 (Amir): the yawn comes early, while the camera is still wide enough to show the seagull catching it —
+    // the closing shot is on the turtle alone, so the seagull and the crab fall asleep before it closes in
+    this.napQueue = [[this.t + 3, yawn(this.turtle, 'turtle-yawn')], [this.t + 5.5, yawn(this.gull, 'seagull-yawn')],
+      [this.t + 10, () => napOrDoze(this.gull, 'seagull-nap')], [this.t + 12, () => napOrDoze(this.crab, 'crab-nap')],
+      [this.t + D - 6.5, () => napOrDoze(this.turtle, 'turtle-nap')]];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
     // preview of the strong close-up: from here to the exit (last line + its delay + lockAfterLastLine)

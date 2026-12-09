@@ -284,6 +284,13 @@ Lighting.collect = function (g, o) {
   if (sun && sun.a > 0.01) add(sun.x, sun.y, 1100, [255, 170, 110], 0.22 * sun.a * (o.sunK === undefined ? 1 : o.sunK));
   if (moon && moon.a > 0.01) add(moon.x, moon.y, 1100, [150, 175, 255], 0.42 * moon.a);
   if (o.extra) o.extra(add, g.t);
+  // soft moonlight on the main character as the closing shot comes in (9.12.2026 — it was too dark to see in the close-up)
+  const C = g.camPlan;
+  if (C && !C.out && C.t0 != null && C.focus) {
+    const len = C.tEnd != null ? C.tEnd - C.t0 : C.dur, ck = Math.min(1, Math.max(0, (g.t - C.t0) / Math.max(0.1, len)));
+    const fp = typeof C.focus === 'function' ? C.focus() : C.focus;
+    add(fp.x, fp.y, 260, [214, 224, 255], 0.75 * ck * ck * (3 - 2 * ck));
+  }
   const task = g.curTask && g.curTask();
   if (task && g.haloA > 0.02 && !(g.dreamTarget > 0)) { const soft = 1 - 0.6 * (typeof SPR !== 'undefined' && SPR.handVis ? SPR.handVis() : 0); for (const pt of task.focus()) if (!pt.weak) add(pt.x, pt.y, 170, [255, 226, 175], 0.24 * soft * g.haloA * (pt.a === undefined ? 1 : pt.a)); }
   if (g.touchGlow && g.touchGlow.a > 0.02) add(g.touchGlow.x, g.touchGlow.y, 260, [255, 236, 200], 0.6 * g.touchGlow.a);
