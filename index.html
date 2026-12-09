@@ -382,11 +382,18 @@
       // the entry line, once the books are awake: "לילה טוב... לאן הולכים הערב?" (record.html?world=menu, narration-8; silent until recorded).
       // Not when the worlds are already asleep tonight, and not if a child already picked a book.
       const welcome = new Audio(); welcome.preload = 'auto';
-      fetch('menu/audio/' + (window.EN ? 'en/' : '') + 'narration-8.mp3').then(r => r.ok ? r.blob() : null).then(b => { if (b) welcome.src = URL.createObjectURL(b); }).catch(() => {});
+      fetch('menu/audio/' + (window.EN ? 'en/' : '') + 'narration-8.mp3').then(r => r.ok ? r.blob() : null).then(b => { if (b) { welcome.src = URL.createObjectURL(b); if (welcomeWant) sayWelcome(); } }).catch(() => {});
+      // 9.12.2026 (Amir): the line plays right at the start, not after all the opening animations.
+      // If the browser still blocks sound, it plays on the first touch instead (once only).
+      let welcomeDone = false, welcomeWant = false;
       const sayWelcome = () => {
-        if (!welcome.src || picked || leaving || document.body.classList.contains('tonight') || document.getElementById('parents').classList.contains('open')) return;
-        welcome.volume = .9 * appVolume(); welcome.play().catch(() => {});
+        if (welcomeDone || picked || leaving || document.body.classList.contains('tonight') || document.getElementById('parents').classList.contains('open')) return;
+        welcomeWant = true;
+        if (!welcome.src) return; // still loading: plays as soon as the file is in
+        welcome.volume = .9 * appVolume();
+        welcome.play().then(() => { welcomeDone = true; }).catch(() => {});
       };
+      ['pointerdown', 'touchend', 'click'].forEach(t => addEventListener(t, () => { if (welcomeWant && !welcomeDone) setTimeout(sayWelcome, 300); }, { capture: true, passive: true }));
       // background music: a 28s loop, gapless via Web Audio; starts softly on the first touch
       const LOOP_SECS = 28.0, MUSIC_VOL = 0.45;
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -448,8 +455,9 @@
         Room.begin(full, {
           lamp: () => { document.body.classList.add('lit'); sfx('lamp'); },
           wake: (i, isLast) => { if (full) sfx((isLast ? 'book-last-' : 'book-') + Math.min(5, i + 1)); },
-          ready: () => setTimeout(sayWelcome, full ? 1800 : 1200),
         });
+        setTimeout(sayWelcome, 1500); // the entry line at once, while the room is still turning to night
+
       };
 
       // loading: every picture, the music and the spoken book names are ready before the shelf appears
