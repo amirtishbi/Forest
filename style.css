@@ -185,11 +185,11 @@ body.dream #devToggle { opacity: .04; }
 @keyframes ldHop { 0%, 100% { transform: none; } 30% { transform: translateY(-7%) rotate(-2deg); } 55% { transform: translateY(0) scale(1.04, .95); } 75% { transform: scale(.99, 1.01); } }
 /* fireflies = the loading progress: each one lights up as another part of the forest is ready */
 .ld-fly { position: absolute; width: 1.6%; aspect-ratio: 1; margin: -.8% 0 0 -.8%; border-radius: 50%;
-  background: radial-gradient(circle, #fffde0 0 22%, rgba(255,236,120,.95) 38%, rgba(240,255,130,.45) 58%, rgba(220,255,120,0) 72%);
+  background: radial-gradient(circle, #fffde0 0 22%, rgba(var(--g, 255,236,120), .95) 38%, rgba(var(--g, 255,236,120), .45) 58%, rgba(var(--g, 255,236,120), 0) 72%);
   opacity: 0; transform: scale(.3); transition: opacity 1.4s ease, transform 1.4s ease;
   animation: ldFloat 5.5s ease-in-out var(--d) infinite; }
-.ld-fly.on { opacity: 1; transform: scale(1); box-shadow: 0 0 18px 9px rgba(255,235,120,.4), 0 0 40px 16px rgba(230,255,140,.18); }
-#start.hop .ld-fly { box-shadow: 0 0 24px 12px rgba(255,238,130,.55), 0 0 54px 22px rgba(230,255,140,.25); }
+.ld-fly.on { opacity: 1; transform: scale(1); box-shadow: 0 0 18px 9px rgba(var(--g, 255,236,120), .4), 0 0 40px 16px rgba(var(--g, 255,236,120), .18); }
+#start.hop .ld-fly { box-shadow: 0 0 24px 12px rgba(var(--g, 255,236,120), .55), 0 0 54px 22px rgba(var(--g, 255,236,120), .25); }
 @keyframes ldFloat { 0%, 100% { translate: 0 0; } 33% { translate: 18% -40%; } 66% { translate: -22% -10%; } }
 /* a soft dusk veil while loading; it lifts on "התחל" so the panel fades into the game's real first frame */
 .ld-veil { position: absolute; inset: 0; background: rgba(28,20,60,.22); transition: opacity 1.4s ease; }

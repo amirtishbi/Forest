@@ -34,6 +34,7 @@
     `<div class="ld-body"><img src="${C.hero}" alt="">${eye}</div></div>` +
     FLIES.map(([fx, fy], i) => `<b class="ld-fly" style="left:${pc(bx + fx * bw, IW)};top:${pc(by + fy * bh, IH)};--d:${(i * 1.37) % 3}s"></b>`).join('') +
     `<div class="ld-veil"></div>`;
+  if (C.glow) scene.style.setProperty('--g', C.glow); // the little lights' colour: fireflies, sea sparkles, snow glints…
   start.prepend(scene);
   const flies = [...scene.querySelectorAll('.ld-fly')];
 

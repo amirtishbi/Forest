@@ -13,6 +13,8 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="image" href="assets/loader/lake-bg.webp">
+  <link rel="preload" as="image" href="assets/loader/lake-hero.webp">
   <script src="js/lang.js"></script>
 <script data-goatcounter="https://forestmeditation.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
@@ -63,6 +65,14 @@
       streamGain: 0, breezeGain: 0, /* no background bed: music only */ noDrip: true, noCrickets: true, narrCount: 22,
     };
   </script>
+  <script>
+    // the story loading screen (js/loader.js): the opening close-up of mother and father duck, captured from the game's first frame
+    // (tools/loader_capture.py; zoom = 1 + CLOSE_ZOOM in js/lake.js)
+    window.LOADER = { bg: 'assets/loader/lake-bg.webp', hero: 'assets/loader/lake-hero.webp',
+      img: [2400, 1350], unit: 1.74, focal: [1200, 742.5], zoom: 1.9,
+      box: [934, 623, 529, 226], glow: '230,255,150' };
+  </script>
+  <script src="js/loader.js"></script>
   <script src="js/particles.js"></script>
   <script src="js/nightlock.js"></script>
   <script src="js/audio.js"></script>
