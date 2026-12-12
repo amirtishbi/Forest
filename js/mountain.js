@@ -644,8 +644,8 @@ class MountainGame {
     return {
       before: 8, activeWithLine: true,
       focus: () => [], hint() {}, down() { return false; },
-      get done() { return g.state === 'active' && g.t > g.narrUntil - 1.2 + L; },
-      force() { g.activeAt = -1e9; g.narrUntil = 0; },
+      get done() { return g.state === 'active' && g.t > (g.lineEnd || 0) + L; },
+      force() { g.activeAt = -1e9; g.narrUntil = 0; g.lineEnd = -1e9; },
       breathe: true,
     };
   }
@@ -881,12 +881,13 @@ class MountainGame {
   narrate(n, mode = 'soft') {
     const v = this.audio.narrate(n, mode);
     if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
-    this.narrUntil = Math.max(this.narrUntil, this.t + (v ? v + 1.2 : 0));
+    this.narrUntil = Math.max(this.narrUntil, this.t + narrHold(v, mode)); // invitations open just before the voice ends (rule 35)
+    this.lineEnd = Math.max(this.lineEnd || 0, this.t + (v || 0)); // when the voice itself ends
   }
   activateTask() {
     const t = this.curTask();
     if (t && t.before && !t._said) { t._said = true; this.narrate(t.before, 'prompt'); if (t.activeWithLine) this.setState('active'); return; }
-    if (this.t >= this.narrUntil) this.setState('active');
+    if (this.t >= this.narrUntil || promptOpen(this)) this.setState('active'); // open on the last words of the invitation (rule 35)
   }
   start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
 

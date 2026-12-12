@@ -439,6 +439,24 @@ SPR.drawLivePairWalk = function (ctx, w, o, name, sleepName, cx, cy, wd, ht, s, 
    Made with tools/walksheet.py (LOOP=0:121 STEP=3). */
 const CLIPS = {}; // clip name → { base, n, m, fps, sleep? } — each world adds its own
 /** start a clip on o (anything with sleep/sleepTarget); returns false when its strip isn't loaded */
+/**
+ * How long a narration line holds the next step (12.12.2026, Amir: "allow the touch already right at the end of the line,
+ * so there's no long pause"). An invitation ('prompt') opens the task PROMPT_EARLY s before the voice ends — the child
+ * may touch on the last words. Nothing clashes: an action sound during the voice plays at half level (audio.play), and
+ * the next line always waits for this one to end (audio.narrate). Every other line still holds until 1.2 s after it.
+ * NEW-SCREEN rule 35 — every world's narrate() goes through this.
+ */
+const PROMPT_EARLY = 1.5;
+function narrHold(v, mode) {
+  if (!v) return 0;
+  return mode === 'prompt' ? Math.max(v * 0.55, v - PROMPT_EARLY) : v + 1.2;
+}
+/** the same, by the audio clock — a slow frame rate must not make the child wait longer (the game clock can lag) */
+function promptOpen(g) {
+  const a = g.audio;
+  return !!(a && a.ctx && a.voiceOn && a.voiceOn() && a.voiceEnd - a.ctx.currentTime <= PROMPT_EARLY);
+}
+
 function clipStart(o, name, onEnd) {
   if (!CLIPS[name] || !SPR.has(name)) return false;
   o.clip = { name, t: 0, k: o.clip ? o.clip.k : 0, onEnd, ended: false };

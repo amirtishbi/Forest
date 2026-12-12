@@ -280,7 +280,7 @@ class LakeScene {
    Entities
    ============================================================ */
 /* living characters of the lake (eyes in sprite pixels, see LIVE in entities.js) */
-Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 }, frog: { n: 24, m: 0.7 } }); // paddling; the frog's one real jump (AI video, 7.12.2026)
+Object.assign(SPR.walk, { duckling: { n: 10, m: 0.25 }, frog: { n: 24, m: 0.7 }, deer: { n: 11, m: 0.25, fps: 10 } }); // paddling; the frog's one real jump (AI video, 7.12.2026); the deer's real walk in (12.12.2026)
 const FROG_LEAP = [0.22, 0.62]; // the part of the painted jump where the frog is really in the air (it travels only then)
 /* painted one-shot clips for the lake (AI video → frames, 7.12.2026) — see CLIPS in entities.js */
 Object.assign(CLIPS, {
@@ -335,10 +335,11 @@ class Critter {
       } else {
         const e = smoothWalk(m.k);
         this.x = lerp(m.x0, m.tx, e); this.y = lerp(m.y0, m.ty, e);
-        this.lift = m.hops ? Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h : 0;
+        this.lift = m.hops && !this.walkPaint ? Math.abs(Math.sin(Math.PI * m.hops * m.k)) * m.h : 0; // painted walk: the legs carry it, no code hops
       }
       if (m.k >= 1) { this.go = null; this.lift = 0; if (m.done) m.done(this); }
     }
+    if (this.walkPaint) SPR.walkStep(this, !!this.go, dt); // a real walk cycle while she moves (deer, 12.12.2026)
     if (this.hopPaint) {
       SPR.walkStep(this, !!this.go, dt);
       if (this.go && painted) this.walkT = Math.min(0.999, this.go.k) * SPR.walk[this.name].n / 12;
@@ -590,7 +591,7 @@ class LakeGame {
       return c;
     });
     this.deer = new Critter('deer', -160, DEER_SPOT.y, 172, 226, -1);
-    this.deer.shown = false; this.drinkT = -1; this.deer.neck = { ...DEER_NECK };
+    this.deer.shown = false; this.deer.walkPaint = true; this.drinkT = -1; this.deer.neck = { ...DEER_NECK };
     this.fish = new Critter('fish', 700, 780, 92, 74, 1); this.fishLeap = null;
     this.fireflies = FIREFLIES.map(([x, y], i) => new Firefly(x, y, i));
     this.stars = STARS.map(([x, y], i) => new SkyStar(x, y, i));
@@ -752,8 +753,8 @@ class LakeGame {
     return {
       before: 14, activeWithLine: true,
       focus: () => [], hint() {}, down() { return false; },
-      get done() { return g.state === 'active' && g.t > g.narrUntil - 1.2 + L; },
-      force() { g.activeAt = -1e9; g.narrUntil = 0; },
+      get done() { return g.state === 'active' && g.t > (g.lineEnd || 0) + L; },
+      force() { g.activeAt = -1e9; g.narrUntil = 0; g.lineEnd = -1e9; },
       breathe: true,
     };
   }
@@ -892,12 +893,13 @@ class LakeGame {
   narrate(n, mode = 'soft') {
     const v = this.audio.narrate(n, mode);
     if (mode !== 'prompt') { this.cueT = 0; this.cueLen = mode === 'big' ? 16 : 8; }
-    this.narrUntil = Math.max(this.narrUntil, this.t + (v ? v + 1.2 : 0));
+    this.narrUntil = Math.max(this.narrUntil, this.t + narrHold(v, mode)); // invitations open just before the voice ends (rule 35)
+    this.lineEnd = Math.max(this.lineEnd || 0, this.t + (v || 0)); // when the voice itself ends
   }
   activateTask() {
     const t = this.curTask();
     if (t && t.before && !t._said) { t._said = true; if (t.onPrompt) t.onPrompt(); this.narrate(t.before, 'prompt'); if (t.activeWithLine) this.setState('active'); return; }
-    if (this.t >= this.narrUntil) this.setState('active');
+    if (this.t >= this.narrUntil || promptOpen(this)) this.setState('active'); // open on the last words of the invitation (rule 35)
   }
   start() { this.running = true; this.audio.setPhase(0, 1); this.requestWakeLock(); }
 
