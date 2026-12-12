@@ -161,7 +161,14 @@ body.dream #devToggle { opacity: .04; }
    the world's opening close-up behind the start panel; the character breathes and blinks,
    fireflies light up with the loading, and the panel + veil lift into the game's first frame */
 #start.scened { overflow: hidden; background: #6b5a3a; }
-#start.scened .sky-dots, #start.scened .moon, #start.scened .load { display: none; }
+#start.scened .sky-dots, #start.scened .moon { display: none; }
+/* a clear progress bar too (12.12.2026, Amir: "you can't tell how long the loading will take") — it sits where
+   the button will appear, so the eye goes from the filling bar straight to "התחל" */
+#start.scened .start-inner { display: flex; flex-direction: column; align-items: center; }
+#start.scened .load { order: 3; width: min(280px, 80%); height: 12px; margin: 4px auto 0; }
+#start.scened .load-txt { order: 4; }
+#start.scened #startBtn { order: 5; }
+#start.scened.ready .load, #start.scened.ready .load-txt { display: none; }
 .ld-scene { position: absolute; z-index: 0; pointer-events: none; }
 .ld-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ld-hero { position: absolute; }
