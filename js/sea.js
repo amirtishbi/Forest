@@ -1172,20 +1172,21 @@ class SeaGame {
     this.turtle.goHome(770, 672);
     this.seastar.sleepTarget = 1;
     // one after another, painted (only 2 clips at once): the seagull on the pier, the crab if still awake, the turtle once it drifted home
-    // a big yawn that spreads (the turtle, then the seagull) — then they fall asleep in turn
-    // 9.12.2026: the close-up runs from here to the exit, and the yawns come at its end, when the turtle and the seagull are big on screen
     const D = CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine; // ≈ until the world leaves
-    const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
-    // 9.12.2026 (Amir): the yawn comes early, while the camera is still wide enough to show the seagull catching it —
-    // the closing shot is on the turtle alone, so the seagull and the crab fall asleep before it closes in
-    this.napQueue = [[this.t + 3, yawn(this.turtle, 'turtle-yawn')], [this.t + 5.5, yawn(this.gull, 'seagull-yawn')],
-      [this.t + 10, () => napOrDoze(this.gull, 'seagull-nap')], [this.t + 12, () => napOrDoze(this.crab, 'crab-nap')],
-      [this.t + D - 6.5, () => napOrDoze(this.turtle, 'turtle-nap')]];
+    // 12.12.2026 (Amir: "no yawn in the zoom" → one rule in every world, rule 36): the yawn comes INSIDE the close-up, once it is
+    // ~30% in (turtle big in the middle, the seagull on the pier in the shot; the camera nearly holds while they yawn); the seagull catches it 2s later and
+    // nods off 5s after its yawn, as the camera keeps closing in on the turtle alone
+    yawnPlan(this, [[this.turtle, 'turtle-yawn', 0], [this.gull, 'seagull-yawn', 2]], 5, c => { if (c === this.gull) napOrDoze(c, 'seagull-nap'); });
+    this.napQueue = [[this.t + 12, () => napOrDoze(this.crab, 'crab-nap')],
+      [this.t + D - 6.5, () => this.napWhenFree(this.turtle, 'turtle-nap')]];
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
     // preview of the strong close-up: from here to the exit (last line + its delay + lockAfterLastLine)
     camClose(this, CLOSE_ZOOM, () => ({ x: this.turtle.x, y: this.turtle.y - 28 }), D); // the closing shot: same framing as the opening, now asleep
   }
+
+  /** fall asleep — but not in the middle of another painted clip (a late yawn): try again a moment later */
+  napWhenFree(c, clip) { if (c.clip) this.napQueue.push([this.t + 0.5, () => this.napWhenFree(c, clip)]); else napOrDoze(c, clip); }
 
   jumpTo(k) {
     this.build();
@@ -1304,7 +1305,7 @@ class SeaGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 630, y: 640 }); // the dream close-up: between the turtle (home) and the seagull on the pier — both in the shot
+    camPush(this, dt, { x: 630, y: 640 }); yawnTick(this, dt); // the dream close-up: between the turtle (home) and the seagull on the pier — both in the shot
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1370,7 +1371,7 @@ class SeaGame {
     const rock = 0.35 + 1.6 * this.choppy;
     this.boats.forEach(b => b.update(dt, w, rock));
     this.shells.forEach(s => s.update(dt));
-    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (fn(), false) : true));
+    if (this.napQueue) { const due = []; this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (due.push(fn), false) : true)); due.forEach(fn => fn()); } // (a step may queue a retry)
     this.crab.update(dt, w);
     this.turtle.update(dt, w, rock);
     this.lighthouse.update(dt, w);

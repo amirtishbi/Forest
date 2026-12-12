@@ -290,6 +290,8 @@ Object.assign(CLIPS, {
   'duck-mom-nap': { base: 'duck-mom', n: 41, m: 0.25, fps: 8, sleep: true },
   'duck-dad-nap': { base: 'duck-dad', n: 41, m: 0.25, fps: 8, sleep: true },
   'duckling-nap': { base: 'duckling', n: 41, m: 0.25, fps: 8, sleep: true },
+  'duck-mom-sleepyawn': { base: 'duck-mom', n: 41, m: 0.25, fps: 9, sleep: true }, // yawning in their sleep, inside the closing close-up (12.12.2026)
+  'duck-dad-sleepyawn': { base: 'duck-dad', n: 41, m: 0.25, fps: 9, sleep: true },
 });
 /** start a falling-asleep clip, or doze off the old way when its frames aren't there */
 function napOrDoze(c, name) { if (c.sleep > 0.5 || c.clip) return; if (!clipStart(c, name)) c.sleepTarget = 1; }
@@ -969,6 +971,8 @@ class LakeGame {
     if (this.deer.shown) napOrDoze(this.deer, 'deer-nap'); else this.deer.sleepTarget = 1; // she nods off where she stands
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
+    // 12.12.2026 (rule 36): inside the close-up (75% in) mom duck yawns in her sleep, and dad catches it 2s later
+    yawnPlan(this, [[this.mom, 'duck-mom-sleepyawn', 0], [this.dad, 'duck-dad-sleepyawn', 2]], null, null, 0.75); // the lake's close-up is mild (0.9): wait until they are big
     camClose(this, CLOSE_ZOOM, () => ({ x: (this.mom.x + this.dad.x) / 2, y: (this.mom.y + this.dad.y) / 2 - 55 }), CONFIG.dreamLastLineAfter + 11 + CONFIG.lockAfterLastLine); // the closing shot: same framing as the opening, now asleep
   }
 
@@ -1092,7 +1096,7 @@ class LakeGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 800, y: 760 }); // the slow dream push-in
+    camPush(this, dt, { x: 800, y: 760 }); yawnTick(this, dt); // the slow dream push-in; the yawn inside the close-up (rule 36)
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1364,6 +1368,7 @@ class LakeGame {
       thr: [0.95, 0.86], bloom: [0.2, 0.5], rays: 0.2, cool: 0.45, sunK: 0.55,
       moon: { ...this.moonPos, a: mk },
       extra: add => {
+        yawnLight(this, add); // moonlight on the yawners in the close-up (rule 36)
         const v = clamp((f - 1.6) / 0.5);
         this.fireflies.forEach(ff => { if (ff.lit > 0.05) { const p = ff.at(this.t); add(p.x, p.y, 170, [255, 214, 120], 0.3 * ff.lit * v); } });
         if (this.moonWhole) add(MOON_REFL.x, MOON_REFL.y, 220, [200, 214, 255], 0.25 * mk);

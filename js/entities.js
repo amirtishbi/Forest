@@ -545,8 +545,60 @@ function camPush(g, dt, focus) {
    once the last line has played (lockAt known), the close-up lands exactly as the world leaves. */
 function camOpen(g, zoom, focus) { g.camPlan = { out: true, t0: null, dur: 4, zoom, focus }; }
 function camOpenGo(g) { const P = g.camPlan; if (P && P.out && P.t0 == null) { P.t0 = g.t; P.dur = Math.max(4, g.narrUntil - 1.2 - g.t); } }
+/**
+ * The contagious yawn — INSIDE the closing close-up, in every world (12.12.2026, Amir: "no yawn in the zoom"; "one uniform thing
+ * across the worlds"). Not by the clock but by the camera: once the close-up is YAWN_AT of the way in (~1.8–2× zoom, the main
+ * character big and the second animal still in the frame), the main character yawns, and `delay` s later the next one catches it.
+ * plan: [[character, clipName, delay], …]; call yawnPlan(g, plan) at the dream entry and yawnTick(g) every frame after camPush.
+ * Then each falls asleep `napAfter` s after its own yawn (onNap(character)). NEW-SCREEN rule 36.
+ */
+const YAWN_AT = 0.4, YAWN_SLOW = 0.75; // how far into the close-up; how much the camera slows while they yawn
+function yawnPlan(g, plan, napAfter, onNap, at = YAWN_AT) { g.yawns = { plan, napAfter, onNap, at, t0: null }; } // at: a world with a mild close-up can wait longer
+/** while they yawn the shot eases over to frame both (the middle between them), then back onto the main character */
+function yawnFocus(g, Y, P) {
+  const base = P.focus, [a, b] = [Y.plan[0][0], Y.plan[Y.plan.length - 1][0]];
+  const end = Y.t0 + Math.max(...Y.plan.map(s => s[2])) + 4.5;
+  P.focus = () => {
+    const f = typeof base === 'function' ? base() : base;
+    const w = ease(clamp((g.t - Y.t0) / 1.5)) * (1 - ease(clamp((g.t - end) / 2.5)));
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 30;
+    return { x: lerp(f.x, mx, w), y: lerp(f.y, my, w) };
+  };
+}
+function yawnTick(g, dt) {
+  const Y = g.yawns, P = g.camPlan;
+  if (!Y) return;
+  if (Y.t0 == null) {
+    if (!P || P.out || P.t0 == null) return;
+    const z = (g.s / g.s0 - 1) / P.zoom; // 0 → 1 across the close-up
+    if (z < Y.at) return;
+    Y.t0 = g.t;
+    if (Y.plan.length > 1) yawnFocus(g, Y, P);
+  }
+  // the camera almost holds still from the first yawn until the last one is over (a painted yawn is ~4.5 s)
+  const last = Math.max(...Y.plan.map(s => s[2]));
+  if (P && !P.out && P.t0 != null && !P.fixed && g.t < Y.t0 + last + 4.5) { P.t0 += dt * YAWN_SLOW; if (P.tEnd != null) P.tEnd += dt * YAWN_SLOW; }
+  for (const step of Y.plan) {
+    const [c, clip, delay] = step;
+    if (!step.yawned && g.t >= Y.t0 + delay) { step.yawned = g.t; const d = CLIPS[clip]; if (!c.clip && (c.sleep < 0.5 || (d && d.sleep))) clipStart(c, clip); } // a sleeper yawns in its sleep (a clip that starts and ends asleep)
+    if (step.yawned && !step.napped && Y.napAfter != null && g.t >= step.yawned + Y.napAfter) { step.napped = true; if (Y.onNap) Y.onNap(c); }
+  }
+}
+/** soft moonlight on whoever is yawning in the close-up (so the yawn reads on a dark night screen) — call in lightParams' extra */
+function yawnLight(g, add) {
+  if (!g.yawns) return;
+  for (const [c] of g.yawns.plan) if (c.clip && /yawn/.test(c.clip.name)) add(c.x, c.y - (c.ht || 90) * 0.55, 300, [210, 222, 255], 0.6 * (c.clip.k || 1));
+}
 function camClose(g, zoom, focus, estSec) { g.camPlan = { t0: g.t, tEnd: g.t + estSec, zoom, focus }; }
-function camCloseLand(g) { const P = g.camPlan; if (g.lockAt > 0 && P && !P.out && !P.fixed) { P.fixed = true; P.tEnd = Math.max(g.lockAt, g.t + 2); } }
+function camCloseLand(g) {
+  const P = g.camPlan;
+  if (!(g.lockAt > 0 && P && !P.out && !P.fixed)) return;
+  P.fixed = true;
+  const end = Math.max(g.lockAt, g.t + 2), p = P.tEnd != null ? clamp((g.t - P.t0) / Math.max(0.1, P.tEnd - P.t0)) : 0;
+  // keep the shot where it is (no jump when the end moves): same progress now, landing exactly at the new end
+  if (p > 0 && p < 1) P.t0 = (g.t - p * end) / (1 - p);
+  P.tEnd = end;
+}
 
 /** blinking that gets slower and heavier as the evening goes on (tired: 0 sunset … 1 night) */
 class Eyes {

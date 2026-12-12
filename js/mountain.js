@@ -330,6 +330,8 @@ Object.assign(CLIPS, {
   'lizard-nap': { base: 'lizard', n: 41, m: 0.25, fps: 8, sleep: true },
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
   'rabbit-sniff': { base: 'rabbit', n: 41, m: 0.25, fps: 12 },
+  'bear-sleepyawn': { base: 'bear', n: 41, m: 0.25, fps: 9, sleep: true }, // the bear yawns in his sleep in the cave, inside the closing close-up (12.12.2026)
+  'rabbit-yawn': { base: 'rabbit', n: 41, m: 0.4, fps: 9 },               // … and the rabbit by the bush catches it
   'squirrel-nibble': { base: 'squirrel', n: 41, m: 0.25, fps: 12 },
   'bud-open': { base: 'bud', n: 41, m: 0.25, fps: 12 }, // played by the opening, not by time
 });
@@ -947,7 +949,11 @@ class MountainGame {
   enterDream(dur) {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
-    [this.bear, this.squirrel, this.rabbit, this.lizard, this.hedgehog].forEach(c => { c.sleepTarget = 1; });
+    [this.bear, this.squirrel, this.lizard, this.hedgehog].forEach(c => { c.sleepTarget = 1; });
+    // 12.12.2026 (rule 36): inside the close-up the bear yawns in his sleep, the shot eases over to the rabbit by the bush,
+    // she catches it 2s later and nods off 5s after her yawn
+    this.dreamAt = this.t;
+    yawnPlan(this, [[this.bear, 'bear-sleepyawn', 0], [this.rabbit, 'rabbit-yawn', 2]], 5, c => { if (c === this.rabbit) c.sleepTarget = 1; });
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
     camClose(this, CLOSE_ZOOM, () => ({ x: this.bear.x, y: this.bear.y - this.bear.ht * (this.bear.scale || 1) * 0.5 }), CONFIG.dreamLastLineAfter + 11 + CONFIG.lockAfterLastLine); // the closing shot: same framing as the opening, now asleep
@@ -1078,7 +1084,8 @@ class MountainGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 900, y: 700 }); // the slow dream push-in
+    camPush(this, dt, { x: 900, y: 700 }); yawnTick(this, dt); // the slow dream push-in; the yawn inside the close-up (rule 36)
+    if (this.dreamAt != null && this.t > this.dreamAt + CONFIG.dreamLastLineAfter) this.rabbit.sleepTarget = 1; // (if the yawn never came)
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1363,6 +1370,7 @@ class MountainGame {
       moon: { ...this.moonPos, a: mk * (1 - 0.7 * (this.overcast || 0)) },
       extra: add => {
         if (this.bearT >= 0) add(1432, 712, 200, [255, 190, 130], 0.25 * clamp(this.bearT / 2));
+        yawnLight(this, add); // moonlight on the yawners in the close-up (rule 36)
         if (this.lizT >= 0 && f < 1) add(995, 800, 220, [255, 214, 150], 0.35 * (1 - f));
       },
     });

@@ -1017,23 +1017,23 @@ class SnowGame {
     this.dreamTarget = 1;
     document.body.classList.add('dream');
     // everyone falls asleep one after another (painted clips, ~2 s apart so only 2–3 run at once)
-    // first a big yawn that spreads (the bear, then mom penguin) — then everyone falls asleep in turn
-    // 9.12.2026: a strong close-up from here to the exit (like the sea); the ones outside the shot sleep first, and at the end of the
-    // close-up the bear yawns, mom penguin catches it, and the two of them fall asleep as the world leaves
+    // 12.12.2026 (rule 36, the same in every world): everyone outside the shot falls asleep first; the yawn comes INSIDE the
+    // close-up (~40% in): the bear yawns, the shot eases over to frame mom penguin too, she catches it 2s later and nods off;
+    // the camera then closes in on the bear alone, who falls asleep as the world leaves
     const D = CONFIG.dreamLastLineAfter + 0.4 + 5.1 + CONFIG.lockAfterLastLine;
     const early = [[this.chick, 'chick-nap'], ...this.huddle.map(p => [p, 'penguin-nap']), [this.seal, 'seal-nap']];
-    const yawn = (c, n) => () => { if (c.sleep < 0.5 && !c.clip) clipStart(c, n); };
-    // 9.12.2026 (Amir): the yawn comes early, while the camera is still wide enough to show mom penguin catching it —
-    // the closing shot is on the bear alone, so everyone else falls asleep before it closes in (2–3 clips at a time)
-    this.napQueue = [[this.t + 2, yawn(this.bear, 'bear-yawn')], [this.t + 4.5, yawn(this.mom, 'penguin-yawn')],
-      [this.t + 9, () => napOrDoze(this.mom, 'penguin-nap')],
-      ...early.map(([c, n], i) => [this.t + 11 + i * 1.8, () => napOrDoze(c, n)]),
-      [this.t + D - 6.5, () => napOrDoze(this.bear, 'bear-nap')]];
+    yawnPlan(this, [[this.bear, 'bear-yawn', 0], [this.mom, 'penguin-yawn', 2]], 5, c => { if (c === this.mom) napOrDoze(c, 'penguin-nap'); });
+    this.napQueue = [
+      ...early.map(([c, n], i) => [this.t + 5 + i * 1.8, () => napOrDoze(c, n)]),
+      [this.t + D - 6.5, () => this.napWhenFree(this.bear, 'bear-nap')]];
     camClose(this, CLOSE_ZOOM, () => ({ x: this.bear.x, y: this.bear.y - 72 }), D); // the closing shot: same framing as the opening, now asleep
     this.snowman.sleepTarget = 1; this.owl.sleepTarget = 1;
     this.audio.setPhase(3, dur);
     this.dreamLines = [[this.t + CONFIG.dreamMidLineAfter, NARRATION.mid, 'prompt'], [this.t + CONFIG.dreamLastLineAfter, NARRATION.last, 'soft']];
   }
+
+  /** fall asleep — but not in the middle of another painted clip (a late yawn): try again a moment later */
+  napWhenFree(c, clip) { if (c.clip) this.napQueue.push([this.t + 0.5, () => this.napWhenFree(c, clip)]); else napOrDoze(c, clip); }
 
   jumpTo(k) {
     this.build();
@@ -1158,7 +1158,7 @@ class SnowGame {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 1140, y: 665 }); // the dream close-up: between the bear (cave) and mom penguin — both in the shot
+    camPush(this, dt, { x: 1140, y: 665 }); yawnTick(this, dt); // the dream close-up: between the bear (cave) and mom penguin — both in the shot
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -1214,7 +1214,7 @@ class SnowGame {
     this._prevBreath = this.breath;
 
     S.updateFlakes(dt, w, this.dreamAmt > 0.5 ? 1 : this.calm, this.touchGlow);
-    if (this.napQueue) this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (fn(), false) : true));
+    if (this.napQueue) { const due = []; this.napQueue = this.napQueue.filter(([at, fn]) => (this.t >= at ? (due.push(fn), false) : true)); due.forEach(fn => fn()); } // (a step may queue a retry)
     this.bear.update(dt); this.mom.update(dt); this.chick.update(dt); this.seal.update(dt); this.owl.update(dt);
     SPR.walkStep(this.seal, this.seal.state === 'walk', dt); // the painted galumph while it goes to the penguins
     this.chickDrag.update(dt); this.updateHug(dt);

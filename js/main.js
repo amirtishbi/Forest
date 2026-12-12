@@ -4,6 +4,7 @@ Object.assign(SPR.walk, { bunny: { n: 28, m: 0.25 } }); // one painted hop per j
 Object.assign(CLIPS, { // painted one-shot clips (AI video, 7.12.2026) — see CLIPS in entities.js
   'bird-nap': { base: 'bird', n: 41, m: 0.25, fps: 8, sleep: true },
   'hedgehog-nap': { base: 'hedgehog', n: 41, m: 0.25, fps: 8, sleep: true },
+  'hedgehog-sleepyawn': { base: 'hedgehog', n: 41, m: 0.25, fps: 9, sleep: true }, // a big yawn in his sleep, inside the closing close-up (12.12.2026)
   'owl-fluff': { base: 'owl', n: 41, m: 0.25, fps: 12 },
   'sunflower-close': { base: 'sunflower', n: 37, m: 0.25, fps: 12 }, // played by the fold, not by time
 });
@@ -461,6 +462,8 @@ class Game {
       this.lastLineAt = this.t + CONFIG.dreamLastLineAfter;
       // the closing shot: back to the hedgehog — the same framing as the opening, now asleep at night (end refined once the last line plays)
       this.camPlan = { t0: this.t, tEnd: this.t + CONFIG.dreamLastLineAfter + 10 + 1.2 + CONFIG.lockAfterLastLine, zoom: CONFIG.closeZoom, focus: CONFIG.closeFocus };
+      // 12.12.2026 (rule 36): inside the close-up the hedgehog gives one big yawn in his sleep (nobody else is near enough to catch it)
+      yawnPlan(this, [[this.hedgehog, 'hedgehog-sleepyawn', 0]]);
     }
   }
 
@@ -621,7 +624,7 @@ class Game {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.update(dt);
-    camPush(this, dt, { x: 800, y: 760 }); // the slow dream push-in
+    camPush(this, dt, { x: 800, y: 760 }); yawnTick(this, dt); // the slow dream push-in; the yawn inside the close-up (rule 36)
     if (this.render() && this.fx) this.fx.render(this.lightParams());
     requestAnimationFrame(t => this.frame(t));
   }
@@ -672,7 +675,7 @@ class Game {
     if (this.lastLineAt && this.t >= this.lastLineAt) { this.lastLineAt = 0; this.narrate(NARRATION.last); }
     // after the last line: straight into the locked good-night room (music keeps playing)
     if (this.lastLineAt === 0 && this.dreamTarget > 0 && !this.lockAt && this.t > 5) this.lockAt = Math.max(this.narrUntil, this.t + 1) + CONFIG.lockAfterLastLine;
-    if (this.lockAt > 0 && this.camPlan && !this.camPlan.out && !this.camPlan.fixed) { this.camPlan.fixed = true; this.camPlan.tEnd = this.lockAt; } // the close-up lands as the world leaves
+    camCloseLand(this); // the close-up lands as the world leaves (shared: no jump when the end moves)
     if (this.lockAt > 0 && this.t >= this.lockAt) { this.lockAt = -1; if (window.NightLock) NightLock.fromWorld(this.audio, CONFIG.lockFadeSec); }
 
     const w = (this._w = this.view());
@@ -795,6 +798,7 @@ class Game {
       sun: sp ? { x: sp.x, y: sp.y, a: sunA } : null,
       moon: { x: 1430, y: lerp(720, 140, ease(mk)), a: mk },
       extra: (add, t) => {
+        yawnLight(this, add); // moonlight on the yawner in the close-up (rule 36)
         this.lanterns.forEach(l => add(l.px, l.py + 40, 420, [255, 160, 75], 1.25 * l.lit * (0.92 + 0.08 * Math.sin(t * 2.3 + l.ph))));
         add(this.mushroom.x, this.mushroom.y - 18, 230 + 120 * this.mushroom.pulse, [90, 255, 215], 0.5 * clamp((f - 1.5) / 1) + 0.9 * this.mushroom.pulse);
         if (!this.fireBush.released) add(this.fireBush.x, this.fireBush.y, 220, [190, 255, 130], 0.5 * clamp((f - 1.6) / 0.6));
