@@ -13,6 +13,8 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="image" href="assets/loader/forest-bg.webp">
+  <link rel="preload" as="image" href="assets/loader/forest-hero.webp">
   <script src="js/lang.js"></script>
 <script data-goatcounter="https://forestmeditation.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
@@ -57,6 +59,14 @@
       // each row of identical items has its own growing set of notes (sfx/seq-<set>-N.mp3)
       seq: { flowers: 4, berries: 3, bunny: 4, lanterns: 3, stars: 5 } };
   </script>
+  <script>
+    // the story loading screen (js/loader.js): the opening close-up of the hedgehog, captured from the game's first frame
+    // (tools/loader_capture.py, cz 1.2 at dpr 1.5 → 3.3 px per world unit; the game's close-up is 1 + closeZoom = 3.6)
+    window.LOADER = { bg: 'assets/loader/forest-bg.webp', hero: 'assets/loader/forest-hero.webp',
+      img: [2400, 1350], unit: 3.3, focal: [1200, 742.5], zoom: 3.6,
+      box: [981, 622, 439, 274], eye: [319.5, 184, 17, 22] };
+  </script>
+  <script src="js/loader.js"></script>
   <script src="js/particles.js"></script>
   <script src="js/nightlock.js"></script>
   <script src="js/audio.js"></script>

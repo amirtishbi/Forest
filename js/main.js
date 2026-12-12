@@ -863,12 +863,15 @@ class Game {
   const startBtn = document.getElementById('startBtn');
   const bar = document.getElementById('loadFill');
   let total = audio.fileCount + 25, done = 0; // 25 ≈ sprites until sprites.json says how many
-  const tick = () => { done++; bar.style.width = `${Math.min(100, (done / total) * 100)}%`; };
+  const L = window.Loader; // the story loading screen (js/loader.js): fireflies light up with the progress
+  const tick = () => { done++; const p = Math.min(1, done / total); bar.style.width = `${p * 100}%`; if (L) L.progress(p); };
   Promise.all([
     SPR.load('assets/img/', n => { total += n - 25; }, tick),
     audio.prefetch(tick),
+    L ? L.minWait : null,
   ]).then(() => {
     bar.style.width = '100%';
+    if (L) L.ready();
     startScreen.classList.add('ready');
     startBtn.disabled = false;
   });
