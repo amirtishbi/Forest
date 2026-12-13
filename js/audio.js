@@ -213,8 +213,21 @@ class AudioManager {
       ...Array.from({ length: this.NARR_COUNT }, (_, i) => `${NARR_BASE}narration-${i + 1}.mp3`),
       ...SFX_FILES.map(n => `${AUDIO_BASE}sfx/${n}.mp3`)];
     this.pre = {};
+    // decode already while the loading screen is up (an offline context needs no tap), so "התחל" starts at once
+    // instead of decoding ~80 sounds after the tap (13.12.2026). Without OfflineAudioContext: decoded after the tap.
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    let dec = null;
+    try { if (OAC) dec = new OAC(2, 1, 48000); } catch (e) { dec = null; }
+    const decode = ab => (!dec || !ab) ? ab : new Promise(res => {
+      const copy = ab.slice(0); // decodeAudioData detaches its input; keep the bytes to retry after the tap
+      try {
+        const p = dec.decodeAudioData(ab, b => res(b), () => res(copy));
+        if (p && p.catch) p.catch(() => res(copy));
+      } catch (e) { res(copy); }
+    });
     return Promise.all(urls.map(u => (this.pre[u] = fetch(u)
       .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(decode)
       .catch(() => null)
       .finally(() => onFile && onFile()))));
   }
@@ -225,7 +238,10 @@ class AudioManager {
     const r = await fetch(url);
     return r.ok ? r.arrayBuffer() : null;
   }
-  _decode(ab) { return new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); }
+  _decode(ab) {
+    if (typeof AudioBuffer !== 'undefined' && ab instanceof AudioBuffer) return Promise.resolve(ab); // decoded during loading
+    return new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+  }
 
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
 

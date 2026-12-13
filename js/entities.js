@@ -371,8 +371,9 @@ SPR.cutStrip = function (im, n) {
   const fw = im.width / n, fh = im.height, out = [];
   for (let i = 0; i < n; i++) {
     const x = Math.round(i * fw), w = Math.round((i + 1) * fw) - x;
-    if (typeof createImageBitmap === 'function') out.push(createImageBitmap(im, x, 0, w, fh).catch(() => SPR.cutCanvas(im, x, w, fh)));
-    else out.push(Promise.resolve(SPR.cutCanvas(im, x, w, fh)));
+    // cut with a canvas from the ALREADY-decoded strip. createImageBitmap(img, crop…) re-decoded the whole strip for
+    // every single frame on the main thread — that alone made loading take 15–25 s (13.12.2026)
+    out.push(Promise.resolve(SPR.cutCanvas(im, x, w, fh)));
   }
   return Promise.all(out);
 };

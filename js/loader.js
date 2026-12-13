@@ -63,7 +63,7 @@
 
   window.Loader = {
     // never just a flash: the screen stays at least this long even when everything comes from the cache
-    minWait: new Promise(r => setTimeout(r, 2600)),
+    minWait: new Promise(r => setTimeout(r, 1500)), // was 2.6 s — too long for a child (13.12.2026)
     progress(p) { flies.forEach((f, i) => f.classList.toggle('on', p >= (i + 1) / flies.length - 0.001)); },
     ready() { flies.forEach(f => f.classList.add('on')); start.classList.add('hop'); },
   };
