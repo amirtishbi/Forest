@@ -45,6 +45,7 @@ const animal = (W, name, x, z, y, scale, build, o = {}) => {
     if (c.wings.length) { const f = c.flap || 0; c.wings.forEach((q, i) => { const d = i ? -1 : 1; q.rotation.z = d * (f * (.5 + Math.sin(t * 13) * .85) + (1 - f) * Math.sin(t * 1.2 + ph) * .02); }); }
     if (c.onTick) c.onTick(dt, t);
   });
+  if (c.ears.length) tick(dt => { c.earK = (c.earK || 0) + ((c.earBack || 0) - (c.earK || 0)) * clamp(dt * 3); c.ears.forEach(e => { e.rotation.x = -1.25 * c.earK; }); });
   c.wiggle = () => { wig = 1; };
   c.sleep = (d = 2.6) => { if (c.awake === 0) return Promise.resolve(); c.awake = 0; const a = c.asleep; return run(d, t => { c.asleep = lerp(a, 1, smooth(t)); }); };
   c.doze = v => { const a = c.asleep; return run(2, t => { c.asleep = lerp(a, v, smooth(t)); }); };

@@ -145,7 +145,7 @@ const lightSky = dt => {
 
 /* ---------- camera: slow, soft, always arriving ---------- */
 const CAM = { at: V(), w: 40, yaw: 0, pitch: .25, fov: 36 }, vel = { x: 0, y: 0, z: 0, w: 0, yaw: 0, pitch: 0, fov: 0 }, to = { x: 0, y: 0, z: 0, w: 40, yaw: 0, pitch: .25, fov: 36 };
-let camT = 1.7, camTween = null, camPath = null, origin = V();
+let far = 0, camT = 1.7, camTween = null, camPath = null, origin = V();
 const TAN = Math.tan(18 * Math.PI / 180), perW = () => Math.max(1 / (2 * TAN * Math.max(W / H, .6)), .27 / TAN), lens = w => (typeof w === 'object' && w.fov) || 36;
 /** a shot's size is a width in world units, or { d } = an exact distance (when the height of things in the frame matters most: moon above, moon below) */
 const size = w => typeof w === 'object' ? w.d / perW() : w;
@@ -161,8 +161,10 @@ const moveCam = dt => {
   if (camPath) { const q = camPath; q.t += dt; const v = pathAt(q.K, q.t); CAM.at.set(v[0], v[1], v[2]); CAM.w = Math.exp(v[3]); CAM.yaw = v[4]; CAM.pitch = v[5]; CAM.fov = v[6]; Object.assign(to, { x: v[0], y: v[1], z: v[2], w: CAM.w, yaw: v[4], pitch: v[5], fov: v[6] }); if (q.t >= q.K[q.K.length - 1][0]) camPath = null; }
   else if (camTween) { const q = camTween; q.t += dt; const k = clamp(q.t / q.d), e = k * k * k * (k * (k * 6 - 15) + 10); CAM.at.set(lerp(q.a.x, to.x, e), lerp(q.a.y, to.y, e), lerp(q.a.z, to.z, e)); CAM.w = Math.exp(lerp(Math.log(q.a.w), Math.log(to.w), e)); CAM.yaw = lerp(q.a.yaw, to.yaw, e); CAM.pitch = lerp(q.a.pitch, to.pitch, e); CAM.fov = lerp(q.a.fov, to.fov, e); if (k >= 1) camTween = null; }
   else if (dt > 0) { CAM.at.set(damp(CAM.at.x, to.x, 'x', dt), damp(CAM.at.y, to.y, 'y', dt), damp(CAM.at.z, to.z, 'z', dt)); CAM.w = damp(CAM.w, to.w, 'w', dt); CAM.yaw = damp(CAM.yaw, to.yaw, 'yaw', dt); CAM.pitch = damp(CAM.pitch, to.pitch, 'pitch', dt); CAM.fov = damp(CAM.fov, to.fov, 'fov', dt); }
-  if (Math.abs(cam.fov - CAM.fov) > .001) { cam.fov = CAM.fov; cam.updateProjectionMatrix(); } const d = CAM.w * perW();
-  const y = CAM.yaw + (calmMotion ? 0 : Math.sin(time * .13) * .03), p = CAM.pitch + (calmMotion ? 0 : Math.sin(time * .097) * .012), L = CAM.at.clone().add(origin);
+  /* a long move steps back and rises a little, so it never brushes past somebody's face */
+  const gap = camTween || camPath ? 0 : clamp((Math.hypot(CAM.at.x - to.x, CAM.at.z - to.z) / Math.max(4, to.w) - .3) * .8, 0, .4); far += (gap - far) * clamp(dt * 2.2);
+  if (Math.abs(cam.fov - CAM.fov) > .001) { cam.fov = CAM.fov; cam.updateProjectionMatrix(); } const d = CAM.w * perW() * (1 + far);
+  const y = CAM.yaw + (calmMotion ? 0 : Math.sin(time * .13) * .03), p = CAM.pitch + (calmMotion ? 0 : Math.sin(time * .097) * .012) + far * .22, L = CAM.at.clone().add(origin);
   cam.position.set(L.x + Math.sin(y) * Math.cos(p) * d, L.y + Math.sin(p) * d, L.z + Math.cos(y) * Math.cos(p) * d); cam.lookAt(L); cam.updateMatrixWorld();
   dome.position.copy(cam.position); starPts.position.copy(cam.position); sky.position.lerp(origin, clamp(dt * 1.2));
 };
@@ -230,8 +232,9 @@ const play = (n, i = 0, g = 1, k) => audio && audio.play(n, i, g, k);
 /* ---------- the evening ---------- */
 let narrUntil = 0, voiceEnd = 0, LEN = null; // LEN: test clock (line lengths without sound)
 /* the director: what a line speaks about is what the child sees while it is spoken.
-   world.shots[n] = one view, or [[seconds into the line, view], …] */
-let shotN = 0, shotAt = -1; const direct = (n, delay) => { const s = cur && cur.shots && cur.shots[n]; if (!s) return; const my = shotN, st = time + delay, L = typeof s[0][0] === 'number' && Array.isArray(s[0][1]) ? s : [[0, s]]; L.forEach(([t, v]) => wait(Math.max(.01, delay + t - .5)).then(() => { if (my === shotN && st >= shotAt) { shotAt = st; view(...v); } })); };
+   world.shots[n] = one view, or [[seconds into the line, view], …]
+   world.cues[n] = [[seconds into the line, fn], …]: what happens exactly when the words say it. */
+let shotN = 0, shotAt = -1; const direct = (n, delay) => { const ep = epoch; ((cur && cur.cues && cur.cues[n]) || []).forEach(([t, f]) => wait(Math.max(.01, delay + t)).then(() => { if (ep === epoch) f(); })); const s = cur && cur.shots && cur.shots[n]; if (!s) return; const my = shotN, st = time + delay, L = typeof s[0][0] === 'number' && Array.isArray(s[0][1]) ? s : [[0, s]]; L.forEach(([t, v]) => wait(Math.max(.01, delay + t - .5)).then(() => { if (my === shotN && st >= shotAt) { shotAt = st; view(...v); } })); };
 const say = (n, mode = 'soft') => {
   let v = audio && audio.ready && !audio.silent ? audio.narrate(n, mode) : 0;
   if (!v && LEN) v = Math.max(0, voiceEnd - time + .7) + (mode === 'big' ? 2.2 : .4) + (LEN[n] || 0);
@@ -243,8 +246,10 @@ const log = [];
 const setTask = t => { task = t; if (audio) audio.taskOn = !!t; if (!t) { focus = []; grab = null; holdK = -1; } };
 const GAP = 2.5;
 const hit1 = (f, act, hint = {}) => new Promise(ok => { setFocus([].concat(f), hint); setTask({ down(p) { if (!focus.some(x => near(x, p))) return false; act && act(p); setTask(null); ok(); return true; }, force() { act && act(); setTask(null); ok(); } }); });
+/** the dream: pass by everyone the line names, each at the moment their name is said. list = [[second in the line, view], …] */
+const passBy = (list, end, more = []) => [...list.flatMap(([s, v], i) => { const a = s + 1, b = (i + 1 < list.length ? list[i + 1][0] - .6 : end + .6); return b > a + .3 ? [[a, v], [b, v]] : [[a, v]]; }), ...more];
 /** a row of the same thing: one glows, is touched, answers; then the next */
-const row = async (items, o) => { for (let i = 0; i < items.length; i++) { const f = typeof items[i] === 'function' ? items[i]() : items[i]; if (o.look) o.look(i); await hit1(f); play(o.sfx, i, o.gain || 1); const w = wp([].concat(f)[0]); if (o.spark !== false) SPK.at(w, 8, o.col || '#ffe2a8', .4); const done = o.act(i); if (o.mid && i === o.mid[0]) wait(o.mid[2] || 1.5).then(() => say(o.mid[1], 'prompt')); if (o.wait) await done; if (i < items.length - 1) await wait(GAP); } };
+const row = async (items, o) => { for (let i = 0; i < items.length; i++) { await until(() => time >= narrUntil); /* never ask for a touch while the words are still explaining */ const f = typeof items[i] === 'function' ? items[i]() : items[i]; if (o.look) o.look(i); await hit1(f); play(o.sfx, i, o.gain || 1); const w = wp([].concat(f)[0]); if (o.spark !== false) SPK.at(w, 8, o.col || '#ffe2a8', .4); const done = o.act(i); if (o.mid && i === o.mid[0]) wait(o.mid[2] || 1.5).then(() => say(o.mid[1], 'prompt')); if (o.wait || (o.last && i === items.length - 1)) await done; if (i < items.length - 1) await wait(GAP); } };
 /** show the way: the child draws a path of light, any try is enough, the animal walks it by itself */
 const guide = (ch, target, o = {}) => new Promise(ok => {
   const home = ch.g, off = V(0, o.up === undefined ? .5 : o.up, 0), y = o.y === undefined ? home.position.y : o.y, goal = { p: target.clone(), r: o.r || .24, weak: true }; let pts = null, last = null;
@@ -276,14 +281,14 @@ const custom = (f, t) => { setFocus(f, {}); setTask({ down: p => { const r = t.d
 const done = () => setTask(null);
 /* breathing: 4s in, 6s out; everyone who is awake follows one lead */
 const B = { on: 0, lead: 0 }; let breathT = 0;
-const breathing = async () => { breathT = 0; B.join = true; setFocus([], null); const t0 = time; setTask({ down() { return false; }, force() { this.skip = 1; } }); const me = task; await until(() => me.skip || time - t0 >= Math.max(9, voiceEnd - t0 + 1)); await until(() => me.skip || breathT % 10 > 9.8); setTask(null); B.join = false; };
+const breathing = async (at = .1) => { /* at = the second in the line where the voice says 'breathe in' */ setFocus([], null); const t0 = time, ep = epoch; wait(.4 + at).then(() => { if (ep === epoch) { breathT = 0; B.join = true; } }); setTask({ down() { return false; }, force() { this.skip = 1; } }); const me = task; await until(() => me.skip || time - t0 >= Math.max(10.4 + at, voiceEnd - t0 + 1)); await until(() => me.skip || breathT % 10 > 9.8); setTask(null); B.join = false; };
 const stepBreath = dt => { breathT += dt; const c = breathT % 10, b = c < 4 ? smooth(c / 4) : 1 - smooth((c - 4) / 6); B.on += ((B.join ? 1 : 0) - B.on) * clamp(dt * 1.6); B.lead = b * 2 - 1; };
 
 let cur = null;
 const flow = async (w, my) => {
   freeTouch = p => { SPK.at(facing(p, CAM.at.clone().add(origin)), 3, '#fff0d0', .15); if (w.touch) w.touch(p); };
   cur = w; const ok = () => my === epoch, D = w.def, gate = () => until(() => time >= narrUntil);
-  await wait(1.2); const v = say(1); glide(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, Math.max(5, v)); await wait(Math.max(5, v)); await gate();
+  await wait(1.2); const v = say(1); glide(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, clamp(v, 5, 7)); await wait(Math.max(5, v)); await gate();
   for (let p = 0; p < 3 && ok(); p++) {
     await wait(p ? .8 : 1);
     for (const t of w.phases[p]) {
@@ -301,7 +306,7 @@ const flow = async (w, my) => {
   if (w.onPhase) w.onPhase(3, 6); w.dream(); bubbles(w); freeTouch = p => { const b = w.bubbles.find(q => !q.done && near({ o: q.g, r: .16 }, p)); if (b) { b.done = true; play('dream', b.i); SPK.at(wp({ o: b.g }), 8, '#dfe6ff', .3); return; } SPK.at(facing(p, CAM.at.clone().add(origin)), 4, '#dfe6ff', .2); };
   const t0 = time, lines = D.dream.slice(), endAt = lines[lines.length - 1][0] + 9; await wait(1.2);
   shotN++; const hv = w.heroView(true), E = endAt + 1, ps = w.sleepers || []; // pass by everyone the line names, then home to the one we opened with
-  travel([...ps.flatMap((v, i) => { if (typeof v[0] === 'number') return [v]; const st = ((w.sleepT || 11) - 2.2) / Math.max(1, ps.length - .4), t = 3.4 + i * st; return [[t, v], [t + st * .38, v]]; }), [Math.max((w.sleepT || 11) + 5, E * .72), [hv[0], hv[1] * 1.35, hv[2], hv[3]]], [E, hv]]);
+  const last = ps.length && typeof ps[ps.length - 1][0] === 'number' ? ps[ps.length - 1][0] + 2.6 : 0; travel([...ps.flatMap((v, i) => { if (typeof v[0] === 'number') return [v]; const st = ((w.sleepT || 11) - 2.2) / Math.max(1, ps.length - .4), t = 3.4 + i * st; return [[t, v], [t + st * .38, v]]; }), [Math.max(last || (w.sleepT || 11) + 5, E * .72), [hv[0], hv[1] * 1.35, hv[2], hv[3]]], [E, hv]]);
   wait(Math.max((w.sleepT || 11) + 4.5, E * .7)).then(() => ok() && w.yawns().forEach((c, i) => wait(i * 2.2).then(() => c.yawn())));
   for (const [at, n] of lines) { await until(() => time - t0 >= at); say(n, 'soft'); }
   await until(() => time >= narrUntil + 1.8 && time - t0 >= endAt + 3); if (ok()) onEnd(w);
@@ -326,7 +331,7 @@ const loop = t => { if (!live) return; requestAnimationFrame(loop); if (H > W &&
 const skip = () => { if (task && task.force) task.force(); else { anims.forEach(a => { a.t = Math.max(a.t, a.d - .02); }); narrUntil = Math.min(narrUntil, time); } };
 
 const G = { T, V, C, ss, smooth, rnd, reseed, MAT, TX, glowing, velvet, std, node, put, seal, merge, colour, lumpy, sph, blob, cyl, cone, tor, lathe, pill, sprite, brush, clock, scene, cam, canvas, sky, S, setPal, sun, moon, moonHalo,
-  run, wait, until, tick, view, glide, cut, travel, MARKS, set pre(f) { pre = f; }, set cur(w) { cur = w; }, get cur() { return cur; }, CAM, project, wp, near, facing, onGround, SPK, B, play, say, hit1, row, guide, carry, stroke, hold, handsOff, breathing, custom, done, openAudio, loadAudioSrc, setOwner(o) { owner = o; }, dropOwner(l) { ticks = ticks.filter(e => !l.includes(e.own)); }, only(o) { ticks = ticks.filter(e => e.own === o || e.own === null); owner = o; }, moveOrigin(v) { CAM.at.add(origin).sub(v); origin = v.clone(); }, dome, starPts, camBusy: () => !!camTween, flow, step, skip, resize, log, R,
+  run, wait, until, tick, view, glide, cut, travel, MARKS, set pre(f) { pre = f; }, set cur(w) { cur = w; }, get cur() { return cur; }, CAM, project, wp, near, facing, onGround, SPK, B, play, say, passBy, breath: at => { breathT = 0; B.join = at; }, hit1, row, guide, carry, stroke, hold, handsOff, breathing, custom, done, openAudio, loadAudioSrc, setOwner(o) { owner = o; }, dropOwner(l) { ticks = ticks.filter(e => !l.includes(e.own)); }, only(o) { ticks = ticks.filter(e => e.own === o || e.own === null); owner = o; }, moveOrigin(v) { CAM.at.add(origin).sub(v); origin = v.clone(); }, dome, starPts, camBusy: () => !!camTween, flow, step, skip, resize, log, R,
   get time() { return time; }, get audio() { return audio; }, set audio(a) { audio = a; }, get origin() { return origin; }, set origin(v) { origin = v; }, get task() { return task; }, get focus() { return focus; }, get W() { return W; }, get H() { return H; }, set LEN(l) { LEN = l; }, set onEnd(f) { onEnd = f; }, set freeTouch(f) { freeTouch = f; }, get freeTouch() { return freeTouch; }, press,
   get epoch() { return epoch; }, reset() { owner = null; pre = null; shotN++; shotAt = -1; epoch++; anims = []; ticks = []; untils = []; setTask(null); freeTouch = null; narrUntil = voiceEnd = 0; B.join = false; ribbon.clear(); return epoch; }, start() { resize(); requestAnimationFrame(loop); }, stop() { live = false; } };
 return G;
