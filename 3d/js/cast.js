@@ -17,11 +17,14 @@ const eyesOf = (head, o) => { // o: { x, y, z, r, iris }
   return { n, shut };
 };
 
+/* half width, half length, height: how much room each body takes */
+const SIZE = { hedgehog: [.62, .8, 1.05], bird: [.42, .5, 1.1], rabbit: [.46, .6, 1.6], owl: [.5, .45, 1.6], turtle: [.95, 1.15, .7], star: [.6, .35, .8], crab: [.72, .45, .9], gull: [.42, .6, 1.2], bear: [.62, 1.1, 1.7], penguin: [.5, .45, 1.55], seal: [.55, 1.15, 1.1], squirrel: [.42, .6, 1.4], lizard: [.4, .95, .8], deer: [.4, .85, 2.3], duck: [.5, .75, 1.15], frog: [.5, .5, 1], fox: [.5, .6, 1.5] };
 const animal = (W, name, x, z, y, scale, build, o = {}) => {
   const g = node(W, x, y, z); g.scale.setScalar(scale); const body = node(g), c = { name, g, body, head: null, legs: [], wings: [], ears: [], tail: null, scale, gait: 'walk', lie: 0, nod: .3, asleep: 0, awake: 1, moving: 0, yawnK: 0, look: 0, tired: 1 };
   build(c, body); const E = c.eyes; if (!c.mouth && c.mouthAt) c.mouth = node(c.head, ...c.mouthAt), put(c.mouth, sph(.1, 14, 10), [0, 0, 0], { c: ['#c96a6e', '#6b2c36'], s: [1, 1, .5], shadow: false });
   seal(g); if (c.mouth) c.mouth.scale.setScalar(.001);
   const bodyY = body.position.y, head = c.head, hp = head && head.position.clone(), hr = head && head.rotation.x, legY = c.legs.map(l => l.scale.y);
+  const [hw, hl, tall] = SIZE[name] || [.45, .5, 1]; Object.assign(c, { hw: hw * scale, hl: hl * scale, rad: Math.max(hw, hl * .8) * scale, tall: tall * scale }); g.userData.actor = 1; (W.userData.cast = W.userData.cast || []).push(c);
   let nx = rand(1, 4), bl = -1, bd = .2, ph = rand(0, 6), wig = 0, br = 0;
   tick((dt, t) => {
     /* breath: its own, slower with the night; together with the lead while we breathe */
@@ -49,6 +52,7 @@ const animal = (W, name, x, z, y, scale, build, o = {}) => {
   c.face = (ry, d = 1.2) => { const a = g.rotation.y, q = Math.atan2(Math.sin(ry - a), Math.cos(ry - a)); return run(d, t => { g.rotation.y = a + q * smooth(t); }); };
   /** walk a path (list of points); always faces where it is going. o: { speed, max, h(x,z), hops, arc } */
   c.go = async (pts, o = {}) => {
+    if (G3.cur && G3.cur.h && c.gait !== 'fly' && !o.jump) pts = NAV.route(G3.cur, pts, { mode: c.gait === 'swim' ? 'water' : 'land', r: Math.max(c.hw, c.hl * .62), skip: c, onto: o.onto });
     const P = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[pts.length - 1]), L = P.getLength(), d = clamp(L / (o.speed || 1.1), 1.4, o.max || 8), hops = c.gait === 'hop' ? Math.max(1, Math.round(L / (o.hop || 1.1))) : 0; c.pace = clamp(L / d / scale * 5, 4.5, 10);
     c.g.position.copy(pts[0]); const n = V(); await run(d, t => { const e = t < .5 ? 2 * t * t * (1.5 - t) * 1 + 0 : 1 - (2 * (1 - t) * (1 - t) * (.5 + t)), u = clamp(e); P.getPointAt(u, n); if (o.h) n.y = o.h(n.x, n.z) + (o.lift || 0);
       const hp = hops ? (u * hops) % 1 : 0; if (hops) { n.y += Math.sin(PI * hp) * .42 * scale; c.body.scale.y *= 1 + Math.sin(PI * hp) * .1; c.legs.forEach(l => { l.rotation.x = Math.sin(PI * hp) * .7; }); }

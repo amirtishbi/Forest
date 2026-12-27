@@ -7,8 +7,8 @@ const { T, V, C, MAT, TX, node, put, seal, sph, blob, cyl, cone, tor, lathe, pil
 const island = (par, h, col, rock, o = {}) => {
   const g = new T.RingGeometry(.02, 9, 96, 40); g.rotateX(-PI / 2); const p = g.attributes.position, uv = g.attributes.uv, k = new Float32Array(p.count * 3), k2 = o.col2 && new Float32Array(p.count * 3), hh = (x, z) => lerp(h(x, z), -.3, ss(8.2, 8.95, Math.hypot(x, z)));
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = hh(x, z); p.setY(i, y); uv.setXY(i, x * .2, z * .2); C(col(x, z, y)).toArray(k, i * 3); if (k2) C(o.col2(x, z, y)).toArray(k2, i * 3); }
-  g.setAttribute('color', new T.BufferAttribute(k, 3)); if (k2) g.setAttribute('aC2', new T.BufferAttribute(k2, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, o.mat || MAT.base); m.receiveShadow = true; par.add(m);
-  const r = colour(lathe([[.01, -6.4], [1.1, -6], [2.2, -4.9], [4.2, -3.9], [6.1, -2.8], [8, -1.9], [8.8, -1.1], [9.05, -.6], [9.03, -.26], [8.8, -.32]], 72), rock[0], rock[1]), q = r.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), a = Math.atan2(q.getZ(i), q.getX(i)), n = 1 + ss(-.9, -2.4, y) * .07 * (Math.sin(a * 5 + y) + Math.sin(a * 8 - y * 2) * .6); q.setX(i, q.getX(i) * n); q.setZ(i, q.getZ(i) * n); } r.computeVertexNormals(); const rm = new T.Mesh(r, MAT.base); par.add(rm); return m;
+  g.setAttribute('color', new T.BufferAttribute(k, 3)); if (k2) g.setAttribute('aC2', new T.BufferAttribute(k2, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, o.mat || MAT.base); m.receiveShadow = true; m.userData.soft = 1; par.add(m);
+  const r = colour(lathe([[.01, -6.4], [1.1, -6], [2.2, -4.9], [4.2, -3.9], [6.1, -2.8], [8, -1.9], [8.8, -1.1], [9.05, -.6], [9.03, -.26], [8.8, -.32]], 72), rock[0], rock[1]), q = r.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), a = Math.atan2(q.getZ(i), q.getX(i)), n = 1 + ss(-.9, -2.4, y) * .07 * (Math.sin(a * 5 + y) + Math.sin(a * 8 - y * 2) * .6); q.setX(i, q.getX(i) * n); q.setZ(i, q.getZ(i) * n); } r.computeVertexNormals(); const rm = new T.Mesh(r, MAT.base); rm.userData.soft = 1; par.add(rm); return m;
 };
 /** swaying things get their own joint, everything else goes into the still scenery */
 const sway = (n, k = .014) => { const ph = rnd(6); n.userData.push = 0; tick((dt, t) => { n.userData.push *= Math.exp(-dt * 1.2); n.rotation.z = Math.sin(t * .55 + ph) * k * (n.userData.wind === undefined ? 1 : n.userData.wind) + n.userData.push; }); return n; };
@@ -53,12 +53,12 @@ const water = (par, R, depth, o) => {
 gl_FragColor = vec4( outgoingLight`).replace('#include <color_fragment>', `#include <color_fragment>
       float fr = sin(vXZ.x*6.+sin(vXZ.y*5.)*1.5)*.5+.5; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.98,.94), clamp(vCr*(.65+.5*fr),0.,.92));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.13,.065)*(1.+.25*sin(vXZ.x*2.+vXZ.y*1.4)), uMurk*.88); diffuseColor.a = mix(diffuseColor.a, .97, uMurk);`); });
-  const me = new T.Mesh(g, m); me.receiveShadow = true; me.position.y = o.y || 0; par.add(me); let lift = 0;
+  const me = new T.Mesh(g, m); me.receiveShadow = true; me.position.y = o.y || 0; me.userData.soft = 1; par.add(me); let lift = 0;
   const W = { me, u, y: o.y || 0, lift: 0, tick: null, level: (x, z) => { const t = clock.value, a = u.uAmp.value * (Math.sin(x * .9 + t * .9) + .8 * Math.sin(z * 1.3 - t * 1.1 + x * .3)); const r = Math.sin(z * 1.75 - t * 1.35 + Math.sin(x * .55 + t * .2) * .9); return W.y + u.uLift.value + a + u.uBig.value * .2 * (Math.pow(r * .5 + .5, 2.2) * 2 - .6) * (1 - W.calmAt); }, calmAt: 0,
     smoothAt(x, z, r = 1.9) { let s = 0; for (let i = 0; i < calm.length; i++) { const d = Math.hypot(p.getX(i) - x, p.getZ(i) - z); if (d < r) calm[i] = Math.max(calm[i], 1 - ss(r * .4, r, d)); s += calm[i]; } g.attributes.aCalm.needsUpdate = true; W.calmAt = s / calm.length; return W.calmAt; },
     settle(d = 2.5) { const b0 = u.uBig.value; return run(d, t => { u.uBig.value = b0 * (1 - smooth(t)); }); } };
   tick((dt, t) => { u.uLift.value = Math.sin(t * .5) * .02 + B.lead * .13 * B.on; }); 
-  if (o.wall) { const w = new T.Mesh(colour(new T.CylinderGeometry(R - .02, R - .02, 1.02, 80, 1, true, o.wall[0], o.wall[1]), o.deep, o.shallow), Object.assign(std({ roughness: .4, transparent: true, opacity: .8, side: T.DoubleSide }))); w.position.y = W.y - .52; par.add(w); }
+  if (o.wall) { const w = new T.Mesh(colour(new T.CylinderGeometry(R - .02, R - .02, 1.02, 80, 1, true, o.wall[0], o.wall[1]), o.deep, o.shallow), Object.assign(std({ roughness: .4, transparent: true, opacity: .8, side: T.DoubleSide }))); w.position.y = W.y - .52; w.userData.soft = 1; par.add(w); }
   return W; };
 /** a true mirror for still water: the evening is drawn once more from under the surface, small and every other frame */
 const mirror = w => { const { R, scene, cam } = G3, rt = new T.WebGLRenderTarget(768, 384), vc = new T.PerspectiveCamera(), cl = new T.Plane(), q = new T.Vector4(), n = V(0, 1, 0); rt.texture.encoding = T.sRGBEncoding; w.u.uMir.value = rt.texture; w.u.uRef.value = 1;
