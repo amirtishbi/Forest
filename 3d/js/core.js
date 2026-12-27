@@ -128,7 +128,7 @@ const PAL = {
   lake: [['#7a9cc6', '#ffcfa8', '#dca79a'], ['#44447f', '#a98ab4', '#5f5a90'], ['#0f1d44', '#2c4a7c', '#18305a']],
 };
 const LIGHT = [{ hs: '#ffe6d8', hg: '#ab8378', hi: .74, kc: '#ffc690', ki: 1.1, r: .55 }, { hs: '#d2c4f4', hg: '#75648e', hi: .76, kc: '#e6b3cb', ki: .7, r: .5 }, { hs: '#b2c3f8', hg: '#56609c', hi: .78, kc: '#c0d0ff', ki: .75, r: .55 }].map(k => { for (const n in k) if (typeof k[n] === 'string') k[n] = C(k[n]); return k; });
-const S = { night: 0, nightTo: 0, nightRate: .05, pal: Object.values(PAL.forest).map(a => a.map(C)), palTo: null };
+const S = { sun: [-17, 6], moon: [15, 15], moonK: 1, night: 0, nightTo: 0, nightRate: .05, pal: Object.values(PAL.forest).map(a => a.map(C)), palTo: null };
 const setPal = n => { S.palTo = PAL[n].map(a => a.map(C)); };
 const lightSky = dt => {
   if (S.palTo) S.pal.forEach((a, i) => a.forEach((c, j) => c.lerp(S.palTo[i][j], clamp(dt * .9))));
@@ -138,23 +138,30 @@ const lightSky = dt => {
   hemi.color.copy(a.hs).lerp(b.hs, f); hemi.groundColor.copy(a.hg).lerp(b.hg, f); hemi.intensity = lerp(a.hi, b.hi, f);
   key.color.copy(a.kc).lerp(b.kc, f); key.intensity = lerp(a.ki, b.ki, f); rim.value.copy(skyU.mid.value).multiplyScalar(lerp(a.r, b.r, f)).addScalar(.12);
   starPts.material.opacity = ss(.5, 1, n);
-  sun.position.y = sunHalo.position.y = lerp(6, -26, ss(0, .55, n)); sunHalo.material.opacity = .4 * (1 - ss(.2, .6, n));
-  moon.position.y = moonHalo.position.y = lerp(-24, 15, ss(.45, .95, n)); moon.visible = moonHalo.visible = n > .4; sun.visible = sunHalo.visible = n < .6;
+  sun.position.x = sunHalo.position.x = S.sun[0]; moon.position.x = moonHalo.position.x = S.moon[0]; moon.scale.setScalar(12 * S.moonK); sun.position.y = sunHalo.position.y = lerp(S.sun[1], -26, ss(0, .55, n)); sunHalo.material.opacity = .4 * (1 - ss(.2, .6, n));
+  moon.position.y = moonHalo.position.y = lerp(-24, S.moon[1], ss(.45, .95, n)); moon.visible = moonHalo.visible = n > .4; sun.visible = sunHalo.visible = n < .6;
   const m = ss(.4, .7, n); key.position.copy(sky.position).add(V(lerp(-13, 10, m), lerp(14, 19, m), lerp(10, 9, m))); key.target.position.copy(sky.position);
 };
 
 /* ---------- camera: slow, soft, always arriving ---------- */
-const CAM = { at: V(), w: 40, yaw: 0, pitch: .25 }, vel = { x: 0, y: 0, z: 0, w: 0, yaw: 0, pitch: 0 }, to = { x: 0, y: 0, z: 0, w: 40, yaw: 0, pitch: .25 };
-let camT = 1.7, camTween = null, origin = V();
+const CAM = { at: V(), w: 40, yaw: 0, pitch: .25, fov: 36 }, vel = { x: 0, y: 0, z: 0, w: 0, yaw: 0, pitch: 0, fov: 0 }, to = { x: 0, y: 0, z: 0, w: 40, yaw: 0, pitch: .25, fov: 36 };
+let camT = 1.7, camTween = null, camPath = null, origin = V();
+const TAN = Math.tan(18 * Math.PI / 180), perW = () => Math.max(1 / (2 * TAN * Math.max(W / H, .6)), .27 / TAN), lens = w => (typeof w === 'object' && w.fov) || 36;
+/** a shot's size is a width in world units, or { d } = an exact distance (when the height of things in the frame matters most: moon above, moon below) */
+const size = w => typeof w === 'object' ? w.d / perW() : w;
 const damp = (c, t, k, dt) => { const o = 2 / camT, x = o * dt, e = 1 / (1 + x + .48 * x * x + .235 * x * x * x), d = c - t, m = (vel[k] + o * d) * dt; vel[k] = (vel[k] - o * m) * e; return t + (d + m) * e; };
 /** view([x,y,z], width in world units, yaw, pitch) in the island's own coordinates */
-const view = (at, w, yaw = 0, pitch = .28, t = 1.7) => { camTween = null; camT = t; Object.assign(to, { x: at[0], y: at[1], z: at[2], w, yaw, pitch }); };
-const glide = (at, w, yaw, pitch, sec) => { const a = { x: CAM.at.x, y: CAM.at.y, z: CAM.at.z, w: CAM.w, yaw: CAM.yaw, pitch: CAM.pitch }; Object.assign(to, { x: at[0], y: at[1], z: at[2], w, yaw, pitch }); for (const k in vel) vel[k] = 0; camTween = { a, t: 0, d: sec }; return camTween; };
-const cut = (at, w, yaw = 0, pitch = .28) => { view(at, w, yaw, pitch); CAM.at.set(...at); Object.assign(CAM, { w, yaw, pitch }); for (const k in vel) vel[k] = 0; };
+const view = (at, w0, yaw = 0, pitch = .28, t = 1.6) => { const w = size(w0); camTween = camPath = null; camT = t; Object.assign(to, { x: at[0], y: at[1], z: at[2], w, yaw, pitch, fov: lens(w0) }); };
+const glide = (at, w0, yaw, pitch, sec) => { const w = size(w0); camPath = null; const a = { x: CAM.at.x, y: CAM.at.y, z: CAM.at.z, w: CAM.w, yaw: CAM.yaw, pitch: CAM.pitch, fov: CAM.fov }; Object.assign(to, { x: at[0], y: at[1], z: at[2], w, yaw, pitch, fov: lens(w0) }); for (const k in vel) vel[k] = 0; camTween = { a, t: 0, d: sec }; return camTween; };
+const cut = (at, w0, yaw = 0, pitch = .28) => { const w = size(w0); view(at, w, yaw, pitch); CAM.at.set(...at); Object.assign(CAM, { w, yaw, pitch, fov: lens(w0) }); for (const k in vel) vel[k] = 0; };
+/** one travelling shot through several views: [[seconds, view], …] — never stops on the way, lands softly */
+const travel = keys => { for (const k in vel) vel[k] = 0; camTween = null; camPath = { t: 0, K: [[0, [CAM.at.x, CAM.at.y, CAM.at.z, Math.log(CAM.w), CAM.yaw, CAM.pitch, CAM.fov]], ...keys.map(([t, v]) => [t, [...v[0], Math.log(size(v[1])), v[2] || 0, v[3] === undefined ? .28 : v[3], lens(v[1])]])] }; };
+const pathAt = (K, t) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const [t0, a] = K[i], [t1, b] = K[i + 1], h = t1 - t0, u = clamp((t - t0) / h), u2 = u * u, u3 = u2 * u, sl = (j, c) => { if (j === 0 || j === K.length - 1) return 0; const p = (K[j][1][c] - K[j - 1][1][c]) / (K[j][0] - K[j - 1][0]), n = (K[j + 1][1][c] - K[j][1][c]) / (K[j + 1][0] - K[j][0]); return p * n <= 0 ? 0 : 2 * p * n / (p + n); }; return a.map((_, c) => (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * h * sl(i, c) + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * sl(i + 1, c)); };
 const moveCam = dt => {
-  if (camTween) { const q = camTween; q.t += dt; const k = clamp(q.t / q.d), e = k * k * k * (k * (k * 6 - 15) + 10); CAM.at.set(lerp(q.a.x, to.x, e), lerp(q.a.y, to.y, e), lerp(q.a.z, to.z, e)); CAM.w = Math.exp(lerp(Math.log(q.a.w), Math.log(to.w), e)); CAM.yaw = lerp(q.a.yaw, to.yaw, e); CAM.pitch = lerp(q.a.pitch, to.pitch, e); if (k >= 1) camTween = null; }
-  else if (dt > 0) { CAM.at.set(damp(CAM.at.x, to.x, 'x', dt), damp(CAM.at.y, to.y, 'y', dt), damp(CAM.at.z, to.z, 'z', dt)); CAM.w = damp(CAM.w, to.w, 'w', dt); CAM.yaw = damp(CAM.yaw, to.yaw, 'yaw', dt); CAM.pitch = damp(CAM.pitch, to.pitch, 'pitch', dt); }
-  const tan = Math.tan(cam.fov * Math.PI / 360), asp = Math.max(W / H, .6), d = Math.max(CAM.w / 2 / (tan * asp), CAM.w * .27 / tan);
+  if (camPath) { const q = camPath; q.t += dt; const v = pathAt(q.K, q.t); CAM.at.set(v[0], v[1], v[2]); CAM.w = Math.exp(v[3]); CAM.yaw = v[4]; CAM.pitch = v[5]; CAM.fov = v[6]; Object.assign(to, { x: v[0], y: v[1], z: v[2], w: CAM.w, yaw: v[4], pitch: v[5], fov: v[6] }); if (q.t >= q.K[q.K.length - 1][0]) camPath = null; }
+  else if (camTween) { const q = camTween; q.t += dt; const k = clamp(q.t / q.d), e = k * k * k * (k * (k * 6 - 15) + 10); CAM.at.set(lerp(q.a.x, to.x, e), lerp(q.a.y, to.y, e), lerp(q.a.z, to.z, e)); CAM.w = Math.exp(lerp(Math.log(q.a.w), Math.log(to.w), e)); CAM.yaw = lerp(q.a.yaw, to.yaw, e); CAM.pitch = lerp(q.a.pitch, to.pitch, e); CAM.fov = lerp(q.a.fov, to.fov, e); if (k >= 1) camTween = null; }
+  else if (dt > 0) { CAM.at.set(damp(CAM.at.x, to.x, 'x', dt), damp(CAM.at.y, to.y, 'y', dt), damp(CAM.at.z, to.z, 'z', dt)); CAM.w = damp(CAM.w, to.w, 'w', dt); CAM.yaw = damp(CAM.yaw, to.yaw, 'yaw', dt); CAM.pitch = damp(CAM.pitch, to.pitch, 'pitch', dt); CAM.fov = damp(CAM.fov, to.fov, 'fov', dt); }
+  if (Math.abs(cam.fov - CAM.fov) > .001) { cam.fov = CAM.fov; cam.updateProjectionMatrix(); } const d = CAM.w * perW();
   const y = CAM.yaw + (calmMotion ? 0 : Math.sin(time * .13) * .03), p = CAM.pitch + (calmMotion ? 0 : Math.sin(time * .097) * .012), L = CAM.at.clone().add(origin);
   cam.position.set(L.x + Math.sin(y) * Math.cos(p) * d, L.y + Math.sin(p) * d, L.z + Math.cos(y) * Math.cos(p) * d); cam.lookAt(L); cam.updateMatrixWorld();
   dome.position.copy(cam.position); starPts.position.copy(cam.position); sky.position.lerp(origin, clamp(dt * 1.2));
@@ -222,9 +229,13 @@ const play = (n, i = 0, g = 1, k) => audio && audio.play(n, i, g, k);
 
 /* ---------- the evening ---------- */
 let narrUntil = 0, voiceEnd = 0, LEN = null; // LEN: test clock (line lengths without sound)
+/* the director: what a line speaks about is what the child sees while it is spoken.
+   world.shots[n] = one view, or [[seconds into the line, view], …] */
+let shotN = 0, shotAt = -1; const direct = (n, delay) => { const s = cur && cur.shots && cur.shots[n]; if (!s) return; const my = shotN, st = time + delay, L = typeof s[0][0] === 'number' && Array.isArray(s[0][1]) ? s : [[0, s]]; L.forEach(([t, v]) => wait(Math.max(.01, delay + t - .5)).then(() => { if (my === shotN && st >= shotAt) { shotAt = st; view(...v); } })); };
 const say = (n, mode = 'soft') => {
   let v = audio && audio.ready && !audio.silent ? audio.narrate(n, mode) : 0;
   if (!v && LEN) v = Math.max(0, voiceEnd - time + .7) + (mode === 'big' ? 2.2 : .4) + (LEN[n] || 0);
+  const dur = (audio && audio.narr && audio.narr[n] && audio.narr[n].duration) || (LEN && LEN[n]) || 0; direct(n, Math.max(0, v - dur));
   voiceEnd = Math.max(voiceEnd, time + v); log.push([+time.toFixed(1), n, mode]);
   narrUntil = Math.max(narrUntil, time + (!v ? 0 : mode === 'prompt' ? Math.max(v * .55, v - 1.5) : v + 1.2)); return v;
 };
@@ -271,26 +282,27 @@ const stepBreath = dt => { breathT += dt; const c = breathT % 10, b = c < 4 ? sm
 let cur = null;
 const flow = async (w, my) => {
   freeTouch = p => { SPK.at(facing(p, CAM.at.clone().add(origin)), 3, '#fff0d0', .15); if (w.touch) w.touch(p); };
-  const ok = () => my === epoch, D = w.def, gate = () => until(() => time >= narrUntil);
+  cur = w; const ok = () => my === epoch, D = w.def, gate = () => until(() => time >= narrUntil);
   await wait(1.2); const v = say(1); glide(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, Math.max(5, v)); await wait(Math.max(5, v)); await gate();
   for (let p = 0; p < 3 && ok(); p++) {
     await wait(p ? .8 : 1);
     for (const t of w.phases[p]) {
-      if (t.look) view(...t.look);
+      if (t.look && !(w.shots && w.shots[t.before])) view(...t.look);
       if (t.before) { if (t.onPrompt) t.onPrompt(); say(t.before, 'prompt'); if (!t.withLine) await gate(); }
       await t.run(); if (!ok()) return;
       const t0 = time; for (const n of [].concat(t.after || [])) say(n);
       await until(() => time - t0 >= 3.2 && time >= narrUntil);
     }
     const vv = say(D.trans[p], 'big');
-    if (p < 2) { const d = clamp(vv - .3, 8, 12); S.nightTo = [.5, 1][p]; S.nightRate = .5 / d; if (audio) { audio.setPhase(p + 1, d); audio.setPhaseF(p + 1); } view(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, 3); if (w.onPhase) w.onPhase(p + 1, d); await wait(d); await gate(); }
+    if (p < 2) { const d = clamp(vv - .3, 8, 12); S.nightTo = [.5, 1][p]; S.nightRate = .5 / d; if (audio) { audio.setPhase(p + 1, d); audio.setPhaseF(p + 1); } if (!(w.shots && w.shots[D.trans[p]])) view(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, 3); if (w.onPhase) w.onPhase(p + 1, d); await wait(d); await gate(); }
   }
   /* the dream: everyone asleep, and the camera goes back to the shot we opened with */
   if (audio) { audio.setPhase(3, 22); audio.setPhaseF(3); }
   if (w.onPhase) w.onPhase(3, 6); w.dream(); bubbles(w); freeTouch = p => { const b = w.bubbles.find(q => !q.done && near({ o: q.g, r: .16 }, p)); if (b) { b.done = true; play('dream', b.i); SPK.at(wp({ o: b.g }), 8, '#dfe6ff', .3); return; } SPK.at(facing(p, CAM.at.clone().add(origin)), 4, '#dfe6ff', .2); };
-  const t0 = time, lines = D.dream.slice(), endAt = lines[lines.length - 1][0] + 9; await wait(3);
-  const hv = w.heroView(true); glide(hv[0], hv[1], hv[2], hv[3], endAt + 1);
-  wait((endAt + 1) * .5).then(() => ok() && w.yawns().forEach((c, i) => wait(i * 2.2).then(() => c.yawn())));
+  const t0 = time, lines = D.dream.slice(), endAt = lines[lines.length - 1][0] + 9; await wait(1.2);
+  shotN++; const hv = w.heroView(true), E = endAt + 1, ps = w.sleepers || []; // pass by everyone the line names, then home to the one we opened with
+  travel([...ps.flatMap((v, i) => { if (typeof v[0] === 'number') return [v]; const st = ((w.sleepT || 11) - 2.2) / Math.max(1, ps.length - .4), t = 3.4 + i * st; return [[t, v], [t + st * .38, v]]; }), [Math.max((w.sleepT || 11) + 5, E * .72), [hv[0], hv[1] * 1.35, hv[2], hv[3]]], [E, hv]]);
+  wait(Math.max((w.sleepT || 11) + 4.5, E * .7)).then(() => ok() && w.yawns().forEach((c, i) => wait(i * 2.2).then(() => c.yawn())));
   for (const [at, n] of lines) { await until(() => time - t0 >= at); say(n, 'soft'); }
   await until(() => time >= narrUntil + 1.8 && time - t0 >= endAt + 3); if (ok()) onEnd(w);
 };
@@ -301,20 +313,21 @@ const bubbles = w => { w.bubbles = (w.dreams || []).map(([c, kind, up], i) => { 
 
 /* ---------- loop ---------- */
 let live = true, last = 0, shadowN = 0;
+let pre = null;
 const step = (dt, draw = true) => {
   time += dt; clock.value = time;
   if (dt > 0) { const A = anims; anims = []; for (const a of A) { a.t += dt; const k = clamp(a.t / a.d); a.f(k); if (k >= 1) a.ok(); else anims.push(a); }
     const U = untils; untils = []; for (const u of U) { if (u.f()) u.ok(); else untils.push(u); }
     stepBreath(dt); for (const e of [...ticks]) e.f(dt, time); }
   moveCam(dt); lightSky(dt); drawMarks(dt); drawHand(dt); drawHold(); ribbon.tick(dt, ribbon.from ? ribbon.from.getWorldPosition(V()) : null); SPK.tick(dt);
-  if (draw) { if (shadowN++ % 2 === 0) R.shadowMap.needsUpdate = true; R.render(scene, cam); } // shadows move slowly: every other frame is enough
+  if (draw) { if (shadowN++ % 2 === 0) R.shadowMap.needsUpdate = true; if (pre) pre(shadowN); R.render(scene, cam); } // shadows move slowly: every other frame is enough
 };
 const loop = t => { if (!live) return; requestAnimationFrame(loop); if (H > W && !G.allowTall) { last = t; return; } const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; step(dt); };
 const skip = () => { if (task && task.force) task.force(); else { anims.forEach(a => { a.t = Math.max(a.t, a.d - .02); }); narrUntil = Math.min(narrUntil, time); } };
 
 const G = { T, V, C, ss, smooth, rnd, reseed, MAT, TX, glowing, velvet, std, node, put, seal, merge, colour, lumpy, sph, blob, cyl, cone, tor, lathe, pill, sprite, brush, clock, scene, cam, canvas, sky, S, setPal, sun, moon, moonHalo,
-  run, wait, until, tick, view, glide, cut, CAM, project, wp, near, facing, onGround, SPK, B, play, say, hit1, row, guide, carry, stroke, hold, handsOff, breathing, custom, done, openAudio, loadAudioSrc, setOwner(o) { owner = o; }, dropOwner(l) { ticks = ticks.filter(e => !l.includes(e.own)); }, only(o) { ticks = ticks.filter(e => e.own === o || e.own === null); owner = o; }, moveOrigin(v) { CAM.at.add(origin).sub(v); origin = v.clone(); }, dome, starPts, camBusy: () => !!camTween, flow, step, skip, resize, log, R,
+  run, wait, until, tick, view, glide, cut, travel, MARKS, set pre(f) { pre = f; }, set cur(w) { cur = w; }, CAM, project, wp, near, facing, onGround, SPK, B, play, say, hit1, row, guide, carry, stroke, hold, handsOff, breathing, custom, done, openAudio, loadAudioSrc, setOwner(o) { owner = o; }, dropOwner(l) { ticks = ticks.filter(e => !l.includes(e.own)); }, only(o) { ticks = ticks.filter(e => e.own === o || e.own === null); owner = o; }, moveOrigin(v) { CAM.at.add(origin).sub(v); origin = v.clone(); }, dome, starPts, camBusy: () => !!camTween, flow, step, skip, resize, log, R,
   get time() { return time; }, get audio() { return audio; }, set audio(a) { audio = a; }, get origin() { return origin; }, set origin(v) { origin = v; }, get task() { return task; }, get focus() { return focus; }, get W() { return W; }, get H() { return H; }, set LEN(l) { LEN = l; }, set onEnd(f) { onEnd = f; }, set freeTouch(f) { freeTouch = f; }, get freeTouch() { return freeTouch; }, press,
-  get epoch() { return epoch; }, reset() { owner = null; epoch++; anims = []; ticks = []; untils = []; setTask(null); freeTouch = null; narrUntil = voiceEnd = 0; B.join = false; ribbon.clear(); return epoch; }, start() { resize(); requestAnimationFrame(loop); }, stop() { live = false; } };
+  get epoch() { return epoch; }, reset() { owner = null; pre = null; shotN++; shotAt = -1; epoch++; anims = []; ticks = []; untils = []; setTask(null); freeTouch = null; narrUntil = voiceEnd = 0; B.join = false; ribbon.clear(); return epoch; }, start() { resize(); requestAnimationFrame(loop); }, stop() { live = false; } };
 return G;
 })();
