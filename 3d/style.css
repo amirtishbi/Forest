@@ -1,6 +1,7 @@
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;overflow:hidden;background:#3b2f63;color:#fff6e6;font:500 18px/1.4 Fredoka,"Varela Round",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#vig{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 78% 86% at 50% 54%,#060a2400 48%,#060a24a8 100%)}
 .off{opacity:0!important;pointer-events:none!important;visibility:hidden;transition:opacity 1s,visibility 0s 1s!important}
 header{position:fixed;inset:0 0 auto;padding:max(3vmin,env(safe-area-inset-top)) 16px 0;text-align:center;pointer-events:none;color:#3a2857;transition:opacity 1.2s}
 header p{margin:0;font-size:clamp(20px,6.6vmin,42px)}

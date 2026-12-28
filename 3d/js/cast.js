@@ -22,7 +22,10 @@ const SIZE = { hedgehog: [.62, .8, 1.05], bird: [.42, .5, 1.1], rabbit: [.46, .6
 const animal = (W, name, x, z, y, scale, build, o = {}) => {
   const g = node(W, x, y, z); g.scale.setScalar(scale); const body = node(g), c = { name, g, body, head: null, legs: [], wings: [], ears: [], tail: null, scale, gait: 'walk', lie: 0, nod: .3, asleep: 0, awake: 1, moving: 0, yawnK: 0, look: 0, tired: 1 };
   build(c, body); const E = c.eyes; if (!c.mouth && c.mouthAt) c.mouth = node(c.head, ...c.mouthAt), put(c.mouth, sph(.1, 14, 10), [0, 0, 0], { c: ['#c96a6e', '#6b2c36'], s: [1, 1, .5], shadow: false });
-  seal(g); if (c.mouth) c.mouth.scale.setScalar(.001);
+  seal(g); const inHead = o => { for (; o && o !== g; o = o.parent) if (o === c.head) return true; return false; }, skins = {};
+  g.traverse(o => { if (!o.isMesh || (o.material !== G3.MAT.base && o.material !== G3.MAT.both)) return; const k = (inHead(o) ? 'h' : 'b') + (o.material === G3.MAT.both ? 2 : ''); o.material = skins[k] = skins[k] || G3.skin(k[0] === 'h' ? .74 : .32, k[1]); });
+  c.lit = 1; let litNow = 1; tick(dt => { litNow += (c.lit - litNow) * clamp(dt * 1.1); const v = litNow * ss(.35, 1, S.night); for (const k in skins) skins[k].userData.lit(v); });
+  if (c.mouth) c.mouth.scale.setScalar(.001);
   const bodyY = body.position.y, head = c.head, hp = head && head.position.clone(), hr = head && head.rotation.x, legY = c.legs.map(l => l.scale.y);
   const [hw, hl, tall] = SIZE[name] || [.45, .5, 1]; Object.assign(c, { hw: hw * scale, hl: hl * scale, rad: Math.max(hw, hl * .8) * scale, tall: tall * scale }); g.userData.actor = 1; (W.userData.cast = W.userData.cast || []).push(c);
   let nx = rand(1, 4), bl = -1, bd = .2, ph = rand(0, 6), wig = 0, br = 0;
@@ -33,10 +36,10 @@ const animal = (W, name, x, z, y, scale, build, o = {}) => {
     /* blinking gets slower and heavier */
     const tired = c.tired * S.night; let lid = tired * .38; if ((nx -= dt) < 0) { bl = 0; bd = lerp(.2, .7, tired); nx = rand(2.6, 5) * (1 + tired); } if (bl >= 0) { bl += dt; const p = bl / bd; lid = Math.max(lid, p < .4 ? smooth(p / .4) : p < .6 ? 1 : 1 - smooth(clamp((p - .6) / .4))); if (p >= 1) bl = -1; }
     lid = Math.max(lid, c.asleep, ss(.15, .5, c.yawnK)); if (E) { const open = 1 - lid; E.n.scale.y = Math.max(.07, open); E.n.visible = open > .13; E.shut.visible = open <= .13; }
-    if (wig > 0) wig = Math.max(0, wig - dt * .8);
+    if (wig > 0) wig = Math.max(0, wig - dt * .8 * G3.calm());
     const m = c.moving, w = t * (c.pace || 7);
     if (c.gait !== 'hop' && c.gait !== 'fly') c.legs.forEach((l, i) => { l.rotation.x = Math.sin(w + (i % 2 ? PI : 0) + (i > 1 ? PI * .5 : 0)) * .5 * m; });
-    const s = c.asleep; body.position.y = bodyY - c.lie * s + (c.gait === 'walk' ? Math.abs(Math.sin(w)) * .03 * m : 0); body.rotation.z = (c.gait === 'waddle' ? Math.sin(w * .8) * .13 * m : 0) + Math.sin(wig * 9) * .06 * wig;
+    const s = c.asleep; body.position.y = bodyY - c.lie * s + (c.gait === 'walk' ? Math.abs(Math.sin(w)) * .03 * m : 0); body.rotation.z = (c.gait === 'waddle' ? Math.sin(w * .8) * .13 * m : 0) + Math.sin(wig * 9) * .06 * wig * G3.calm();
     c.legs.forEach((l, i) => { l.scale.y = legY[i] * (1 - s * (c.fold === undefined ? .62 : c.fold)); });
     if (head) { head.position.set(hp.x, hp.y - (c.headDrop || 0) * s, hp.z); head.rotation.x = hr + (c.headX || 0) + c.nod * s - c.yawnK * .3 + Math.sin(t * .5 + ph) * .02 * (1 - s); head.rotation.y += (c.look * (1 - s) + (c.tilt || 0) * s - head.rotation.y) * clamp(dt * 2); }
     if (c.mouth) c.mouth.scale.set(Math.max(.001, c.yawnK), Math.max(.001, c.yawnK * 1.25), Math.max(.001, c.yawnK));
@@ -54,10 +57,10 @@ const animal = (W, name, x, z, y, scale, build, o = {}) => {
   /** walk a path (list of points); always faces where it is going. o: { speed, max, h(x,z), hops, arc } */
   c.go = async (pts, o = {}) => {
     if (G3.cur && G3.cur.h && c.gait !== 'fly' && !o.jump) pts = NAV.route(G3.cur, pts, { mode: c.gait === 'swim' ? 'water' : 'land', r: Math.max(c.hw, c.hl * .62), skip: c, onto: o.onto });
-    const P = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[pts.length - 1]), L = P.getLength(), d = clamp(L / (o.speed || 1.1), 1.4, o.max || 8), hops = c.gait === 'hop' ? Math.max(1, Math.round(L / (o.hop || 1.1))) : 0; c.pace = clamp(L / d / scale * 5, 4.5, 10);
+    const P = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[pts.length - 1]), L = P.getLength(), slow = G3.calm(), /* the later it gets, the slower and lower everyone moves */ d = clamp(L / (o.speed || 1.1), 1.4, o.max || 8) / slow, hops = c.gait === 'hop' ? Math.max(1, Math.round(L / (o.hop || 1.1))) : 0; c.pace = clamp(L / d / scale * 5, 4.5 * slow, lerp(6, 9, slow));
     c.g.position.copy(pts[0]); const n = V(); await run(d, t => { const e = t < .5 ? 2 * t * t * (1.5 - t) * 1 + 0 : 1 - (2 * (1 - t) * (1 - t) * (.5 + t)), u = clamp(e); P.getPointAt(u, n); if (o.h) n.y = o.h(n.x, n.z) + (o.lift || 0);
-      const hp = hops ? (u * hops) % 1 : 0; if (hops) { n.y += Math.sin(PI * hp) * .42 * scale; c.body.scale.y *= 1 + Math.sin(PI * hp) * .1; c.legs.forEach(l => { l.rotation.x = Math.sin(PI * hp) * .7; }); }
-      if (o.arc) n.y += Math.sin(PI * u) * o.arc; g.position.copy(n); c.moving = Math.min(1, Math.min(t, 1 - t) * 8); if (c.gait === 'fly') c.flap = Math.min(1, Math.min(t * 6, (1 - t) * 5));
+      const hp = hops ? (u * hops) % 1 : 0; if (hops) { n.y += Math.sin(PI * hp) * .42 * scale * lerp(.35, 1, slow); c.body.scale.y *= 1 + Math.sin(PI * hp) * .1; c.legs.forEach(l => { l.rotation.x = Math.sin(PI * hp) * .7; }); }
+      if (o.arc) n.y += Math.sin(PI * u) * o.arc * lerp(.5, 1, slow); g.position.copy(n); c.moving = Math.min(1, Math.min(t, 1 - t) * 8); if (c.gait === 'fly') c.flap = Math.min(1, Math.min(t * 6, (1 - t) * 5));
       if (!o.noTurn) { const q = P.getTangentAt(Math.min(.999, u)), a = Math.atan2(q.x, q.z), dd = Math.atan2(Math.sin(a - g.rotation.y), Math.cos(a - g.rotation.y)); g.rotation.y += dd * .09; } if (o.each) o.each(u, g); });
     c.moving = 0; c.flap = 0; c.legs.forEach(l => { l.rotation.x = 0; }); };
   return c;
