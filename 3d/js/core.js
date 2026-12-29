@@ -16,9 +16,10 @@ const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPrefe
 R.outputEncoding = T.sRGBEncoding; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 2, .1, 420);
 let W = 1, H = 1;
+let sharp = 1;
 const resize = () => {
   W = innerWidth || 1; H = innerHeight || 1;
-  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (W * H)))); // one fixed ceiling on pixels: tablets never choke
+  R.setPixelRatio(Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (W * H))) * sharp); // one fixed ceiling on pixels: tablets never choke
   R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
 };
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
@@ -35,16 +36,20 @@ const brush = tex(256, (g, n) => {
 });
 brush.wrapS = brush.wrapT = T.RepeatWrapping; brush.encoding = T.sRGBEncoding;
 const radial = stops => tex(128, (g, n) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([p, a]) => r.addColorStop(p, `rgba(255,255,255,${a})`)); g.fillStyle = r; g.fillRect(0, 0, n, n); });
-const TX = {
+const TX = { moon: tex(256, g => { const q = g.createRadialGradient(128, 128, 0, 128, 128, 58); q.addColorStop(0, '#fff'); q.addColorStop(.86, '#fbf6ea'); q.addColorStop(1, '#e6dcc4'); g.fillStyle = q; g.beginPath(); g.arc(128, 128, 57, 0, 7); g.fill(); g.globalCompositeOperation = 'source-atop'; for (const [x, y, w, a] of [[108, 108, 17, .16], [146, 122, 12, .13], [122, 150, 20, .12], [152, 152, 8, .14], [98, 138, 8, .12], [134, 92, 8, .1]]) { const k = g.createRadialGradient(x, y, 0, x, y, w); k.addColorStop(0, `rgba(150,130,120,${a * 2})`); k.addColorStop(1, 'rgba(150,130,120,0)'); g.fillStyle = k; g.beginPath(); g.arc(x, y, w, 0, 7); g.fill(); } }),
   glow: radial([[0, 1], [.25, .55], [1, 0]]), disc: radial([[0, 1], [.42, 1], [.47, .35], [1, 0]]), soft: radial([[0, .9], [.5, .5], [1, 0]]),
   // the "touch me" ring: cream with a warm brown edge, so it reads on sand and snow too
   ring: tex(256, g => { const r = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(128, 128, 92, 0, 7); g.stroke(); }; r(26, 'rgba(120,66,34,.28)'); r(20, 'rgba(120,66,34,.4)'); r(13, '#fff0d0'); }),
   halo: radial([[0, 0], [.36, 0], [.56, .85], [.72, .45], [1, 0]]),
 };
 const rim = { value: new T.Color(.5, .5, .5) }, clock = { value: 0 };
-const velvet = (m, extra) => { m.customProgramCacheKey = () => 'velvet' + (extra ? extra.toString() : ''); m.onBeforeCompile = s => { s.uniforms.uRim = rim;
-  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 uRim;\nvoid main() {')
-    .replace('gl_FragColor = vec4( outgoingLight', 'float rimK = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.4); outgoingLight += (diffuseColor.rgb * .8 + .04) * rimK * uRim;\ngl_FragColor = vec4( outgoingLight');
+/** the night's real lights: whoever shines adds itself every frame; the nearest and strongest reach the materials */
+const LN = 12, LM = { list: [], L: [...Array(LN)].map(() => new T.Vector4(0, 0, 0, 1)), C: [...Array(LN)].map(() => new T.Color(0, 0, 0)), n: { value: 0 }, add(p, r, col, i, flat = 0) { if (i > .01) LM.list.push({ p: p.clone(), r, c: col.isColor ? col : (LM.k[col] = LM.k[col] || C(col)), i, flat }); }, k: {},
+  /* the lights as this camera sees them (the lake's mirror has a camera of its own) */
+  aim(c) { const v = new T.Vector3(); LM.list.forEach(l => { l.s = l.i * l.r / (4 + l.p.distanceTo(cam.position)); }); LM.list.sort((a, b) => b.s - a.s); const n = Math.min(LN, LM.list.length); LM.n.value = n; for (let i = 0; i < n; i++) { const l = LM.list[i]; v.copy(l.p).applyMatrix4(c.matrixWorldInverse); LM.L[i].set(v.x, v.y, v.z, l.r); LM.C[i].copy(l.c).multiplyScalar(l.i); } } };
+const velvet = (m, extra) => { m.customProgramCacheKey = () => 'velvet' + (extra ? extra.toString() : ''); m.onBeforeCompile = s => { s.uniforms.uRim = rim; s.uniforms.uL = { value: LM.L }; s.uniforms.uLc = { value: LM.C }; s.uniforms.uLn = LM.n;
+  s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 uRim; uniform vec4 uL[' + LN + ']; uniform vec3 uLc[' + LN + ']; uniform int uLn;\nvoid main() {')
+    .replace('gl_FragColor = vec4( outgoingLight', 'float rimK = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.4); outgoingLight += (diffuseColor.rgb * .8 + .04) * rimK * uRim;\nvec3 pool = vec3(0.); for (int i = 0; i < ' + LN + '; i++) { if (i >= uLn) break; vec3 lv = uL[i].xyz + vViewPosition; float ld = length(lv), lf = clamp(1. - ld / uL[i].w, 0., 1.); pool += uLc[i] * lf * lf * (.35 + .65 * lf) * (.34 + .66 * max(dot(normal, lv / max(ld, .001)), 0.)); } pool /= 1. + 1.05 * max(max(pool.r, pool.g), pool.b); outgoingLight += (diffuseColor.rgb + .015) * pool;\ngl_FragColor = vec4( outgoingLight');
   if (extra) extra(s); }; return m; };
 const std = o => new T.MeshStandardMaterial(Object.assign({ vertexColors: true, map: brush, roughness: 1, metalness: 0 }, o));
 const MAT = {
@@ -119,20 +124,20 @@ dome.frustumCulled = false; scene.add(dome);
 const starPts = (() => { const p = new Float32Array(1260); for (let i = 0; i < 420; i++) { const a = rnd(6.28), y = rnd(-.1, .95), q = Math.sqrt(1 - y * y); p.set([Math.cos(a) * q * 180, y * 180, Math.sin(a) * q * 180], i * 3); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); const o = new T.Points(g, new T.PointsMaterial({ size: 1.9, map: TX.glow, color: 0xfff3d6, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); o.frustumCulled = false; scene.add(o); return o; })();
 const sky = new T.Group(); scene.add(sky);
 const sun = sprite(sky, -17, 5, -48, 16, '#ffb067', 1, 'disc'), sunHalo = sprite(sky, -17, 5, -49, 60, '#ff8a4c', .4);
-const moon = sprite(sky, 15, -20, -48, 12, '#fff1cf', 1, 'disc'), moonHalo = sprite(sky, 15, -20, -49, 40, '#9fb6ff', .3);
+const moon = sprite(sky, 15, -20, -48, 12, '#f3dfae', 1, 'moon', false), moonHalo = sprite(sky, 15, -20, -49, 40, '#9fb6ff', .3);
 const hemi = new T.HemisphereLight(), key = new T.DirectionalLight(); scene.add(hemi, key, key.target);
-key.castShadow = true; key.shadow.mapSize.set(1536, 1536); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 70 }); key.shadow.bias = -.0006; key.shadow.normalBias = .05;
+key.castShadow = true; key.shadow.mapSize.set(1536, 1536); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 70 }); key.shadow.bias = -.0006; key.shadow.normalBias = .08;
 const PAL = {
-  forest: [['#6f6fb5', '#ffb68c', '#e98f8c'], ['#3d3c80', '#a878ab', '#6b558f'], ['#121a42', '#33437f', '#1f2a5a']],
-  sea: [['#6b86c4', '#ffc49a', '#f0a08e'], ['#43408a', '#b583b0', '#6d5a96'], ['#101c48', '#2f4a86', '#1b2d60']],
-  snow: [['#8a8fd0', '#ffc3cf', '#d9a5c9'], ['#4a4a96', '#b592c9', '#7a6aa8'], ['#131c4a', '#3a4c92', '#23336b']],
-  mountain: [['#6fa0c9', '#ffd3a0', '#eab08c'], ['#5a4c86', '#d8907c', '#8a5f80'], ['#141d46', '#3b4b88', '#22305f']],
-  lake: [['#7a9cc6', '#ffcfa8', '#dca79a'], ['#44447f', '#a98ab4', '#5f5a90'], ['#0f1d44', '#2c4a7c', '#18305a']],
+  forest: [['#6f6fb5', '#ffb68c', '#e98f8c'], ['#3d3c80', '#a878ab', '#6b558f'], ['#080c2a', '#1c2a66', '#121a44']],
+  sea: [['#6b86c4', '#ffc49a', '#f0a08e'], ['#43408a', '#b583b0', '#6d5a96'], ['#070d2e', '#1a3069', '#10204c']],
+  snow: [['#8a8fd0', '#ffc3cf', '#d9a5c9'], ['#4a4a96', '#b592c9', '#7a6aa8'], ['#0a0f33', '#253677', '#172350']],
+  mountain: [['#6fa0c9', '#ffd3a0', '#eab08c'], ['#5a4c86', '#d8907c', '#8a5f80'], ['#0a0f30', '#24346c', '#161f48']],
+  lake: [['#7a9cc6', '#ffcfa8', '#dca79a'], ['#44447f', '#a98ab4', '#5f5a90'], ['#080f30', '#1b3263', '#102146']],
 };
-const LIGHT = [{ hs: '#ffe6d8', hg: '#ab8378', hi: .74, kc: '#ffc690', ki: 1.1, r: .55 }, { hs: '#d2c4f4', hg: '#75648e', hi: .76, kc: '#e6b3cb', ki: .7, r: .5 }, { hs: '#b2c3f8', hg: '#56609c', hi: .5, kc: '#b4c6ff', ki: .58, r: .5 }].map(k => { for (const n in k) if (typeof k[n] === 'string') k[n] = C(k[n]); return k; });
+const LIGHT = [{ hs: '#ffe6d8', hg: '#ab8378', hi: .74, kc: '#ffc690', ki: 1.1, r: .55 }, { hs: '#d2c4f4', hg: '#75648e', hi: .76, kc: '#e6b3cb', ki: .7, r: .5 }, { hs: '#8fa8f4', hg: '#3d4a92', hi: .3, kc: '#a9c0ff', ki: .25, r: .4 }].map(k => { for (const n in k) if (typeof k[n] === 'string') k[n] = C(k[n]); return k; });
 const S = { sun: [-17, 6], moon: [15, 15], moonK: 1, night: 0, nightTo: 0, nightRate: .05, pal: Object.values(PAL.forest).map(a => a.map(C)), palTo: null };
 const vig = document.getElementById('vig');
-const setPal = n => { S.dark = { snow: .74, mountain: .72 }[n] || 1; /* white snow needs a deeper night */ S.palTo = PAL[n].map(a => a.map(C)); };
+const setPal = n => { S.dark = { snow: .74, mountain: .72 }[n] || 1; S.white = n === 'snow' || n === 'mountain'; /* white snow needs a deeper night */ S.palTo = PAL[n].map(a => a.map(C)); };
 const lightSky = dt => {
   if (S.palTo) S.pal.forEach((a, i) => a.forEach((c, j) => c.lerp(S.palTo[i][j], clamp(dt * .9))));
   S.night += clamp(S.nightTo - S.night, -dt * S.nightRate, dt * S.nightRate);
@@ -141,7 +146,7 @@ const lightSky = dt => {
   hemi.color.copy(a.hs).lerp(b.hs, f); hemi.groundColor.copy(a.hg).lerp(b.hg, f); const dk = lerp(1, S.dark || 1, ss(.45, 1, n)); hemi.intensity = lerp(a.hi, b.hi, f) * dk;
   key.color.copy(a.kc).lerp(b.kc, f); key.intensity = lerp(a.ki, b.ki, f) * dk; rim.value.copy(skyU.mid.value).multiplyScalar(lerp(a.r, b.r, f)).addScalar(.12);
   starPts.material.opacity = ss(.5, 1, n); const vo = (ss(.4, 1, n) * .8).toFixed(2); if (vig && vig.dataset.o !== vo) { vig.dataset.o = vo; vig.style.opacity = vo; }
-  sun.position.x = sunHalo.position.x = S.sun[0]; moon.position.x = moonHalo.position.x = S.moon[0]; moon.scale.setScalar(12 * S.moonK); sun.position.y = sunHalo.position.y = lerp(S.sun[1], -26, ss(0, .55, n)); sunHalo.material.opacity = .4 * (1 - ss(.2, .6, n));
+  sun.position.x = sunHalo.position.x = S.sun[0]; moon.position.x = moonHalo.position.x = S.moon[0]; moon.scale.setScalar(12 * S.moonK);  moonHalo.material.opacity = .2; sun.position.y = sunHalo.position.y = lerp(S.sun[1], -26, ss(0, .55, n)); sunHalo.material.opacity = .4 * (1 - ss(.2, .6, n));
   moon.position.y = moonHalo.position.y = lerp(-24, S.moon[1], ss(.45, .95, n)); moon.visible = moonHalo.visible = n > .4; sun.visible = sunHalo.visible = n < .6;
   const m = ss(.4, .7, n); key.position.copy(sky.position).add(V(lerp(-13, 10, m), lerp(14, 19, m), lerp(10, 9, m))); key.target.position.copy(sky.position);
 };
@@ -209,7 +214,7 @@ const SPK = (() => { const n = 160, p = new Float32Array(n * 3).fill(-999), c = 
 })();
 
 /* ---------- touch ---------- */
-let fingers = 0, pid = null, freeTouch = null;
+let fingers = 0, pid = null, freeTouch = null, last2 = null;
 const pt = e => ({ x: e.clientX, y: e.clientY, time: performance.now() });
 const near = (f, p, k = 1) => { const q = project(wp(f)); return Math.hypot(q.x - p.x, q.y - p.y) < Math.max(170 / 900, (f.r || .2) * .95) * H * k; };
 const ray = new T.Raycaster(), plane = new T.Plane();
@@ -217,9 +222,9 @@ const cast3 = p => { ray.setFromCamera({ x: p.x / W * 2 - 1, y: 1 - p.y / H * 2 
 /** the finger on a horizontal plane at height y (world) */
 const onGround = (p, y) => { const r = cast3(p).ray, o = V(); plane.set(V(0, 1, 0), -(y + origin.y)); if (!r.intersectPlane(plane, o)) return null; return o.sub(origin); };
 const facing = (p, q) => { const r = cast3(p).ray, o = V(), n = cam.getWorldDirection(V()).negate(); plane.setFromNormalAndCoplanarPoint(n, q); return r.intersectPlane(plane, o) ? o : q; };
-canvas.addEventListener('pointerdown', e => { fingers++; if (audio) audio.resume(); if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (_) {} const p = pt(e); e.preventDefault(); press(p); });
+canvas.addEventListener('pointerdown', e => { fingers++; if (audio) audio.resume(); if (pid !== null) return; pid = e.pointerId; try { canvas.setPointerCapture(pid); } catch (_) {} const p = pt(e); last2 = p; e.preventDefault(); press(p); });
 const press = p => { if (task && task.down && task.down(p)) { grab = task; idle = 0; return; } if (freeTouch) freeTouch(p); };
-canvas.addEventListener('pointermove', e => { if (e.pointerId === pid && grab && grab.move) { idle = 0; grab.move(pt(e)); } });
+canvas.addEventListener('pointermove', e => { if (e.pointerId === pid) last2 = pt(e); if (e.pointerId === pid && grab && grab.move) { idle = 0; grab.move(pt(e)); } });
 const lift = e => { fingers = Math.max(0, fingers - 1); if (e.pointerId !== pid) return; pid = null; if (grab && grab.up) grab.up(pt(e)); grab = null; };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift); canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -248,12 +253,16 @@ const say = (n, mode = 'soft') => {
 const log = [];
 const setTask = t => { task = t; if (audio) audio.taskOn = !!t; if (!t) { focus = []; grab = null; holdK = -1; } };
 const GAP = 2.5;
+/** a held moment: nothing new is said, nothing asks to be touched, the music leans back and the camera breathes in.
+    Whatever just happened gets its time; a touch only wakes a little light. */
+const rest = async (sec, v) => { setFocus([], null); if (audio && audio.duck) { const g = audio.duck.gain, now = audio.ctx.currentTime; if (sec >= 5) { g.cancelScheduledValues(now); g.setTargetAtTime(.45, now, 1.2); g.setTargetAtTime(1, now + sec - 1, 1.6); } }
+  if (v) glide(v[0], v[1], v[2] || 0, v[3] === undefined ? .28 : v[3], sec + 1.5); else if (sec >= 4 && !camTween && !camPath) glide([to.x, to.y, to.z], to.w * .93, to.yaw + .035, to.pitch, sec + 2); await wait(sec); };
 const hit1 = (f, act, hint = {}) => new Promise(ok => { setFocus([].concat(f), hint); setTask({ down(p) { if (!focus.some(x => near(x, p))) return false; act && act(p); setTask(null); ok(); return true; }, force() { act && act(); setTask(null); ok(); } }); });
 /** the dream: one slow drifting shot, wide enough to hold everyone the line names. list = [[second in the line, view], …].
     It never hurries from one to the next: whoever is named is lit a little more (world.names), and the camera just floats. */
 const passBy = list => list.map(([s, v]) => [s + 2.2, v]);
 /** a row of the same thing: one glows, is touched, answers; then the next */
-const row = async (items, o) => { for (let i = 0; i < items.length; i++) { await until(() => time >= narrUntil); /* never ask for a touch while the words are still explaining */ const f = typeof items[i] === 'function' ? items[i]() : items[i]; if (o.look) o.look(i); await hit1(f); play(o.sfx, i, o.gain || 1); const w = wp([].concat(f)[0]); if (o.spark !== false) SPK.at(w, 8, o.col || '#ffe2a8', .4); const done = o.act(i); if (o.mid && i === o.mid[0]) wait(o.mid[2] || 1.5).then(() => say(o.mid[1], 'prompt')); if (o.wait || (o.last && i === items.length - 1)) await done; if (i < items.length - 1) await wait(GAP); } };
+const row = async (items, o) => { for (let i = 0; i < items.length; i++) { await until(() => time >= narrUntil); /* never ask for a touch while the words are still explaining */ const f = typeof items[i] === 'function' ? items[i]() : items[i]; if (o.look) o.look(i); await hit1(f); play(o.sfx, i, o.gain || 1); const w = wp([].concat(f)[0]); if (o.spark !== false) SPK.at(w, 8, o.col || '#ffe2a8', .4); const done = o.act(i); if (o.mid && i === o.mid[0]) wait(o.mid[2] || 1.5).then(() => say(o.mid[1], 'prompt')); if (o.wait || (o.last && i === items.length - 1)) await done; if (i < items.length - 1) await wait(GAP * (1 + .3 * ss(.6, 1, S.night))); } };
 /** show the way: the child draws a path of light, any try is enough, the animal walks it by itself */
 const guide = (ch, target, o = {}) => new Promise(ok => {
   const home = ch.g, off = V(0, o.up === undefined ? .5 : o.up, 0), y = o.y === undefined ? home.position.y : o.y, goal = { p: target.clone(), r: o.r || .24, weak: true }; let pts = null, last = null;
@@ -301,9 +310,10 @@ const flow = async (w, my) => {
       await t.run(); if (!ok()) return;
       const t0 = time; for (const n of [].concat(t.after || [])) say(n);
       await until(() => time - t0 >= 3.2 && time >= narrUntil);
+      await rest(t.rest || [1, 1.6, 2.4][p], t.restView); if (!ok()) return;
     }
     const vv = say(D.trans[p], 'big');
-    if (p < 2) { const d = clamp(vv - .3, 8, 12); S.nightTo = [.5, 1][p]; S.nightRate = .5 / d; if (audio) { audio.setPhase(p + 1, d); audio.setPhaseF(p + 1); } if (!(w.shots && w.shots[D.trans[p]])) view(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, 3); if (w.onPhase) w.onPhase(p + 1, d); await wait(d); await gate(); }
+    if (p < 2) { const d = clamp(vv - .3, 8, 12); S.nightTo = [.5, 1][p]; S.nightRate = .5 / d; if (audio) { audio.setPhase(p + 1, d); audio.setPhaseF(p + 1); } if (!(w.shots && w.shots[D.trans[p]])) view(w.wide.at, w.wide.w, w.wide.yaw || 0, w.wide.pitch || .3, 3); if (w.onPhase) w.onPhase(p + 1, d); await wait(d); await gate(); await rest([3, 5][p]); if (!ok()) return; }
   }
   /* the dream: everyone asleep, and the camera goes back to the shot we opened with */
   if (audio) { audio.setPhase(3, 22); audio.setPhaseF(3); }
@@ -323,19 +333,23 @@ const bubbles = w => { w.bubbles = (w.dreams || []).map(([c, kind, up], i) => { 
 
 /* ---------- loop ---------- */
 let live = true, last = 0, shadowN = 0;
-let pre = null;
+let pre = null, hl = 0, fl = 0; const hp = V();
+/* at night the glowing target and the child's own finger give light too */
+const handLight = dt => { const n = ss(.35, .9, S.night), f = focus[0]; hl += ((fingers && last2 ? 1 : 0) - hl) * clamp(dt * 5); fl += ((task && f && !f.ghost ? 1 : 0) - fl) * clamp(dt * 1.6); if (n < .01) return;
+  if (hl > .02 && last2) { hp.copy(facing(last2, CAM.at.clone().add(origin))); hp.lerp(cam.position, .12); LM.add(hp, CAM.w * .32, '#ffeccb', .85 * hl * n); }
+  if (fl > .02 && f && !f.ghost) { const p = wp(f); p.lerp(cam.position, .04); LM.add(p, Math.max(2, unit(p) * (f.r || .2) * 1.7), '#ffdca8', .6 * fl * n * (.85 + .15 * Math.sin(time * 1.57))); } };
 const step = (dt, draw = true) => {
   time += dt; clock.value = time;
   if (dt > 0) { const A = anims; anims = []; for (const a of A) { a.t += dt; const k = clamp(a.t / a.d); a.f(k); if (k >= 1) a.ok(); else anims.push(a); }
     const U = untils; untils = []; for (const u of U) { if (u.f()) u.ok(); else untils.push(u); }
-    stepBreath(dt); for (const e of [...ticks]) e.f(dt, time); }
+    LM.list.length = 0; stepBreath(dt); for (const e of [...ticks]) e.f(dt, time); }
   moveCam(dt); lightSky(dt); drawMarks(dt); drawHand(dt); drawHold(); ribbon.tick(dt, ribbon.from ? ribbon.from.getWorldPosition(V()) : null); SPK.tick(dt);
-  if (draw) { if (shadowN++ % 2 === 0) R.shadowMap.needsUpdate = true; if (pre) pre(shadowN); R.render(scene, cam); } // shadows move slowly: every other frame is enough
+  if (draw) { if (shadowN++ % 2 === 0) R.shadowMap.needsUpdate = true; handLight(dt); if (pre) { pre(shadowN); } LM.aim(cam); if (G.post) G.post(); else R.render(scene, cam); } // shadows move slowly: every other frame is enough
 };
-const loop = t => { if (!live) return; requestAnimationFrame(loop); if (H > W && !G.allowTall) { last = t; return; } const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; step(dt); };
+const loop = t => { if (!live) return; requestAnimationFrame(loop); if (H > W && !G.allowTall) { last = t; return; } const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; step(dt); if (G.watch && S.night > .3) { G.watch(dt); if (G.sharp !== sharp) { sharp = G.sharp; resize(); } } };
 const skip = () => { if (task && task.force) task.force(); else { anims.forEach(a => { a.t = Math.max(a.t, a.d - .02); }); narrUntil = Math.min(narrUntil, time); } };
 
-const G = { skin, calm: () => 1 - .48 * ss(.3, .9, S.night), T, V, C, ss, smooth, rnd, reseed, MAT, TX, glowing, velvet, std, node, put, seal, merge, colour, lumpy, sph, blob, cyl, cone, tor, lathe, pill, sprite, brush, clock, scene, cam, canvas, sky, S, setPal, sun, moon, moonHalo,
+const G = { LM, rest: s => rest(s), sharp: 1, skin, calm: () => 1 - .48 * ss(.3, .9, S.night), T, V, C, ss, smooth, rnd, reseed, MAT, TX, glowing, velvet, std, node, put, seal, merge, colour, lumpy, sph, blob, cyl, cone, tor, lathe, pill, sprite, brush, clock, scene, cam, canvas, sky, S, setPal, sun, moon, moonHalo,
   run, wait, until, tick, view, glide, cut, travel, MARKS, set pre(f) { pre = f; }, set cur(w) { cur = w; }, get cur() { return cur; }, CAM, project, wp, near, facing, onGround, SPK, B, play, say, passBy, breath: at => { breathT = 0; B.join = at; }, hit1, row, guide, carry, stroke, hold, handsOff, breathing, custom, done, openAudio, loadAudioSrc, setOwner(o) { owner = o; }, dropOwner(l) { ticks = ticks.filter(e => !l.includes(e.own)); }, only(o) { ticks = ticks.filter(e => e.own === o || e.own === null); owner = o; }, moveOrigin(v) { CAM.at.add(origin).sub(v); origin = v.clone(); }, dome, starPts, camBusy: () => !!camTween, flow, step, skip, resize, log, R,
   get time() { return time; }, get audio() { return audio; }, set audio(a) { audio = a; }, get origin() { return origin; }, set origin(v) { origin = v; }, get task() { return task; }, get focus() { return focus; }, get W() { return W; }, get H() { return H; }, set LEN(l) { LEN = l; }, set onEnd(f) { onEnd = f; }, set freeTouch(f) { freeTouch = f; }, get freeTouch() { return freeTouch; }, press,
   get epoch() { return epoch; }, reset() { owner = null; pre = null; shotN++; shotAt = -1; epoch++; anims = []; ticks = []; untils = []; setTask(null); freeTouch = null; narrUntil = voiceEnd = 0; B.join = false; ribbon.clear(); return epoch; }, start() { resize(); requestAnimationFrame(loop); }, stop() { live = false; } };
