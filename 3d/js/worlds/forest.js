@@ -65,7 +65,7 @@ WORLDS.forest = {
     ], [
       { before: 12, after: 13, rest: 9, restView: [[1.5, 3.6, -1.2], 9.5, .1, .06], look: [[.2, 4.6, -2.6], 15, .06, .02], run: async () => { await stroke({ y: .36, move: (p, dx, k, q) => { windy = 1 - k; trees.forEach(t => { const d = Math.abs(t.position.x - q.x + G3.origin.x); if (d < 4) t.userData.push = clamp(t.userData.push - dx * .16 * (1 - d / 4), -.09, .09); }); } }); const a = windy; run(2, t => { windy = a * (1 - t); }); } },
       { before: 14, rest: 12, restView: [[.6, 2.6, -.4], 16.5, -.05, .16], look: [[3.6, 1.5, -.8], 9, .28, .2], run: () => hit1({ o: fb, off: V(0, .75, .3), r: .28 }, () => { play('sparkle'); fb.userData.push = .06; run(1, t => { ff.v = t; }); run(9, t => { ff.spread = t; }); G3.view([1.4, 2.2, .2], 14, .08, .2, 3); }) },
-      { before: 15, rest: 7, look: [[.2, 8.4, -5], 19, 0, -.12], run: () => row(star.map(s => ({ o: s, r: .22 })), { sfx: 'seq-stars', col: '#dfe6ff', act: i => star[i].userData.on() }) },
+      { before: 15, onPrompt: () => { star.wake(); }, rest: 7, look: [[.2, 8.4, -5], 19, 0, -.12], run: () => row(star.map(s => ({ o: s, r: .22 })), { sfx: 'seq-stars', col: '#dfe6ff', act: i => star[i].userData.on() }) },
     ]];
     w.onPhase = (p, d) => { if (p === 2) run(d, t => { windy = smooth(t); }); };
     w.dream = () => { hog.sleep(); bun.sleep(); owl.sleep(4); bird.sleep(); }; w.yawns = () => [hog]; w.dreams = [[bird, 'cloud', 1.3], [hog, 'flower', 1.9], [bun, 'moon', 1.7], [owl, 'star', 1.6]];
